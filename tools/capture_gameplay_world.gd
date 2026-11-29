@@ -153,10 +153,11 @@ func _capture() -> void:
 	var review_camera := Camera3D.new()
 	review_camera.name = "RiverBridgeReviewCamera"
 	scene.add_child(review_camera)
-	review_camera.global_position = Vector3(18.0, 18.0, -46.0)
+	review_camera.global_position = Vector3(24.0, 22.0, -30.0)
 	review_camera.look_at(Vector3(0.0, 3.0, -16.0), Vector3.UP)
-	review_camera.fov = 60.0
-	review_camera.current = true
+	review_camera.fov = 65.0
+	review_camera.make_current()
+	await process_frame
 	var framed_flank_sides := _framed_tree_sides(review_camera, scene)
 	if not framed_flank_sides.has(-1) or not framed_flank_sides.has(1):
 		push_error("Gameplay world review camera must frame grounded tree crowns on both sides; west=%s east=%s" % [framed_flank_sides.has(-1), framed_flank_sides.has(1)])
