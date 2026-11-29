@@ -1639,7 +1639,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 				target_normals.append_array(PackedVector3Array([normal_a, normal_c, normal_b, second_normal_a, normal_d, second_normal_c]))
 			else:
 				target_normals.append_array(PackedVector3Array([-first_normal.normalized(), -first_normal.normalized(), -first_normal.normalized(), -second_normal.normalized(), -second_normal.normalized(), -second_normal.normalized()]))
-			target_colors.append_array(PackedColorArray([tint, tint, tint, tint, tint, tint]))
+			target_colors.append_array(PackedColorArray([color_a, color_c, color_b, color_a, color_d, color_c]))
 			target_indices.append_array(PackedInt32Array([base_index, base_index + 1, base_index + 2, base_index + 3, base_index + 4, base_index + 5]))
 		else:
 			target_vertices.append_array(PackedVector3Array([a, b, c, d]))
