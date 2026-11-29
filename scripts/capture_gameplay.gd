@@ -183,11 +183,11 @@ func _capture_gameplay() -> void:
 	# generated channel footprint and both banks visible in one frame.
 	# Side-on elevated framing exposes the full bridge length, both approaches,
 	# the opposite banks, and the river edges without the avatar blocking them.
-	river_camera.global_position = Vector3(18.0, 18.0, -46.0)
+	river_camera.global_position = Vector3(24.0, 22.0, -30.0)
 	river_camera.look_at(Vector3(0.0, 3.0, -16.0), Vector3.UP)
 	# A diagonal elevated view keeps both grounded flank canopies and the bridge
 	# in the same 16:9 frame instead of clipping the forest at the horizon.
-	river_camera.fov = 60.0
+	river_camera.fov = 65.0
 	river_camera.make_current()
 	var framed_river_sides := _framed_river_tree_sides(river_camera, gameplay)
 	if not framed_river_sides.has(-1) or not framed_river_sides.has(1):
