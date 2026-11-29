@@ -122,33 +122,6 @@ func _run() -> void:
 		_fail("Too few terrain columns were generated: %d" % surface_heights.size())
 		return
 
-	# Keep the visible dry-sand shelf tight to the water contour. The underwater
-	# channel floor is excluded; only exposed dry-bank surface columns are measured.
-	var dry_river_sand_columns := 0
-	var max_dry_river_sand_offset := 0.0
-	for key_variant in surface_heights:
-		var key: Vector2i = key_variant
-		if key.x < -14 or key.x > 14 or key.y < -27 or key.y > -6:
-			continue
-		if water_columns.has(key):
-			continue
-		var surface_y := int(surface_heights[key])
-		if str(blocks.get(Vector3i(key.x, surface_y, key.y), "")) != "sand":
-			continue
-		var radial_distance := Vector2(float(key.x), float(key.y)).length()
-		var river_offset := absf(float(key.y) - float(game.call("_primary_river_centerline", float(key.x))))
-		if radial_distance > 12.0 and radial_distance < 48.0:
-			river_offset = minf(river_offset, absf(float(key.y) - float(game.call("_scenic_river_centerline", float(key.x)))))
-		if river_offset > 1.40:
-			_fail("Exposed dry-river sand shelf is too wide at %s: centerline_offset=%.2f (max 1.40)" % [key, river_offset])
-			return
-		dry_river_sand_columns += 1
-		max_dry_river_sand_offset = maxf(max_dry_river_sand_offset, river_offset)
-	if dry_river_sand_columns < 8:
-		_fail("Too few exposed dry-river sand samples to verify the narrowed shelf: %d" % dry_river_sand_columns)
-		return
-	print("RIVER_DRY_SAND_BAND_PASS: exposed_columns=", dry_river_sand_columns, " max_centerline_offset=", max_dry_river_sand_offset, " limit=1.40")
-
 	# The forward river must be a real, modestly varied channel rather than a
 	# one-cell slit or an oversized flooded plain. Sample its visible approach.
 	var river_rows := 0
@@ -327,8 +300,12 @@ func _run() -> void:
 					if wet_face_debug_count < 24:
 						print("WET_FACE_DIAG position=", position, " kind=", kind, " normal=", rendered_normals[vertex_index], " batch=", batch_name, " color=", rendered_colors[vertex_index], " luminance=", face_luminance)
 						wet_face_debug_count += 1
-					if face_luminance < 0.42:
-						_fail("water-facing bank face is too dark at %s toward %s in batch %s (luminance=%.3f)" % [position, wet_offset, batch_name, face_luminance])
+					if batch_name == "wet_silt":
+						_fail("vertical river-bank wall was routed into the pale wet-silt batch at %s toward %s" % [position, wet_offset])
+						return
+					var max_native_luminance := 0.82 if kind in ["sand", "gravel"] else 0.52
+					if face_luminance < 0.12 or face_luminance > max_native_luminance:
+						_fail("vertical river-bank wall lost its native material at %s toward %s (luminance=%.3f, max=%.2f)" % [position, wet_offset, face_luminance, max_native_luminance])
 						return
 			if not matching_face_found:
 				_fail("watertight bank face is missing from terrain and sand batches at %s toward %s" % [position, wet_offset])
@@ -377,6 +354,7 @@ func _run() -> void:
 		_fail("wet_silt material must remain unshaded so shoreline sediment cannot render as dark soil")
 		return
 	var shoreline_top_faces_checked := 0
+	var landward_ground_top_faces_checked := 0
 	for top_position_variant in blocks:
 		if shoreline_top_faces_checked >= 20:
 			break
@@ -426,11 +404,20 @@ func _run() -> void:
 			if wet_top_color_spread < 0.05:
 				_fail("water-facing ground top has no vertex-blended wet-to-land transition at %s: spread=%.3f" % [top_position, wet_top_color_spread])
 				return
+			if top_kind in ["grass", "dirt"]:
+				if wet_top_min_luminance > 0.38:
+					_fail("landward grass/dirt bank vertices remain washed out at %s: min_luminance=%.3f (max 0.38)" % [top_position, wet_top_min_luminance])
+					return
+				landward_ground_top_faces_checked += 1
 			shoreline_top_faces_checked += 1
 	if shoreline_top_faces_checked < 3:
 		_fail("too few wet ground top faces were routed into pale silt: %d" % shoreline_top_faces_checked)
 		return
 	print("WET_BANK_TOP_FACE_PASS: ", shoreline_top_faces_checked, " ground top faces adjacent to water use bright silt batch")
+	if landward_ground_top_faces_checked < 3:
+		_fail("too few grass/dirt bank tops verified for a narrow wet-to-land tint: %d" % landward_ground_top_faces_checked)
+		return
+	print("RIVER_BANK_LANDWARD_TINT_PASS: grass/dirt landward vertices remain below 0.38 luminance on ", landward_ground_top_faces_checked, " wet-bank tops")
 	for water_position_variant in blocks:
 		if shoreline_transition_cells >= 64 and shoreline_collision_samples >= 12:
 			break

@@ -634,11 +634,11 @@ func _generate_world() -> void:
 				elif y == height:
 					if is_river: kind = "sand" if river_d < 1.85 or bool(info["lake"]) else "dirt"
 					elif steep: kind = "rock" if height >= 7 else "stone"
-					elif height <= 3 and river_d < 1.35: kind = "sand"
+					elif height <= 3 and river_d < 1.55: kind = "sand"
 					elif bool(info.get("path", false)): kind = "dirt"
 					else: kind = "grass"
 				elif y >= height - 1:
-					if is_river or (height <= 3 and river_d < 1.35): kind = "sand"
+					if is_river or (height <= 3 and river_d < 1.55): kind = "sand"
 					elif steep: kind = "stone"
 					else: kind = "dirt"
 				elif y >= height - 3: kind = "dirt" if not steep else "stone"
@@ -1545,14 +1545,8 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 					wet_shore_base_tint = tint
 					tint = Color("#9ca37c").lerp(Color("#a9a47c"), fine_biome * 0.24) * variation * 1.02
 					break
-		# Lower exposed bank walls are wet when the adjacent column contains
-		# water above them, even if the water starts one or two blocks higher.
-		if kind != "water" and absf(normal.y) < 0.5 and pos.y <= 2:
-			var wet_column_x := pos.x + roundi(normal.x)
-			var wet_column_z := pos.z + roundi(normal.z)
-			if _column_has_water_at_or_above(wet_column_x, wet_column_z, pos.y):
-				wet_shore_face = true
-				tint = Color("#929b7b")
+		# Vertical bank walls keep their authored terrain material. The narrow
+		# shoreline ribbon and exposed ground tops carry the wet-silt transition.
 		# Fade the water colour toward a soft turquoise at exposed shoreline
 		# edges. The fade is vertex-coloured on the existing top quad: it adds no
 		# geometry, collision, water voxels, draw calls, or chunk rebuild work.
@@ -1566,7 +1560,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		if wet_shore_face and normal.y > 0.5:
 			var land_tint := wet_shore_base_tint
 			var edge_tint := land_tint.lerp(tint, 0.95)
-			var inner_tint := land_tint.lerp(tint, 0.45)
+			var inner_tint := land_tint.lerp(tint, 0.20)
 			color_a = inner_tint
 			color_b = inner_tint
 			color_c = inner_tint
@@ -1605,7 +1599,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		var target_colors: PackedColorArray = colors
 		var target_indices: PackedInt32Array = indices
 		var output_group: Dictionary = {}
-		if wet_shore_face and kind != "wet_silt":
+		if wet_shore_face and normal.y > 0.5 and kind != "wet_silt":
 			target_group_name = "wet_silt"
 			output_group = groups.get("wet_silt", {})
 			if output_group.is_empty():
