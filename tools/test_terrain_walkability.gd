@@ -399,7 +399,7 @@ func _run() -> void:
 				wet_top_has_reference = true
 		if found_wet_top:
 			if wet_top_max_luminance < 0.55 or wet_top_min_luminance < 0.30:
-				_fail("water-facing ground top lost readable wet/land luminance at %s: min=%.3f max=%.3f" % [top_position, wet_top_min_luminance, wet_top_max_luminance])
+				_fail("water-facing ground top lost readable wet/land luminance at %s kind=%s: min=%.3f max=%.3f spread=%.3f colors=%s" % [top_position, top_kind, wet_top_min_luminance, wet_top_max_luminance, wet_top_color_spread, wet_top_colors])
 				return
 			if wet_top_color_spread < 0.05:
 				_fail("water-facing ground top has no vertex-blended wet-to-land transition at %s: spread=%.3f" % [top_position, wet_top_color_spread])
