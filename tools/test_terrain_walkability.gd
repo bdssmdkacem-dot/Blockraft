@@ -372,14 +372,33 @@ func _run() -> void:
 		var wet_top_normals: PackedVector3Array = wet_top_group.get("normals", PackedVector3Array())
 		var wet_top_colors: PackedColorArray = wet_top_group.get("colors", PackedColorArray())
 		var found_wet_top := false
+		var wet_top_min_luminance := 1.0
+		var wet_top_max_luminance := 0.0
+		var wet_top_color_spread := 0.0
+		var wet_top_reference_color := Color.BLACK
+		var wet_top_has_reference := false
 		for top_vertex_index in range(wet_top_normals.size()):
 			if wet_top_normals[top_vertex_index].y < 0.99:
 				continue
 			found_wet_top = true
-			if wet_top_colors[top_vertex_index].get_luminance() < 0.55:
-				_fail("water-facing ground top remains dark at %s: luminance=%.3f" % [top_position, wet_top_colors[top_vertex_index].get_luminance()])
-				return
+			var vertex_color: Color = wet_top_colors[top_vertex_index]
+			var vertex_luminance := vertex_color.get_luminance()
+			wet_top_min_luminance = minf(wet_top_min_luminance, vertex_luminance)
+			wet_top_max_luminance = maxf(wet_top_max_luminance, vertex_luminance)
+			if wet_top_has_reference:
+				var current_rgb := Vector3(vertex_color.r, vertex_color.g, vertex_color.b)
+				var reference_rgb := Vector3(wet_top_reference_color.r, wet_top_reference_color.g, wet_top_reference_color.b)
+				wet_top_color_spread = maxf(wet_top_color_spread, current_rgb.distance_to(reference_rgb))
+			else:
+				wet_top_reference_color = vertex_color
+				wet_top_has_reference = true
 		if found_wet_top:
+			if wet_top_max_luminance < 0.55 or wet_top_min_luminance < 0.30:
+				_fail("water-facing ground top lost readable wet/land luminance at %s: min=%.3f max=%.3f" % [top_position, wet_top_min_luminance, wet_top_max_luminance])
+				return
+			if wet_top_color_spread < 0.05:
+				_fail("water-facing ground top has no vertex-blended wet-to-land transition at %s: spread=%.3f" % [top_position, wet_top_color_spread])
+				return
 			shoreline_top_faces_checked += 1
 	if shoreline_top_faces_checked < 3:
 		_fail("too few wet ground top faces were routed into pale silt: %d" % shoreline_top_faces_checked)

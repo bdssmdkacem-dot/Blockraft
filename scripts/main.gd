@@ -1535,10 +1535,14 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		# not its vertical wall. Route every ground top that touches a water
 		# column into the dedicated unshaded silt batch.
 		var wet_shore_face := false
+		var wet_shore_offset := Vector3i.ZERO
+		var wet_shore_base_tint := tint
 		if kind in TERRAIN_SURFACE_KINDS and normal.y > 0.5 and pos.y <= 3:
 			for water_offset in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
 				if _column_has_water_at_or_above(pos.x + water_offset.x, pos.z + water_offset.z, maxi(pos.y, MIN_Y)):
 					wet_shore_face = true
+					wet_shore_offset = water_offset
+					wet_shore_base_tint = tint
 					tint = Color("#9ca37c").lerp(Color("#a9a47c"), fine_biome * 0.24) * variation * 1.02
 					break
 		# Lower exposed bank walls are wet when the adjacent column contains
@@ -1556,6 +1560,29 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		var color_b := tint
 		var color_c := tint
 		var color_d := tint
+		# Blend a water-facing ground top across its existing four vertices.
+		# The wet edge stays silt-coloured while the landward edge returns toward
+		# the original grass/sand tint, avoiding a uniform pale one-cell shelf.
+		if wet_shore_face and normal.y > 0.5:
+			var land_tint := wet_shore_base_tint
+			var edge_tint := land_tint.lerp(tint, 0.82)
+			var inner_tint := land_tint.lerp(tint, 0.38)
+			color_a = inner_tint
+			color_b = inner_tint
+			color_c = inner_tint
+			color_d = inner_tint
+			if wet_shore_offset == Vector3i.LEFT:
+				color_a = edge_tint
+				color_b = edge_tint
+			elif wet_shore_offset == Vector3i.RIGHT:
+				color_c = edge_tint
+				color_d = edge_tint
+			elif wet_shore_offset == Vector3i.FORWARD:
+				color_a = edge_tint
+				color_d = edge_tint
+			elif wet_shore_offset == Vector3i.BACK:
+				color_b = edge_tint
+				color_c = edge_tint
 		if kind == "water" and normal.y > 0.5:
 			var shore_tint := Color("#668c83")
 			if str(blocks.get(pos + Vector3i(-1, 0, 0), "")) != "water":
