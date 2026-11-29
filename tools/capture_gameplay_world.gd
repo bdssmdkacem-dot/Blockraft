@@ -66,7 +66,27 @@ func _framed_tree_sides(camera: Camera3D, gameplay: Node3D) -> Dictionary:
 	return framed_sides
 
 
+func _existing_capture_save_candidate() -> String:
+	# This review capture must use a freshly generated deterministic world.
+	# Godot validation runs save/reopen tests before screenshots in the same
+	# runner, so never silently restore their persisted user:// snapshot here.
+	for candidate in [
+		"user://world_blocks.json",
+		"user://world_blocks.json.bak",
+		"user://world_blocks.json.tmp",
+		"user://world_blocks.json.invalid"
+	]:
+		if FileAccess.file_exists(candidate):
+			return candidate
+	return ""
+
+
 func _capture() -> void:
+	var stale_save_candidate := _existing_capture_save_candidate()
+	if not stale_save_candidate.is_empty():
+		push_error("Gameplay world review requires isolated Godot user data; found %s" % stale_save_candidate)
+		quit(11)
+		return
 	var packed := load("res://scenes/main.tscn") as PackedScene
 	if packed == null:
 		push_error("Could not load scenes/main.tscn")
@@ -91,6 +111,12 @@ func _capture() -> void:
 		push_error("Gameplay capture timed out before terrain/chunk streaming completed")
 		quit(4)
 		return
+	var starter_tree_bases: Array = scene.get("starter_forest_tree_bases")
+	if starter_tree_bases.size() < 2:
+		push_error("Fresh gameplay review world must generate at least two starter flank trees; found=%d" % starter_tree_bases.size())
+		quit(12)
+		return
+	print("GAMEPLAY_WORLD_REVIEW_STARTER_FOREST_PASS tree_bases=", starter_tree_bases)
 
 	# Lock the visual review to a clear midday state so weather RNG cannot
 	# make screenshots appear dark or fogged between CI runs.
