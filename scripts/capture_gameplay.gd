@@ -58,6 +58,23 @@ func _clear_river_review_tree_occluders(gameplay: Node3D) -> int:
 	return preserved_flank_trees
 
 
+func _framed_river_tree_sides(camera: Camera3D, gameplay: Node3D) -> Dictionary:
+	var framed_sides: Dictionary = {}
+	var tree_bases: Array = gameplay.get("starter_forest_tree_bases")
+	for base_variant in tree_bases:
+		var base: Vector3i = base_variant
+		var side := -1 if base.x < 0 else 1
+		for height_offset in [3.0, 4.0, 5.0, 6.0, 7.0]:
+			var crown_point := Vector3(float(base.x), float(base.y) + height_offset, float(base.z))
+			if camera.is_position_behind(crown_point):
+				continue
+			var screen_point := camera.unproject_position(crown_point)
+			if screen_point.x >= 56.0 and screen_point.x <= 1224.0 and screen_point.y >= 56.0 and screen_point.y <= 664.0:
+				framed_sides[side] = true
+				break
+	return framed_sides
+
+
 func _capture_gameplay() -> void:
 	var packed_scene := load("res://scenes/main.tscn") as PackedScene
 	if packed_scene == null:
@@ -166,9 +183,18 @@ func _capture_gameplay() -> void:
 	# generated channel footprint and both banks visible in one frame.
 	# Side-on elevated framing exposes the full bridge length, both approaches,
 	# the opposite banks, and the river edges without the avatar blocking them.
-	river_camera.global_position = Vector3(20.0, 12.0, -16.0)
+	river_camera.global_position = Vector3(18.0, 18.0, -46.0)
 	river_camera.look_at(Vector3(0.0, 3.0, -16.0), Vector3.UP)
+	# A diagonal elevated view keeps both grounded flank canopies and the bridge
+	# in the same 16:9 frame instead of clipping the forest at the horizon.
+	river_camera.fov = 60.0
 	river_camera.make_current()
+	var framed_river_sides := _framed_river_tree_sides(river_camera, gameplay)
+	if not framed_river_sides.has(-1) or not framed_river_sides.has(1):
+		push_error("River review camera must frame grounded tree crowns on both banks; west=%s east=%s" % [framed_river_sides.has(-1), framed_river_sides.has(1)])
+		quit(17)
+		return
+	print("RIVER_REVIEW_FOREST_FRAMING_PASS west=", framed_river_sides.has(-1), " east=", framed_river_sides.has(1))
 	var river_control_visibility: Dictionary = {}
 	for control_node in gameplay.find_children("*", "Control", true, false):
 		var control := control_node as Control
@@ -200,7 +226,7 @@ func _capture_gameplay() -> void:
 		quit(15)
 		return
 	print("RIVER_REVIEW_CAPTURE_PASS path=%s real_water_cells=%d camera=%s target=%s" % [
-		river_output_path, river_cells, river_camera.global_position, Vector3(0.0, 0.0, -15.0)
+		river_output_path, river_cells, river_camera.global_position, Vector3(0.0, 3.0, -16.0)
 	])
 	for control_node in gameplay.find_children("*", "Control", true, false):
 		var control := control_node as Control
