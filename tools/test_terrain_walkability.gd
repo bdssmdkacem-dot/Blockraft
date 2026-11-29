@@ -122,6 +122,33 @@ func _run() -> void:
 		_fail("Too few terrain columns were generated: %d" % surface_heights.size())
 		return
 
+	# Keep the visible dry-sand shelf tight to the water contour. The underwater
+	# channel floor is excluded; only exposed dry-bank surface columns are measured.
+	var dry_river_sand_columns := 0
+	var max_dry_river_sand_offset := 0.0
+	for key_variant in surface_heights:
+		var key: Vector2i = key_variant
+		if key.x < -14 or key.x > 14 or key.y < -27 or key.y > -6:
+			continue
+		if water_columns.has(key):
+			continue
+		var surface_y := int(surface_heights[key])
+		if str(blocks.get(Vector3i(key.x, surface_y, key.y), "")) != "sand":
+			continue
+		var radial_distance := Vector2(float(key.x), float(key.y)).length()
+		var river_offset := absf(float(key.y) - float(game.call("_primary_river_centerline", float(key.x))))
+		if radial_distance > 12.0 and radial_distance < 48.0:
+			river_offset = minf(river_offset, absf(float(key.y) - float(game.call("_scenic_river_centerline", float(key.x)))))
+		if river_offset > 1.40:
+			_fail("Exposed dry-river sand shelf is too wide at %s: centerline_offset=%.2f (max 1.40)" % [key, river_offset])
+			return
+		dry_river_sand_columns += 1
+		max_dry_river_sand_offset = maxf(max_dry_river_sand_offset, river_offset)
+	if dry_river_sand_columns < 8:
+		_fail("Too few exposed dry-river sand samples to verify the narrowed shelf: %d" % dry_river_sand_columns)
+		return
+	print("RIVER_DRY_SAND_BAND_PASS: exposed_columns=", dry_river_sand_columns, " max_centerline_offset=", max_dry_river_sand_offset, " limit=1.40")
+
 	# The forward river must be a real, modestly varied channel rather than a
 	# one-cell slit or an oversized flooded plain. Sample its visible approach.
 	var river_rows := 0
