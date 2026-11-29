@@ -114,3 +114,12 @@ jobs:
           path: reference_assets_capture.png
           if-no-files-found: error
           retention-days: 7
+      - name: Verify north-star visual reference is available
+        run: test -s assets/reference/blockraft_visual_north_star.png
+      - name: Upload north-star visual reference for direct review
+        uses: actions/upload-artifact@v6
+        with:
+          name: blockraft-visual-north-star-reference
+          path: assets/reference/blockraft_visual_north_star.png
+          if-no-files-found: error
+          retention-days: 7
