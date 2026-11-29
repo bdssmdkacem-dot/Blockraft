@@ -1565,8 +1565,8 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		# the original grass/sand tint, avoiding a uniform pale one-cell shelf.
 		if wet_shore_face and normal.y > 0.5:
 			var land_tint := wet_shore_base_tint
-			var edge_tint := land_tint.lerp(tint, 0.82)
-			var inner_tint := land_tint.lerp(tint, 0.38)
+			var edge_tint := land_tint.lerp(tint, 0.95)
+			var inner_tint := land_tint.lerp(tint, 0.45)
 			color_a = inner_tint
 			color_b = inner_tint
 			color_c = inner_tint
