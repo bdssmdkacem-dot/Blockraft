@@ -49,6 +49,23 @@ func _clear_review_tree_occluders(gameplay: Node3D) -> int:
 	return removed_positions.size()
 
 
+func _framed_tree_sides(camera: Camera3D, gameplay: Node3D) -> Dictionary:
+	var framed_sides: Dictionary = {}
+	var tree_bases: Array = gameplay.get("starter_forest_tree_bases")
+	for base_variant in tree_bases:
+		var base: Vector3i = base_variant
+		var side := -1 if base.x < 0 else 1
+		for height_offset in [3.0, 4.0, 5.0, 6.0, 7.0]:
+			var crown_point := Vector3(float(base.x), float(base.y) + height_offset, float(base.z))
+			if camera.is_position_behind(crown_point):
+				continue
+			var screen_point := camera.unproject_position(crown_point)
+			if screen_point.x >= 56.0 and screen_point.x <= 1224.0 and screen_point.y >= 56.0 and screen_point.y <= 664.0:
+				framed_sides[side] = true
+				break
+	return framed_sides
+
+
 func _capture() -> void:
 	var packed := load("res://scenes/main.tscn") as PackedScene
 	if packed == null:
@@ -136,10 +153,16 @@ func _capture() -> void:
 	var review_camera := Camera3D.new()
 	review_camera.name = "RiverBridgeReviewCamera"
 	scene.add_child(review_camera)
-	review_camera.global_position = Vector3(20.0, 12.0, -16.0)
+	review_camera.global_position = Vector3(18.0, 18.0, -46.0)
 	review_camera.look_at(Vector3(0.0, 3.0, -16.0), Vector3.UP)
-	review_camera.fov = 55.0
+	review_camera.fov = 60.0
 	review_camera.current = true
+	var framed_flank_sides := _framed_tree_sides(review_camera, scene)
+	if not framed_flank_sides.has(-1) or not framed_flank_sides.has(1):
+		push_error("Gameplay world review camera must frame grounded tree crowns on both sides; west=%s east=%s" % [framed_flank_sides.has(-1), framed_flank_sides.has(1)])
+		quit(10)
+		return
+	print("GAMEPLAY_WORLD_REVIEW_FOREST_FRAMING_PASS west=", framed_flank_sides.has(-1), " east=", framed_flank_sides.has(1))
 	print("GAMEPLAY_WORLD_REVIEW_CAMERA position=", review_camera.global_position,
 		" target=", Vector3(0.0, 3.0, -16.0),
 		" river_cells=", river_cells,
