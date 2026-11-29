@@ -1216,7 +1216,7 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 		var along := float(point_index) / float(edge_points.size() - 1)
 		var edge_point: Vector3 = edge_points[point_index]
 		edge_point.y = water_top - 0.04
-		var shoreline_width := minf(float(land_step) * 0.25, 0.28)
+		var shoreline_width := minf(float(land_step) * 0.20, 0.22)
 		var land_point := edge_point + landward_vector * shoreline_width
 		land_point.y = clampf(lerpf(dry_height_a, dry_height_b, along) + 0.012, float(MIN_Y), water_top + 1.5)
 		var shelf_point := edge_point.lerp(land_point, shelf_t)
@@ -1543,7 +1543,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 					wet_shore_face = true
 					wet_shore_offset = water_offset
 					wet_shore_base_tint = tint
-					tint = Color("#9ca37c").lerp(Color("#a9a47c"), fine_biome * 0.24) * variation * 1.02
+					tint = Color("#a0a77f").lerp(Color("#adb083"), fine_biome * 0.24) * variation * 1.02
 					break
 		# Vertical bank walls keep their authored terrain material. The narrow
 		# shoreline ribbon and exposed ground tops carry the wet-silt transition.
@@ -1561,7 +1561,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 			# Keep the inner edge visibly grounded instead of letting the pale silt
 			# wash across the full bank top. The wet edge remains bright; the landward
 			# vertices are deliberately darker and the transition stays sub-cell.
-			var landward_darken := 0.18 if kind == "dirt" else (0.04 if kind == "grass" else 0.0)
+			var landward_darken := 0.10 if kind == "dirt" else (0.04 if kind == "grass" else 0.0)
 			var land_tint := wet_shore_base_tint.darkened(landward_darken)
 			var edge_tint := land_tint.lerp(tint, 0.95)
 			var inner_tint := land_tint.lerp(tint, 0.02)
