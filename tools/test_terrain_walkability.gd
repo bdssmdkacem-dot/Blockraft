@@ -42,8 +42,8 @@ func _run() -> void:
 	# Wet-silt vertex colours define the shoreline palette. A tinted base
 	# material multiplies those colours and washes the bank into pale beige.
 	var material_table: Dictionary = game.get("block_materials")
-	var wet_silt_palette_material := material_table.get("wet_silt") as StandardMaterial3D
-	if wet_silt_palette_material == null or not wet_silt_palette_material.albedo_color.is_equal_approx(Color.WHITE) or wet_silt_palette_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
+	var wet_silt_base_material := material_table.get("wet_silt") as StandardMaterial3D
+	if wet_silt_base_material == null or not wet_silt_base_material.albedo_color.is_equal_approx(Color.WHITE) or wet_silt_base_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
 		_fail("Wet-silt material must preserve its authored vertex colours without a pale base tint")
 		return
 	print("RIVER_SHORELINE_VERTEX_COLOR_PASS: neutral unshaded wet-silt material preserves the bank transition palette")
