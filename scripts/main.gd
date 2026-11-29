@@ -1561,9 +1561,10 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 			# Keep the inner edge visibly grounded instead of letting the pale silt
 			# wash across the full bank top. The wet edge remains bright; the landward
 			# vertices are deliberately darker and the transition stays sub-cell.
-			var land_tint := wet_shore_base_tint.darkened(0.22)
+			var landward_darken := 0.18 if kind == "dirt" else (0.04 if kind == "grass" else 0.0)
+			var land_tint := wet_shore_base_tint.darkened(landward_darken)
 			var edge_tint := land_tint.lerp(tint, 0.95)
-			var inner_tint := land_tint.lerp(tint, 0.08)
+			var inner_tint := land_tint.lerp(tint, 0.02)
 			color_a = inner_tint
 			color_b = inner_tint
 			color_c = inner_tint
