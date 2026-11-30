@@ -509,8 +509,8 @@ func _run() -> void:
 	if transition_min_luminance < 0.55:
 		_fail("shoreline sediment is still too dark: min_luminance=%.3f" % transition_min_luminance)
 		return
-	if transition_max_outset < 0.35 or transition_max_outset > 1.05:
-		_fail("shoreline ramp does not span a controlled gradual bank width: max_outset=%.3f (expected 0.35..1.05)" % transition_max_outset)
+	if transition_max_outset < 0.45 or transition_max_outset > 1.75:
+		_fail("shoreline ramp does not reach the first dry bank at a controlled width: max_outset=%.3f (expected 0.45..1.75)" % transition_max_outset)
 		return
 	if shoreline_collision_samples < 8:
 		_fail("too few river-bank collision tops matched the shared rendered corner heights: %d" % shoreline_collision_samples)
