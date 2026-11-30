@@ -169,8 +169,8 @@ func _run() -> void:
 	if bridge_replacement == null or str(bridge_replacement.get_meta("design", "")) != "timber_truss_replacement":
 		_fail("Complete timber-truss bridge replacement is missing from generated world")
 		return
-	if bridge_replacement.find_children("*", "MeshInstance3D", true, false).size() < 50:
-		_fail("Replacement bridge does not contain a complete deck and paired truss assembly")
+	if bridge_replacement.find_children("*", "MeshInstance3D", true, false).size() != 5 or int(bridge_replacement.get_meta("mesh_batch_count", 0)) != 5:
+		_fail("Replacement bridge does not contain five optimized material batches for its deck and paired trusses")
 		return
 	for pad_x in range(-3, 4):
 		for pad_z in range(-3, 4):
