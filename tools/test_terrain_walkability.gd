@@ -256,7 +256,7 @@ func _run() -> void:
 		var wet_offsets: Array[Vector3i] = []
 		for offset in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
 			var adjacent_water := false
-			for water_y in range(maxi(position.y, -8), 3):
+			for water_y in range(-6, 3):
 				if str(blocks.get(Vector3i(position.x + offset.x, water_y, position.z + offset.z), "")) == "water":
 					adjacent_water = true
 					break
