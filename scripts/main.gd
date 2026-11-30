@@ -1212,10 +1212,10 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 		land_row.append(land_point)
 	var rows := [edge_row, shelf_row, upper_row, land_row]
 	var row_colors := [
-		Color("#587b70"),
-		Color("#6e8d70"),
-		Color("#829c6d"),
-		Color("#739653")
+		Color("#7c9788"),
+		Color("#829e7e"),
+		Color("#91a975"),
+		Color("#78a15c")
 	]
 	for segment in range(edge_points.size() - 1):
 		for band in range(3):
