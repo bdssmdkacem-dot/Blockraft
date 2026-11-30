@@ -1349,6 +1349,15 @@ func _column_has_water_at_or_above(x: int, z: int, from_y: int) -> bool:
 			return true
 	return false
 
+func _column_contains_water(x: int, z: int) -> bool:
+	# A bank's vertical face can start at y=3 while the adjacent water volume
+	# ends at that same top plane. Check the complete water column, not only
+	# water at or above the face's base height.
+	for water_y in range(MIN_Y, 3):
+		if str(blocks.get(Vector3i(x, water_y, z), "")) == "water":
+			return true
+	return false
+
 func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: String, chunk_min_x: int = -2147483648, chunk_max_x: int = 2147483647) -> void:
 	if not groups.has(kind):
 		groups[kind] = {"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "colors": PackedColorArray(), "indices": PackedInt32Array()}
@@ -1518,7 +1527,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		# creating repeated beige vertical stripes. Keep the faces watertight,
 		# but render them in the existing dirt batch with a muted wet-earth tint.
 		var wet_bank_side := Vector3i(roundi(normal.x), 0, roundi(normal.z))
-		var wet_bank_wall := kind in ["sand", "gravel"] and absf(normal.y) < 0.5 and _column_has_water_at_or_above(pos.x + wet_bank_side.x, pos.z + wet_bank_side.z, pos.y)
+		var wet_bank_wall := kind in ["sand", "gravel"] and absf(normal.y) < 0.5 and _column_contains_water(pos.x + wet_bank_side.x, pos.z + wet_bank_side.z)
 		if wet_bank_wall:
 			tint = Color("#b8c4a0") * variation
 		# The reddish band was often the *top* of a low dirt/sand bank block,
