@@ -869,7 +869,7 @@ func _run_checks() -> void:
         return
     for _bridge_sync in range(3):
         await physics_frame
-    for bridge_x in [-1.0, 0.0, 1.0]:
+    for bridge_x in [-0.5, 0.5, 1.5]:
         for bridge_z in [-22.5, -17.0, -11.5]:
             var bridge_ray := PhysicsRayQueryParameters3D.create(
                 Vector3(bridge_x, 8.0, bridge_z),
