@@ -19,8 +19,8 @@ const SPAWN_SURFACE_Y := 5.0
 const SPAWN_CLEAR_MAX_Y := 80
 const SPAWN_CONTACT_EPSILON := 0.04
 const TERRAIN_SURFACE_KINDS := ["grass", "dirt", "stone", "rock", "sand", "gravel"]
-const WATER_EDGE_BULGE := 0.12
-const WATER_EDGE_CURVE_SEGMENTS := 16
+const WATER_EDGE_BULGE := 0.07
+const WATER_EDGE_CURVE_SEGMENTS := 8
 const WATER_INTERIOR_EDGE_SEGMENTS := 2
 
 var blocks: Dictionary = {}
@@ -1260,7 +1260,7 @@ func _water_surface_corner(corner: Vector2i, water_y: int) -> Vector3:
 			# Keep a generous shared corner cut, then curve each exposed edge
 			# between these points. The shared cut prevents sharp tile tips;
 			# the edge curve removes the remaining straight stair-step contour.
-			var rounding := 0.49 if samples == 1 else (0.48 if samples == 2 else (0.46 if samples == 3 else 0.0))
+			var rounding := 0.48 if samples == 1 else (0.42 if samples == 2 else (0.34 if samples == 3 else 0.0))
 			position += inward.normalized() * rounding
 	return Vector3(position.x, float(water_y + 1), position.y)
 
