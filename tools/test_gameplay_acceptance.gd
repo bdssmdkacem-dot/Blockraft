@@ -852,69 +852,35 @@ func _run_checks() -> void:
     if not scenic_water_found:
         _fail("forward scenic tributary did not generate water beyond the spawn plateau", 50)
         return
-    # The bridge must provide a three-block-wide continuous deck and
-    # flush approaches on both banks, without the old head-height rail posts.
-    for bridge_z in range(-20, -12):
-        for bridge_x in range(-1, 2):
-            if str(scene.blocks.get(Vector3i(bridge_x, 3, bridge_z), "")) != "wood":
-                _fail("forward river footbridge deck has a gap at %s" % str(Vector3i(bridge_x, 3, bridge_z)), 51)
-                return
-    # The approach/deck blocks are placed at y=3, so their walkable top
-    # surface is y=4. The previous y=2 assertion described the older lower
-    # bridge and rejected the current collision-tested raised approach.
-    for approach_z in [-21, -12]:
-        for bridge_x in range(-1, 2):
-            var approach_cell := Vector3i(bridge_x, 3, approach_z)
-            if str(scene.blocks.get(approach_cell, "")) != "wood":
-                _fail("forward river footbridge approach is missing at %s" % str(approach_cell), 52)
-                return
-            if scene.blocks.has(approach_cell + Vector3i.UP):
-                _fail("forward river footbridge approach lacks one-block headroom at %s" % str(approach_cell), 56)
-                return
-    for rail_z in range(-20, -12, 2):
-        if scene.blocks.has(Vector3i(-1, 4, rail_z)) or scene.blocks.has(Vector3i(1, 4, rail_z)):
-            _fail("forward river footbridge still has obstructive raised rail posts", 53)
-            return
-    # Regression guard: the forward camera-corridor cleanup must preserve
-    # structural bridge rail posts even though they lie inside the sightline.
-    # Check every post after world initialization, not only during generation.
-    for side_x in [-2, 2]:
-        for side_z in range(-20, -12):
-            if str(scene.blocks.get(Vector3i(side_x, 4, side_z), "")) != "wood":
-                _fail("footbridge side stringer is missing at x=%d z=%d" % [side_x, side_z], 57)
-                return
-        for post_z in [-20, -18, -16, -14]:
-            if str(scene.blocks.get(Vector3i(side_x, 5, post_z), "")) != "wood":
-                _fail("footbridge outer rail post is missing at x=%d z=%d" % [side_x, post_z], 58)
-                return
-    # The bridge lane at x=-1,z=-15 belongs to diagonal chunk (-1,-1).
-    # Startup acceptance previously waited for only five cross-shaped chunks,
-    # then raycast before this diagonal chunk had streamed into the world.
-    var bridge_chunk_key := Vector2i(-1, -1)
-    var bridge_chunk_waited := 0
-    while bridge_chunk_waited < 120 and not scene.loaded_chunks.has(bridge_chunk_key):
-        await process_frame
-        bridge_chunk_waited += 1
-    if not scene.loaded_chunks.has(bridge_chunk_key):
-        _fail("bridge collision chunk did not stream within 120 frames", 55)
+    # The old voxel bridge has been removed. The replacement must be a
+    # dedicated timber-truss assembly with its own mesh hierarchy and static
+    # collision, not a set of decorative blocks in the terrain dictionary.
+    var bridge := scene.get_node_or_null("GeneratedWorld/RiverBridge") as Node3D
+    if bridge == null or str(bridge.get_meta("design", "")) != "timber_truss_replacement":
+        _fail("complete timber-truss replacement is missing from GeneratedWorld", 51)
         return
-    print("BRIDGE_COLLISION_CHUNK_READY key=", bridge_chunk_key, " waited_frames=", bridge_chunk_waited)
-    # Let the physics server register the newly streamed concave collider.
-    for _physics_sync_frame in range(2):
+    var bridge_meshes := bridge.find_children("*", "MeshInstance3D", true, false)
+    if bridge_meshes.size() < 36:
+        _fail("replacement bridge lacks complete deck/truss geometry: meshes=%d" % bridge_meshes.size(), 52)
+        return
+    var bridge_body := bridge.get_node_or_null("DeckCollision") as StaticBody3D
+    if bridge_body == null or bridge_body.get_child_count() < 1:
+        _fail("replacement bridge has no independent static deck collision", 53)
+        return
+    for _bridge_sync in range(3):
         await physics_frame
-    # Confirm the widened bridge is backed by the real batched chunk collider
-    # across every deck lane, not merely present in the voxel dictionary.
-    for bridge_x in range(-1, 2):
-        var bridge_ray := PhysicsRayQueryParameters3D.create(
-            Vector3(float(bridge_x) + 0.5, 8.0, -15.5),
-            Vector3(float(bridge_x) + 0.5, 1.0, -15.5)
-        )
-        bridge_ray.collision_mask = 1
-        var bridge_hit: Dictionary = scene.get_world_3d().direct_space_state.intersect_ray(bridge_ray)
-        if bridge_hit.is_empty() or not is_equal_approx(float(bridge_hit.get("position", Vector3.ZERO).y), 4.0):
-            _fail("bridge deck lane has no matching collision surface at x=%d" % bridge_x, 54)
-            return
-    print("RIVER_BRIDGE_COLLISION_PASS: all three deck lanes have matching chunk collision")
+    for bridge_x in [-1.0, 0.0, 1.0]:
+        for bridge_z in [-22.5, -17.0, -11.5]:
+            var bridge_ray := PhysicsRayQueryParameters3D.create(
+                Vector3(bridge_x, 8.0, bridge_z),
+                Vector3(bridge_x, 1.0, bridge_z)
+            )
+            bridge_ray.collision_mask = 1
+            var bridge_hit: Dictionary = scene.get_world_3d().direct_space_state.intersect_ray(bridge_ray)
+            if bridge_hit.is_empty() or absf(float(bridge_hit.position.y) - 4.0) > 0.03:
+                _fail("replacement bridge collision surface missing at x=%.1f z=%.1f: %s" % [bridge_x, bridge_z, str(bridge_hit)], 54)
+                return
+    print("BRIDGE_REPLACEMENT_GEOMETRY_PASS: %d dedicated meshes; three walking lanes and both approaches have independent static collision" % bridge_meshes.size())
     if highest_surface - lowest_surface < 6:
         _fail("generated terrain relief is too flat: range=%d" % (highest_surface - lowest_surface), 41)
         return
