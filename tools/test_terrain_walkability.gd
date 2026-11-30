@@ -255,11 +255,7 @@ func _run() -> void:
 			continue
 		var wet_offsets: Array[Vector3i] = []
 		for offset in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
-			var adjacent_water := false
-			for water_y in range(-6, 3):
-				if str(blocks.get(Vector3i(position.x + offset.x, water_y, position.z + offset.z), "")) == "water":
-					adjacent_water = true
-					break
+			var adjacent_water := bool(game.call("_bank_face_has_water_neighbor", position.x, position.z, offset))
 			var same_level_neighbor := str(blocks.get(position + offset, ""))
 			if adjacent_water and (same_level_neighbor == "" or same_level_neighbor == "water"):
 				wet_offsets.append(offset)
