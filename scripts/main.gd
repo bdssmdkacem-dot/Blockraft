@@ -1374,6 +1374,17 @@ func _bank_face_has_water_neighbor(x: int, z: int, side: Vector3i) -> bool:
 			return true
 	return false
 
+func _terrain_top_touches_water(x: int, z: int) -> bool:
+	# Curved water corners also wash over diagonal land cells. Include all
+	# eight surrounding columns so exposed top faces use the same wet transition.
+	for ox in [-1, 0, 1]:
+		for oz in [-1, 0, 1]:
+			if ox == 0 and oz == 0:
+				continue
+			if _column_contains_water(x + ox, z + oz):
+				return true
+	return false
+
 func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: String, chunk_min_x: int = -2147483648, chunk_max_x: int = 2147483647) -> void:
 	if not groups.has(kind):
 		groups[kind] = {"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "colors": PackedColorArray(), "indices": PackedInt32Array()}
@@ -1554,14 +1565,27 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		var wet_shore_face := false
 		var wet_shore_offset := Vector3i.ZERO
 		var wet_shore_base_tint := tint
-		if kind in TERRAIN_SURFACE_KINDS and normal.y > 0.5 and pos.y <= 3:
+		if kind in TERRAIN_SURFACE_KINDS and normal.y > 0.5 and pos.y <= 3 and _terrain_top_touches_water(pos.x, pos.z):
+			wet_shore_face = true
+			wet_shore_base_tint = tint
+			# Prefer a cardinal wet edge for the vertex gradient. If the only
+			# contact is diagonal, choose its dominant axis consistently.
+			var found_cardinal_water := false
 			for water_offset in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
 				if _column_contains_water(pos.x + water_offset.x, pos.z + water_offset.z):
-					wet_shore_face = true
 					wet_shore_offset = water_offset
-					wet_shore_base_tint = tint
-					tint = Color("#a0a77f").lerp(Color("#adb083"), fine_biome * 0.24) * variation * 1.02
+					found_cardinal_water = true
 					break
+			if not found_cardinal_water:
+				for diagonal_x in [-1, 1]:
+					for diagonal_z in [-1, 1]:
+						if _column_contains_water(pos.x + diagonal_x, pos.z + diagonal_z):
+							wet_shore_offset = Vector3i(diagonal_x, 0, 0)
+							found_cardinal_water = true
+							break
+					if found_cardinal_water:
+						break
+			tint = Color("#a0a77f").lerp(Color("#adb083"), fine_biome * 0.24) * variation * 1.02
 		# Vertical bank walls keep their authored terrain material. The narrow
 		# shoreline ribbon and exposed ground tops carry the wet-silt transition.
 		# Fade the water colour toward a soft turquoise at exposed shoreline
