@@ -41,6 +41,25 @@ func _run() -> void:
 	if not scene.world_initialized:
 		_fail("world generation did not finish", 4)
 		return
+	# Natural bank raycasts require the real terrain chunks to be streamed.
+	# The replacement deck itself has independent collision and does not rely
+	# on these chunks, but both landings must be tested against terrain too.
+	var required_chunks := [Vector2i(-1, -2), Vector2i(0, -2), Vector2i(-1, -1), Vector2i(0, -1)]
+	var chunk_waited := 0
+	while chunk_waited < 180:
+		var all_ready := true
+		for chunk_key in required_chunks:
+			if not scene.loaded_chunks.has(chunk_key):
+				all_ready = false
+				break
+		if all_ready:
+			break
+		await process_frame
+		chunk_waited += 1
+	for chunk_key in required_chunks:
+		if not scene.loaded_chunks.has(chunk_key):
+			_fail("natural bank collision chunk did not stream: " + str(chunk_key), 17)
+			return
 	var bridge := scene.get_node_or_null("GeneratedWorld/RiverBridge") as Node3D
 	if bridge == null or str(bridge.get_meta("design", "")) != "timber_truss_replacement":
 		_fail("dedicated timber-truss replacement is missing", 5)
