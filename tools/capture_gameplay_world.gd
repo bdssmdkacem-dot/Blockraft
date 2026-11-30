@@ -218,4 +218,25 @@ func _capture() -> void:
 	print("GAMEPLAY_WORLD_CAPTURE=", output_path, " blocks=", scene.blocks.size(),
 		" animals=", hidden_animals, " chunks=", scene.loaded_chunks.size(),
 		" review_tree_voxels_removed=", removed_tree_voxels)
+
+	# A second, dedicated side elevation is required to judge the replacement
+	# bridge as architecture. The old valley-wide angle hid the crossing behind
+	# the near ridge, so this frame deliberately looks along the river axis.
+	review_camera.global_position = Vector3(16.0, 10.0, -17.0)
+	review_camera.look_at(Vector3(0.0, 4.7, -17.0), Vector3.UP)
+	review_camera.fov = 55.0
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var bridge_image := root.get_texture().get_image()
+	if bridge_image.is_empty() or bridge_image.get_width() != 1280 or bridge_image.get_height() != 720:
+		push_error("Dedicated bridge replacement capture returned an invalid image")
+		quit(13)
+		return
+	var bridge_output := ProjectSettings.globalize_path("res://bridge_replacement_review.png")
+	var bridge_error := bridge_image.save_png(bridge_output)
+	if bridge_error != OK:
+		push_error("Could not save dedicated bridge replacement capture: %s" % bridge_error)
+		quit(14)
+		return
+	print("BRIDGE_REPLACEMENT_CAPTURE=", bridge_output, " camera=", review_camera.global_position)
 	quit(0)
