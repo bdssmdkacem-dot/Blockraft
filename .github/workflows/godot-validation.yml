@@ -83,13 +83,17 @@ jobs:
           capture_home="$(mktemp -d)"
           mkdir -p "$capture_home/.local/share"
           HOME="$capture_home" XDG_DATA_HOME="$capture_home/.local/share" timeout 60s xvfb-run -a godot --audio-driver Dummy --path . --rendering-method gl_compatibility --script res://tools/capture_gameplay_world.gd
-      - name: Verify gameplay world screenshot was generated
-        run: test -s gameplay_world_capture.png
+      - name: Verify gameplay world and bridge replacement screenshots were generated
+        run: |
+          test -s gameplay_world_capture.png
+          test -s bridge_replacement_review.png
       - name: Upload rendered gameplay world screenshot
         uses: actions/upload-artifact@v6
         with:
           name: blockraft-gameplay-world-capture
-          path: gameplay_world_capture.png
+          path: |
+            gameplay_world_capture.png
+            bridge_replacement_review.png
           if-no-files-found: error
           retention-days: 7
       - name: Capture rendered main menu at 1280x720
