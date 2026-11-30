@@ -860,8 +860,8 @@ func _run_checks() -> void:
         _fail("complete timber-truss replacement is missing from GeneratedWorld", 51)
         return
     var bridge_meshes := bridge.find_children("*", "MeshInstance3D", true, false)
-    if bridge_meshes.size() < 36:
-        _fail("replacement bridge lacks complete deck/truss geometry: meshes=%d" % bridge_meshes.size(), 52)
+    if bridge_meshes.size() != 5 or int(bridge.get_meta("mesh_batch_count", 0)) != 5:
+        _fail("replacement bridge must use five consolidated material batches: meshes=%d" % bridge_meshes.size(), 52)
         return
     var bridge_body := bridge.get_node_or_null("DeckCollision") as StaticBody3D
     if bridge_body == null or bridge_body.get_child_count() < 1:
