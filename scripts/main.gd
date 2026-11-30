@@ -1586,7 +1586,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 			# The visible brown strip was the native dirt top of a wet bank cell.
 			# Give every water-facing top a continuous olive/grass transition
 			# rather than blending back to the original brown dirt vertex colour.
-			tint = Color("#8f9e73").lerp(Color("#9ca77a"), fine_biome * 0.20) * variation * 1.02
+			tint = Color("#a0a77f").lerp(Color("#adb083"), fine_biome * 0.24) * variation * 1.02
 		# Vertical bank walls keep their authored terrain material. The narrow
 		# shoreline ribbon and exposed ground tops carry the wet-silt transition.
 		# Fade the water colour toward a soft turquoise at exposed shoreline
