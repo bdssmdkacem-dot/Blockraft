@@ -1558,7 +1558,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		if wet_bank_wall:
 			# Use a restrained wet-earth tone for every vertical bank material.
 			# The dirt batch avoids the pale sand/gravel side stripes at the waterline.
-			tint = Color("#7d8a6b") * variation
+			tint = Color("#748263") * variation
 		# The reddish band was often the *top* of a low dirt/sand bank block,
 		# not its vertical wall. Route every ground top that touches a water
 		# column into the dedicated unshaded silt batch.
