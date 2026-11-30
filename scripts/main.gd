@@ -1517,7 +1517,8 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		# Pale sand/gravel side faces exposed directly to the waterline were
 		# creating repeated beige vertical stripes. Keep the faces watertight,
 		# but render them in the existing dirt batch with a muted wet-earth tint.
-		var wet_bank_wall := kind in ["sand", "gravel"] and absf(normal.y) < 0.5 and neighbor_kind == "water"
+		var wet_bank_side := Vector3i(roundi(normal.x), 0, roundi(normal.z))
+		var wet_bank_wall := kind in ["sand", "gravel"] and absf(normal.y) < 0.5 and _column_has_water_at_or_above(pos.x + wet_bank_side.x, pos.z + wet_bank_side.z, pos.y)
 		if wet_bank_wall:
 			tint = Color("#b8c4a0") * variation
 		# The reddish band was often the *top* of a low dirt/sand bank block,
