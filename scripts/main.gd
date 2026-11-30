@@ -1603,7 +1603,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 			# Keep the landward side grounded in a deep meadow tone, while the
 			# water-facing vertices move to a lighter olive silt. This prevents
 			# the native brown dirt top from showing through as a tan shoreline.
-			var land_tint := Color("#566d4d")
+			var land_tint := Color("#506746")
 			var edge_tint := land_tint.lerp(tint, 0.92)
 			var inner_tint := land_tint
 			color_a = inner_tint
