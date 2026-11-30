@@ -83,24 +83,10 @@ func _run() -> void:
 
 	var surface_heights: Dictionary = {}
 	var water_columns: Dictionary = {}
-	# Columns occupied by the actual bridge deck/approaches are not exposed
-	# natural-ground walking surfaces. Their timber tops and collision are
-	# validated independently by test_bridge_acceptance.gd.
+	# The replacement bridge is an independent static structure, not voxel
+	# terrain. Keep this map empty; its deck and bank contacts are checked by
+	# test_bridge_acceptance.gd against the actual physics collider.
 	var bridge_columns: Dictionary = {}
-	for bridge_z in range(-20, -12):
-		if str(blocks.get(Vector3i(0, 3, bridge_z), "")) == "wood":
-			for bridge_x in range(-1, 2):
-				bridge_columns[Vector2i(bridge_x, bridge_z)] = true
-	for bridge_x in range(-1, 2):
-		var north_y := 3
-		for bridge_position in [
-			Vector3i(bridge_x, 3, -23),
-			Vector3i(bridge_x, north_y, -22),
-			Vector3i(bridge_x, 3, -21),
-			Vector3i(bridge_x, 3, -12)
-		]:
-			if str(blocks.get(bridge_position, "")) == "wood":
-				bridge_columns[Vector2i(bridge_position.x, bridge_position.z)] = true
 	for position in blocks:
 		var kind := str(blocks[position])
 		var p: Vector3i = position
@@ -179,23 +165,12 @@ func _run() -> void:
 		_fail("Scenic river meander is too straight or abrupt: range=%.2f max_step=%.2f turns=%d" % [scenic_max - scenic_min, max_centerline_step, centerline_turns])
 		return
 
-	var bridge_deck_cells := 0
-	for bridge_z in range(-20, -12):
-		if str(blocks.get(Vector3i(0, 3, bridge_z), "")) == "wood":
-			bridge_deck_cells += 1
-	var approaches_complete := true
-	for bridge_x in range(-1, 2):
-		var north_y := 3
-		if str(blocks.get(Vector3i(bridge_x, 3, -23), "")) != "wood":
-			approaches_complete = false
-		if str(blocks.get(Vector3i(bridge_x, north_y, -22), "")) != "wood":
-			approaches_complete = false
-		if str(blocks.get(Vector3i(bridge_x, 3, -21), "")) != "wood":
-			approaches_complete = false
-		if str(blocks.get(Vector3i(bridge_x, 3, -12), "")) != "wood":
-			approaches_complete = false
-	if bridge_deck_cells != 8 or not approaches_complete:
-		_fail("Timber bridge deck or flush bank approaches are incomplete: deck=%d approaches=%s" % [bridge_deck_cells, approaches_complete])
+	var bridge_replacement := game.get_node_or_null("GeneratedWorld/RiverBridge") as Node3D
+	if bridge_replacement == null or str(bridge_replacement.get_meta("design", "")) != "timber_truss_replacement":
+		_fail("Complete timber-truss bridge replacement is missing from generated world")
+		return
+	if bridge_replacement.find_children("*", "MeshInstance3D", true, false).size() < 50:
+		_fail("Replacement bridge does not contain a complete deck and paired truss assembly")
 		return
 	for pad_x in range(-3, 4):
 		for pad_z in range(-3, 4):
