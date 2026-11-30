@@ -5,8 +5,8 @@ extends Node3D
 ## collision bodies independent from the terrain chunk meshes.
 
 const DECK_TOP := 4.0
-const DECK_Z_START := -23.5
-const DECK_Z_END := -10.5
+const DECK_Z_START := -23.0
+const DECK_Z_END := -11.0
 const DECK_LENGTH := DECK_Z_END - DECK_Z_START
 const DECK_WIDTH := 3.65
 
