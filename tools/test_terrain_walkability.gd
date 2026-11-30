@@ -282,7 +282,10 @@ func _run() -> void:
 						print("WET_FACE_DIAG position=", position, " kind=", kind, " normal=", rendered_normals[vertex_index], " batch=", batch_name, " color=", rendered_colors[vertex_index], " luminance=", face_luminance)
 						wet_face_debug_count += 1
 					if batch_name == "wet_silt":
-						_fail("vertical river-bank wall was routed into the pale wet-silt batch at %s toward %s" % [position, wet_offset])
+						_fail("vertical river-bank wall was routed into the wet-silt top-transition batch at %s toward %s" % [position, wet_offset])
+						return
+					if kind in ["sand", "gravel"] and batch_name == kind:
+						_fail("submerged sand/gravel bank wall retained its pale native batch at %s toward %s" % [position, wet_offset])
 						return
 					var max_native_luminance := 0.82 if kind in ["sand", "gravel"] else 0.52
 					if face_luminance < 0.12 or face_luminance > max_native_luminance:
