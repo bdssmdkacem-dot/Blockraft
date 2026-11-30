@@ -345,11 +345,7 @@ func _run() -> void:
 		var top_kind := str(blocks[top_position])
 		if top_kind not in GROUND_KINDS:
 			continue
-		var touches_water_column := false
-		for top_offset in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
-			if bool(game.call("_column_contains_water", top_position.x + top_offset.x, top_position.z + top_offset.z)):
-				touches_water_column = true
-				break
+		var touches_water_column := bool(game.call("_terrain_top_touches_water", top_position.x, top_position.z))
 		if not touches_water_column:
 			continue
 		var top_groups: Dictionary = {}
