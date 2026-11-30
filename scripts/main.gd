@@ -1196,7 +1196,10 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 		var along := float(point_index) / float(edge_points.size() - 1)
 		var edge_point: Vector3 = edge_points[point_index]
 		edge_point.y = water_top - 0.04
-		var shoreline_width := minf(float(land_step) * 0.20, 0.22)
+		# Spread the bank rise over the real dry-bank run instead of compressing
+		# a one-to-three block height change into a 0.22-block pale lip. This is
+		# a muted vegetated/silt slope, not a wider sand beach.
+		var shoreline_width := clampf(float(land_step) * 0.34, 0.42, 0.88)
 		var land_point := edge_point + landward_vector * shoreline_width
 		land_point.y = clampf(lerpf(dry_height_a, dry_height_b, along) + 0.012, float(MIN_Y), water_top + 1.5)
 		var shelf_point := edge_point.lerp(land_point, shelf_t)
@@ -1209,10 +1212,10 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 		land_row.append(land_point)
 	var rows := [edge_row, shelf_row, upper_row, land_row]
 	var row_colors := [
-		Color("#899d79"),
-		Color("#91a77c"),
-		Color("#9fb274"),
-		Color("#86b94a")
+		Color("#587b70"),
+		Color("#6e8d70"),
+		Color("#829c6d"),
+		Color("#739653")
 	]
 	for segment in range(edge_points.size() - 1):
 		for band in range(3):
@@ -1511,6 +1514,12 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 			tint = tint.lightened(0.035)
 		elif absf(normal.y) < 0.5:
 			tint = tint.darkened(0.045)
+		# Pale sand/gravel side faces exposed directly to the waterline were
+		# creating repeated beige vertical stripes. Keep the faces watertight,
+		# but render them in the existing dirt batch with a muted wet-earth tint.
+		var wet_bank_wall := kind in ["sand", "gravel"] and absf(normal.y) < 0.5 and neighbor_kind == "water"
+		if wet_bank_wall:
+			tint = Color("#b8c4a0") * variation
 		# The reddish band was often the *top* of a low dirt/sand bank block,
 		# not its vertical wall. Route every ground top that touches a water
 		# column into the dedicated unshaded silt batch.
@@ -1583,7 +1592,16 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		var target_colors: PackedColorArray = colors
 		var target_indices: PackedInt32Array = indices
 		var output_group: Dictionary = {}
-		if wet_shore_face and normal.y > 0.5 and kind != "wet_silt":
+		if wet_bank_wall and kind != "dirt":
+			target_group_name = "dirt"
+			output_group = groups.get("dirt", {})
+			if output_group.is_empty():
+				output_group = {"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "colors": PackedColorArray(), "indices": PackedInt32Array()}
+			target_vertices = output_group["vertices"]
+			target_normals = output_group["normals"]
+			target_colors = output_group["colors"]
+			target_indices = output_group["indices"]
+		elif wet_shore_face and normal.y > 0.5 and kind != "wet_silt":
 			target_group_name = "wet_silt"
 			output_group = groups.get("wet_silt", {})
 			if output_group.is_empty():
