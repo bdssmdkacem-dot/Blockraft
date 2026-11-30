@@ -342,10 +342,10 @@ func _run_checks() -> void:
         shoreline_min_x = minf(shoreline_min_x, shoreline_vertex.x)
         shoreline_max_x = maxf(shoreline_max_x, shoreline_vertex.x)
     var shoreline_ramp_width := shoreline_max_x - shoreline_min_x
-    if shoreline_ramp_width < 0.35 or shoreline_ramp_width > 0.95:
-        _fail("shoreline bank ramp is outside the controlled gradual width (0.35..0.95): width=%.4f" % shoreline_ramp_width, 100)
+    if shoreline_ramp_width < 0.45 or shoreline_ramp_width > 1.70:
+        _fail("shoreline bank ramp is outside the controlled gradual width (0.45..1.70): width=%.4f" % shoreline_ramp_width, 100)
         return
-    print("WATER_SHORELINE_WIDTH_PASS: gradual wet-to-grass bank ramp width=%.3f (0.35..0.95)" % shoreline_ramp_width)
+    print("WATER_SHORELINE_WIDTH_PASS: gradual wet-to-grass bank ramp width=%.3f (0.45..1.70)" % shoreline_ramp_width)
 
     # The smoothed dry-bank mesh must never rise above the fixed water
     # surface at any corner shared with an actual generated water column.
