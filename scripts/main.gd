@@ -1564,10 +1564,8 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		# column into the dedicated unshaded silt batch.
 		var wet_shore_face := false
 		var wet_shore_offset := Vector3i.ZERO
-		var wet_shore_base_tint := tint
 		if kind in TERRAIN_SURFACE_KINDS and normal.y > 0.5 and pos.y <= 3 and _terrain_top_touches_water(pos.x, pos.z):
 			wet_shore_face = true
-			wet_shore_base_tint = tint
 			# Prefer a cardinal wet edge for the vertex gradient. If the only
 			# contact is diagonal, choose its dominant axis consistently.
 			var found_cardinal_water := false
@@ -1585,6 +1583,9 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 							break
 					if found_cardinal_water:
 						break
+			# The visible brown strip was the native dirt top of a wet bank cell.
+			# Give every water-facing top a continuous olive/grass transition
+			# rather than blending back to the original brown dirt vertex colour.
 			tint = Color("#a0a77f").lerp(Color("#adb083"), fine_biome * 0.24) * variation * 1.02
 		# Vertical bank walls keep their authored terrain material. The narrow
 		# shoreline ribbon and exposed ground tops carry the wet-silt transition.
@@ -1599,13 +1600,12 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		# The wet edge stays silt-coloured while the landward edge returns toward
 		# the original grass/sand tint, avoiding a uniform pale one-cell shelf.
 		if wet_shore_face and normal.y > 0.5:
-			# Keep the inner edge visibly grounded instead of letting the pale silt
-			# wash across the full bank top. The wet edge remains bright; the landward
-			# vertices are deliberately darker and the transition stays sub-cell.
-			var landward_darken := 0.10 if kind == "dirt" else (0.04 if kind == "grass" else 0.0)
-			var land_tint := wet_shore_base_tint.darkened(landward_darken)
-			var edge_tint := land_tint.lerp(tint, 0.95)
-			var inner_tint := land_tint.lerp(tint, 0.02)
+			# Keep the landward side grounded in a deep meadow tone, while the
+			# water-facing vertices move to a lighter olive silt. This prevents
+			# the native brown dirt top from showing through as a tan shoreline.
+			var land_tint := Color("#566d4d")
+			var edge_tint := land_tint.lerp(tint, 0.92)
+			var inner_tint := land_tint
 			color_a = inner_tint
 			color_b = inner_tint
 			color_c = inner_tint
