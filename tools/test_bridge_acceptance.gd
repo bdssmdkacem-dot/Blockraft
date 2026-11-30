@@ -3,7 +3,7 @@ extends SceneTree
 const BRIDGE_X := 0.5
 const DECK_Z := -17.0
 const APPROACH_ZS := [-22.5, -11.5]
-const BANK_ZS := [-24.5, -9.5]
+const BANK_ZS := [-23.5, -10.5]
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -68,7 +68,7 @@ func _run() -> void:
 		await physics_frame
 
 	# Every lane must hit the same independent deck/approach collider at y=4.
-	for lane in [-1.0, 0.0, 1.0]:
+	for lane in [-0.5, 0.5, 1.5]:
 		for z in [APPROACH_ZS[0], DECK_Z, APPROACH_ZS[1]]:
 			var hit := _ray_surface(scene, lane, z)
 			if hit.is_empty() or absf(float(hit.position.y) - 4.0) > 0.03:
@@ -118,7 +118,7 @@ func _run() -> void:
 		walker.velocity.y -= 9.8 / 60.0
 		walker.move_and_slide()
 		min_y = minf(min_y, walker.global_position.y)
-		if walker.global_position.z >= -23.4 and walker.global_position.z <= -10.6 and walker.global_position.y >= 4.7:
+		if walker.global_position.z >= -22.9 and walker.global_position.z <= -11.1 and walker.global_position.y >= 4.7:
 			reached_deck = true
 		if walker.global_position.z >= -9.3 and walker.is_on_floor():
 			reached_far_bank = true
