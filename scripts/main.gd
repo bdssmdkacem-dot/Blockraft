@@ -1358,6 +1358,22 @@ func _column_contains_water(x: int, z: int) -> bool:
 			return true
 	return false
 
+func _bank_face_has_water_neighbor(x: int, z: int, side: Vector3i) -> bool:
+	# Rounded water polygons extend around diagonal cell corners. Include the
+	# two columns along the exposed face's endpoints so those corner walls do
+	# not remain pale when the water cell touches them diagonally.
+	var offsets: Array[Vector3i] = [side]
+	if side.x != 0:
+		offsets.append(side + Vector3i(0, 0, -1))
+		offsets.append(side + Vector3i(0, 0, 1))
+	else:
+		offsets.append(side + Vector3i(-1, 0, 0))
+		offsets.append(side + Vector3i(1, 0, 0))
+	for offset in offsets:
+		if _column_contains_water(x + offset.x, z + offset.z):
+			return true
+	return false
+
 func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: String, chunk_min_x: int = -2147483648, chunk_max_x: int = 2147483647) -> void:
 	if not groups.has(kind):
 		groups[kind] = {"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "colors": PackedColorArray(), "indices": PackedInt32Array()}
@@ -1527,7 +1543,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		# creating repeated beige vertical stripes. Keep the faces watertight,
 		# but render them in the existing dirt batch with a muted wet-earth tint.
 		var wet_bank_side := Vector3i(roundi(normal.x), 0, roundi(normal.z))
-		var wet_bank_wall := kind in TERRAIN_SURFACE_KINDS and absf(normal.y) < 0.5 and _column_contains_water(pos.x + wet_bank_side.x, pos.z + wet_bank_side.z)
+		var wet_bank_wall := kind in TERRAIN_SURFACE_KINDS and absf(normal.y) < 0.5 and _bank_face_has_water_neighbor(pos.x, pos.z, wet_bank_side)
 		if wet_bank_wall:
 			# Use a restrained wet-earth tone for every vertical bank material.
 			# The dirt batch avoids the pale sand/gravel side stripes at the waterline.
