@@ -49,8 +49,8 @@ func _run() -> void:
 		_fail("unexpected replacement bridge design version", 6)
 		return
 	var meshes := bridge.find_children("*", "MeshInstance3D", true, false)
-	if meshes.size() < 50:
-		_fail("replacement is not a complete structural build: mesh_count=%d" % meshes.size(), 7)
+	if meshes.size() != 5 or int(bridge.get_meta("mesh_batch_count", 0)) != 5:
+		_fail("replacement must be consolidated into five material batches: mesh_count=%d" % meshes.size(), 7)
 		return
 	var body := bridge.get_node_or_null("DeckCollision") as StaticBody3D
 	if body == null:
