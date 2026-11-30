@@ -351,7 +351,7 @@ func _run() -> void:
 			continue
 		var touches_water_column := false
 		for top_offset in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
-			if bool(game.call("_column_has_water_at_or_above", top_position.x + top_offset.x, top_position.z + top_offset.z, top_position.y)):
+			if bool(game.call("_column_contains_water", top_position.x + top_offset.x, top_position.z + top_offset.z)):
 				touches_water_column = true
 				break
 		if not touches_water_column:
