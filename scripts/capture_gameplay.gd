@@ -58,29 +58,6 @@ func _clear_river_review_tree_occluders(gameplay: Node3D) -> int:
 	return preserved_flank_trees
 
 
-func _log_river_pixel_hits(camera: Camera3D, gameplay: Node3D) -> void:
-	# Diagnose the material/voxel actually visible beneath the pale bank pixels.
-	var space := gameplay.get_world_3d().direct_space_state
-	for pixel in [Vector2(510.0, 550.0), Vector2(530.0, 550.0), Vector2(520.0, 575.0), Vector2(500.0, 525.0), Vector2(490.0, 600.0)]:
-		var origin := camera.project_ray_origin(pixel)
-		var direction := camera.project_ray_normal(pixel)
-		var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 300.0)
-		query.collide_with_areas = true
-		var hit := space.intersect_ray(query)
-		if hit.is_empty():
-			print("RIVER_PIXEL_DIAG pixel=", pixel, " hit=none")
-			continue
-		var hit_position: Vector3 = hit["position"]
-		var block_x := floori(hit_position.x)
-		var block_z := floori(hit_position.z)
-		var nearby: Array[String] = []
-		var blocks: Dictionary = gameplay.get("blocks")
-		for y in range(floori(hit_position.y) - 2, floori(hit_position.y) + 2):
-			var kind := str(blocks.get(Vector3i(block_x, y, block_z), ""))
-			if not kind.is_empty():
-				nearby.append("%d:%s" % [y, kind])
-		print("RIVER_PIXEL_DIAG pixel=", pixel, " hit=", hit_position, " normal=", hit["normal"], " collider=", hit["collider"].name, " column=", Vector2i(block_x, block_z), " blocks=", nearby)
-
 func _framed_river_tree_sides(camera: Camera3D, gameplay: Node3D) -> Dictionary:
 	var framed_sides: Dictionary = {}
 	var tree_bases: Array = gameplay.get("starter_forest_tree_bases")
@@ -213,7 +190,6 @@ func _capture_gameplay() -> void:
 	river_camera.fov = 65.0
 	river_camera.make_current()
 	await process_frame
-	_log_river_pixel_hits(river_camera, gameplay)
 	var framed_river_sides := _framed_river_tree_sides(river_camera, gameplay)
 	if not framed_river_sides.has(-1) or not framed_river_sides.has(1):
 		push_error("River review camera must frame grounded tree crowns on both banks; west=%s east=%s" % [framed_river_sides.has(-1), framed_river_sides.has(1)])
