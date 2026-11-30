@@ -87,6 +87,12 @@ func _run() -> void:
 	# terrain. Keep this map empty; its deck and bank contacts are checked by
 	# test_bridge_acceptance.gd against the actual physics collider.
 	var bridge_columns: Dictionary = {}
+	# Exclude the cleared bridge opening and its one-cell edge halo from
+	# natural slope continuity. The dedicated bridge test verifies both bank
+	# transitions and the actual deck collision across this engineered cut.
+	for bridge_x in range(-3, 4):
+		for bridge_z in range(-24, -10):
+			bridge_columns[Vector2i(bridge_x, bridge_z)] = true
 	for position in blocks:
 		var kind := str(blocks[position])
 		var p: Vector3i = position
