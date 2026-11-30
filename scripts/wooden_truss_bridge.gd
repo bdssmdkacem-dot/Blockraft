@@ -104,7 +104,7 @@ func _arch_height(z: float) -> float:
 
 func _build_trusses() -> void:
 	for side in [-1.0, 1.0]:
-		var x := side * 1.86
+		var x: float = float(side) * 1.86
 		# Continuous lower chord and segmented raised arch chord.
 		_box_mesh(self, "TrussLowerChord_%s" % str(side), Vector3(0.18, 0.22, DECK_LENGTH), Vector3(x, 4.22, (DECK_Z_START + DECK_Z_END) * 0.5), wood_dark)
 		for index in range(8):
