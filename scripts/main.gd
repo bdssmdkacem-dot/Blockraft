@@ -130,6 +130,7 @@ func _initialize_world_async() -> void:
 			mark_world_dirty()
 		else:
 			push_warning("Blockraft: could not find dry, level sites for castle and village")
+	_carve_bridge_corridor()
 	_rebuild_terrain_surface_cache_from_blocks()
 	_build_replacement_bridge()
 	_spawn_depot()
@@ -292,6 +293,20 @@ func _clear_old_save() -> void:
 		if ud and ud.file_exists("world_blocks.json"):
 			ud.remove("world_blocks.json")
 		print("Blockraft: cleared old save for new terrain")
+
+func _carve_bridge_corridor() -> void:
+	# Clear the former bank-to-bank crossing volume before rebuilding the
+	# terrain corner cache. This prevents natural voxel tops from protruding
+	# through the replacement deck or its approaches.
+	var removed_blocks := 0
+	for x in range(-2, 3):
+		for z in range(-23, -11):
+			for y in range(3, 25):
+				var position := Vector3i(x, y, z)
+				if blocks.has(position):
+					blocks.erase(position)
+					removed_blocks += 1
+	print("BRIDGE_CLEARANCE_CARVE_PASS removed_terrain_blocks=", removed_blocks, " footprint=5x12 above_y=3")
 
 func _build_replacement_bridge() -> void:
 	var old_bridge := world_root.get_node_or_null("RiverBridge")
