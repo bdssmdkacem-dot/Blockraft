@@ -1538,7 +1538,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		var wet_shore_base_tint := tint
 		if kind in TERRAIN_SURFACE_KINDS and normal.y > 0.5 and pos.y <= 3:
 			for water_offset in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
-				if _column_has_water_at_or_above(pos.x + water_offset.x, pos.z + water_offset.z, maxi(pos.y, MIN_Y)):
+				if _column_contains_water(pos.x + water_offset.x, pos.z + water_offset.z):
 					wet_shore_face = true
 					wet_shore_offset = water_offset
 					wet_shore_base_tint = tint
