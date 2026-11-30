@@ -284,8 +284,8 @@ func _run() -> void:
 					if batch_name == "wet_silt":
 						_fail("vertical river-bank wall was routed into the wet-silt top-transition batch at %s toward %s" % [position, wet_offset])
 						return
-					if kind in ["sand", "gravel"] and batch_name == kind:
-						_fail("submerged sand/gravel bank wall retained its pale native batch at %s toward %s" % [position, wet_offset])
+					if kind != "dirt" and batch_name == kind:
+						_fail("water-facing bank wall retained its exposed native material batch at %s kind=%s toward %s" % [position, kind, wet_offset])
 						return
 					var max_native_luminance := 0.82 if kind in ["sand", "gravel"] else 0.52
 					if face_luminance < 0.12 or face_luminance > max_native_luminance:
