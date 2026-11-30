@@ -7,7 +7,7 @@ extends Node3D
 const DECK_TOP := 4.0
 const DECK_Z_START := -23.5
 const DECK_Z_END := -10.5
-const DECK_LENGTH := DECK_Z_START - DECK_Z_END
+const DECK_LENGTH := DECK_Z_END - DECK_Z_START
 const DECK_WIDTH := 3.65
 
 var wood_dark: StandardMaterial3D
@@ -58,7 +58,8 @@ func _beam_between(parent: Node, label: String, start: Vector3, finish: Vector3,
 	if length <= 0.001:
 		return
 	var instance := _box_mesh(parent, label, Vector3(thickness, thickness, length), (start + finish) * 0.5, material)
-	instance.look_at(finish, Vector3.UP)
+	var up_axis := Vector3.FORWARD if absf(direction.normalized().dot(Vector3.UP)) > 0.98 else Vector3.UP
+	instance.look_at(finish, up_axis)
 
 func _build_deck_and_collision() -> void:
 	var body := StaticBody3D.new()
