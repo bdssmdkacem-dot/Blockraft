@@ -269,7 +269,7 @@ func _run() -> void:
 		game.call("_append_exposed_render_faces", render_groups, position, kind)
 		for wet_offset in wet_offsets:
 			var matching_face_found := false
-			for batch_name in [kind, "wet_silt"]:
+			for batch_name in [kind, "dirt", "wet_silt"]:
 				var rendered_group: Dictionary = render_groups.get(batch_name, {})
 				var rendered_normals: PackedVector3Array = rendered_group.get("normals", PackedVector3Array())
 				var rendered_colors: PackedColorArray = rendered_group.get("colors", PackedColorArray())
@@ -326,6 +326,7 @@ func _run() -> void:
 	var raised_shoreline_cells := 0
 	var shoreline_collision_samples := 0
 	var transition_min_luminance := 1.0
+	var transition_max_outset := 0.0
 	var transition_min_height := INF
 	var transition_max_height := -INF
 	var corner_cache: Dictionary = game.get("terrain_corner_heights")
@@ -455,6 +456,9 @@ func _run() -> void:
 			transition_min_height = minf(transition_min_height, transition_vertex.y)
 			transition_max_height = maxf(transition_max_height, transition_vertex.y)
 			cell_max_height = maxf(cell_max_height, transition_vertex.y)
+			var outside_x := maxf(maxf(float(water_position.x) - transition_vertex.x, 0.0), transition_vertex.x - float(water_position.x + 1))
+			var outside_z := maxf(maxf(float(water_position.z) - transition_vertex.z, 0.0), transition_vertex.z - float(water_position.z + 1))
+			transition_max_outset = maxf(transition_max_outset, Vector2(outside_x, outside_z).length())
 		if cell_max_height > 3.05:
 			raised_shoreline_cells += 1
 		for transition_color in transition_colors:
@@ -502,10 +506,13 @@ func _run() -> void:
 	if transition_min_luminance < 0.55:
 		_fail("shoreline sediment is still too dark: min_luminance=%.3f" % transition_min_luminance)
 		return
+	if transition_max_outset < 0.35 or transition_max_outset > 1.05:
+		_fail("shoreline ramp does not span a controlled gradual bank width: max_outset=%.3f (expected 0.35..1.05)" % transition_max_outset)
+		return
 	if shoreline_collision_samples < 8:
 		_fail("too few river-bank collision tops matched the shared rendered corner heights: %d" % shoreline_collision_samples)
 		return
-	print("WATER_BANK_BEVEL_PASS: ", shoreline_transition_cells, " transitions sampled, ", raised_shoreline_cells, " raised onto the dry bank; min_height=", transition_min_height, " max_height=", transition_max_height, " minimum sediment luminance=", transition_min_luminance)
+	print("WATER_BANK_BEVEL_PASS: ", shoreline_transition_cells, " transitions sampled, ", raised_shoreline_cells, " raised onto the dry bank; min_height=", transition_min_height, " max_height=", transition_max_height, " minimum sediment luminance=", transition_min_luminance, " max_ramp_outset=", transition_max_outset)
 	print("RIVER_BANK_COLLISION_MATCH_PASS: ", shoreline_collision_samples, " bank tops share render/collision corner heights")
 	print("WATER_BANK_WATERTIGHT_SILT_PASS: ", shoreline_edges_checked, " shoreline faces retained with bright wet-silt tint")
 	print("TERRAIN_WALKABILITY_PASS columns=", surface_heights.size(), " max_adjacent_height_step=", worst_step, " two_block_edges=", steep_edges, " hill_relief=", annulus_max - annulus_min, " distinct_hill_heights=", annulus_heights.size(), " river_wet_rows=", river_rows, " river_widest_run=", widest_river_run, " shallow_river_columns=", shallow_river_columns, " deep_river_columns=", deep_river_columns)
