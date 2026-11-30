@@ -1171,7 +1171,7 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 	var land_step := 1
 	# The immediate dry cell can be a submerged gravel shelf. Extend only as
 	# far as needed to find the first real dry bank height.
-	for candidate_step in range(2, 4):
+	for candidate_step in range(2, 7):
 		var candidate_a := corner_a + landward_offset * candidate_step
 		var candidate_b := corner_b + landward_offset * candidate_step
 		if terrain_corner_heights.has(candidate_a) and terrain_corner_heights.has(candidate_b):
@@ -1199,7 +1199,7 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 		# Spread the bank rise over the real dry-bank run instead of compressing
 		# a one-to-three block height change into a 0.22-block pale lip. This is
 		# a muted vegetated/silt slope, not a wider sand beach.
-		var shoreline_width := clampf(float(land_step) * 0.34, 0.42, 0.88)
+		var shoreline_width := clampf(float(land_step) * 0.28, 0.55, 1.55)
 		var land_point := edge_point + landward_vector * shoreline_width
 		land_point.y = clampf(lerpf(dry_height_a, dry_height_b, along) + 0.012, float(MIN_Y), water_top + 1.5)
 		var shelf_point := edge_point.lerp(land_point, shelf_t)
