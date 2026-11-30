@@ -131,6 +131,7 @@ func _initialize_world_async() -> void:
 		else:
 			push_warning("Blockraft: could not find dry, level sites for castle and village")
 	_rebuild_terrain_surface_cache_from_blocks()
+	_build_replacement_bridge()
 	_spawn_depot()
 	if player:
 		player.velocity = Vector3.ZERO
@@ -291,6 +292,16 @@ func _clear_old_save() -> void:
 		if ud and ud.file_exists("world_blocks.json"):
 			ud.remove("world_blocks.json")
 		print("Blockraft: cleared old save for new terrain")
+
+func _build_replacement_bridge() -> void:
+	var old_bridge := world_root.get_node_or_null("RiverBridge")
+	if old_bridge:
+		old_bridge.queue_free()
+	var bridge_builder = load("res://scripts/wooden_truss_bridge.gd").new()
+	bridge_builder.name = "RiverBridge"
+	world_root.add_child(bridge_builder)
+	bridge_builder.build()
+	print("BRIDGE_REPLACEMENT_BUILT: independent timber truss mesh and static collision installed")
 
 func _spawn_depot() -> void:
 	var root := Node3D.new()
@@ -780,55 +791,9 @@ func _generate_world() -> void:
 	else:
 		print("BLOCKRAFT_GUARANTEED_CHEST position found")
 
-	# A compact timber footbridge crosses the new forward tributary. It is
-	# placed after terrain generation so the deck remains stable and collision-
-	# backed even when the river's procedural banks change.
-	# One-block wooden approaches connect the elevated deck to both river banks.
-	# A low, broad timber crossing: three walkable deck lanes, flush bank
-	# approaches, and no tall rail posts that obstruct the valley view.
-	for x in range(-1, 2):
-		# The sampled northern bank at the actual crossing is already near y=4.
-		# Keep the first approach flush with the level deck instead of adding a
-		# half-to-one-block vertical lip that stops a real CharacterBody capsule.
-		# The southern approach also meets the lower eastern bank at deck height.
-		var north_approach_top := 4
-		var approach_cells: Array[Vector2i] = [
-			# Extend the level landing half a tile into the natural bank. Without
-			# this overlap the rounded terrain edge leaves a small vertical lip
-			# that a real capsule cannot climb despite matching the ray heights.
-			Vector2i(-23, north_approach_top - 1),
-			Vector2i(-22, north_approach_top - 1),
-			Vector2i(-21, 3),
-			Vector2i(-12, 3)
-		]
-		for approach in approach_cells:
-			var approach_z := approach.x
-			var wood_y := approach.y
-			for clear_y in range(wood_y + 1, 25):
-				blocks.erase(Vector3i(x, clear_y, approach_z))
-			blocks[Vector3i(x, wood_y, approach_z)] = "wood"
-		for z in range(-20, -12):
-			for clear_y in range(4, 25):
-				blocks.erase(Vector3i(x, clear_y, z))
-			blocks[Vector3i(x, 3, z)] = "wood"
-	# The underside uses two longitudinal timber girders and three transverse
-	# cross-ties. This open frame is visible beneath the deck and reads as a
-	# load-bearing bridge assembly without turning the river into a solid slab.
-	for girder_x in [-1, 1]:
-		for girder_z in range(-20, -12):
-			blocks[Vector3i(girder_x, 2, girder_z)] = "wood"
-	for tie_z in [-20, -17, -14]:
-		for tie_x in range(-1, 2):
-			blocks[Vector3i(tie_x, 2, tie_z)] = "wood"
-	# Side stringers, low handrails and repeated uprights complete both edges.
-	# Keep the cap at y=6: it ties the four uprights together without blocking
-	# any of the three tested walking lanes.
-	for rail_x in [-2, 2]:
-		for rail_z in range(-20, -12):
-			blocks[Vector3i(rail_x, 4, rail_z)] = "wood"
-			blocks[Vector3i(rail_x, 6, rail_z)] = "wood"
-		for post_z in [-20, -18, -16, -14]:
-			blocks[Vector3i(rail_x, 5, post_z)] = "wood"
+	# The former voxel-block footbridge is intentionally removed. A dedicated
+	# timber-truss assembly is installed after terrain generation and owns its
+	# own render meshes and static collision instead of patching voxel blocks.
 	world_generation_heightfield_ms = float(voxel_fill_started_usec - generation_started_usec) / 1000.0
 	world_generation_voxel_fill_ms = float(Time.get_ticks_usec() - voxel_fill_started_usec) / 1000.0
 	world_generation_ms = float(Time.get_ticks_usec() - generation_started_usec) / 1000.0
