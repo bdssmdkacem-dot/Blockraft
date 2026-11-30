@@ -1527,9 +1527,11 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		# creating repeated beige vertical stripes. Keep the faces watertight,
 		# but render them in the existing dirt batch with a muted wet-earth tint.
 		var wet_bank_side := Vector3i(roundi(normal.x), 0, roundi(normal.z))
-		var wet_bank_wall := kind in ["sand", "gravel"] and absf(normal.y) < 0.5 and _column_contains_water(pos.x + wet_bank_side.x, pos.z + wet_bank_side.z)
+		var wet_bank_wall := kind in TERRAIN_SURFACE_KINDS and absf(normal.y) < 0.5 and _column_contains_water(pos.x + wet_bank_side.x, pos.z + wet_bank_side.z)
 		if wet_bank_wall:
-			tint = Color("#b8c4a0") * variation
+			# Use a restrained wet-earth tone for every vertical bank material.
+			# The dirt batch avoids the pale sand/gravel side stripes at the waterline.
+			tint = Color("#7d8a6b") * variation
 		# The reddish band was often the *top* of a low dirt/sand bank block,
 		# not its vertical wall. Route every ground top that touches a water
 		# column into the dedicated unshaded silt batch.
