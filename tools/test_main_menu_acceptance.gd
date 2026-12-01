@@ -274,15 +274,27 @@ func _run_checks() -> void:
 		_fail("village public spaces and connecting lanes are incomplete", 75)
 		return
 	var grounding_skirts := world.find_children("GroundingSkirt", "MeshInstance3D", true, false)
-	if grounding_skirts.size() < 8:
-		_fail("village buildings are missing grounded base skirts", 76)
+	if not grounding_skirts.is_empty():
+		_fail("obsolete exposed footing skirts remain on village houses", 76)
 		return
+	for quarter in [cottage_quarter, longhouse_quarter, stone_quarter]:
+		for house_variant in quarter.get_children():
+			var house := house_variant as Node3D
+			var footing := house.get_node_or_null("Footprint") as MeshInstance3D
+			if footing == null or footing.position.y > 0.12:
+				_fail("house foundation is not seated flush with the ground: %s" % house.name, 79)
+				return
 	if great_keep.position.z > -6.0 or great_keep.position.z < -10.0:
 		_fail("great keep is not positioned in the visible central skyline", 77)
 		return
 	var castle := world.find_child("GatehouseCastle", true, false) as Node3D
-	if castle == null or castle.get_child_count() < 120:
-		_fail("menu castle lacks the layered facade and landmark detail pass", 33)
+	if castle == null or castle.get_child_count() < 8:
+		_fail("replacement castle assembly is incomplete", 33)
+		return
+	var unified_cap := great_keep.find_child("UnifiedKeepPyramidCap", true, false) as MeshInstance3D
+	var keep_roof := great_keep.get_node_or_null("KeepRoof_Continuous") as MeshInstance3D
+	if unified_cap == null or keep_roof == null or not (keep_roof.mesh is ArrayMesh):
+		_fail("castle keep roof and central tower cap are not a unified authored assembly", 80)
 		return
 	if castle.scale.x > 1.15:
 		_fail("castle scale clips the upper landmark at menu framing", 44)
