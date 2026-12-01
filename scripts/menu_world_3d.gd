@@ -182,6 +182,13 @@ func _build_terrain_art_pass() -> void:
 	var indices := PackedInt32Array()
 	const GRID := 72
 	const EXTENT := 40.0
+	# The market and its approach occupy a deliberately flattened ground corridor.
+	# Without this terrain constraint, the rolling terrain mesh can rise through
+	# the paving and visually bury the plaza and road even when their meshes exist.
+	var market_center := Vector2(4.02, 12.15)
+	var lane_start := Vector2(4.02, 17.67)
+	var lane_end := Vector2(30.93, -11.03)
+	var lane_delta := lane_end - lane_start
 	for z in range(GRID + 1):
 		for x in range(GRID + 1):
 			var px := -EXTENT + float(x) * (EXTENT * 2.0 / float(GRID))
@@ -195,7 +202,15 @@ func _build_terrain_art_pass() -> void:
 			for landmark in [Vector2(18.0, -5.0), Vector2(30.0, -18.0)]:
 				var landmark_distance := Vector2(px - landmark.x, pz - landmark.y).length()
 				building_mask = minf(building_mask, smoothstep(3.0, 10.0, landmark_distance))
-			vertices.append(Vector3(px, 0.025 + (rolling + bank + hero_perch) * lerpf(0.28, 1.0, building_mask), pz))
+			var terrain_y := 0.025 + (rolling + bank + hero_perch) * lerpf(0.28, 1.0, building_mask)
+			var market_offset := Vector2(px, pz) - market_center
+			if absf(market_offset.x) <= 8.0 and absf(market_offset.y) <= 5.8:
+				terrain_y = 0.055
+			var lane_t := clampf(Vector2(px, pz).subtract(lane_start).dot(lane_delta) / lane_delta.length_squared(), 0.0, 1.0)
+			var lane_distance := Vector2(px, pz).distance_to(lane_start + lane_delta * lane_t)
+			if lane_distance <= 2.7:
+				terrain_y = 0.055
+			vertices.append(Vector3(px, terrain_y, pz))
 			var variation := sin(px * 0.31) * cos(pz * 0.27) + sin(px * 0.13 + pz * 0.21) * 0.35
 			var base := Color("#356d3b").lerp(Color("#8bb653"), clampf(0.5 + variation * 0.30, 0.0, 1.0))
 			if absf(pz - (sin(px * 0.11) * 8.0 + cos(px * 0.04) * 3.0)) < 5.0:
