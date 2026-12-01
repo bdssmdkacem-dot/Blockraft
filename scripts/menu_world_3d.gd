@@ -641,10 +641,16 @@ func _build_village() -> void:
 			"rotations": [0.08, -0.08, 0.16]
 		},
 		{
-			"name": "StoneTowerQuarter",
+			"name": "StoneHallQuarter",
 			"style": 2,
-			"positions": [Vector3(27.0, 0.0, -1.0), Vector3(31.0, 0.0, -8.5), Vector3(25.0, 0.0, -17.0)],
-			"rotations": [-0.08, 0.12, -0.14]
+			"positions": [Vector3(27.0, 0.0, -1.0)],
+			"rotations": [-0.08]
+		},
+		{
+			"name": "StoneCottageQuarter",
+			"style": 3,
+			"positions": [Vector3(31.0, 0.0, -8.5), Vector3(25.0, 0.0, -17.0)],
+			"rotations": [0.12, -0.14]
 		}
 	]
 	for group_spec_variant in group_specs:
@@ -711,7 +717,7 @@ func _build_village_settlement_pass() -> void:
 		var spur := _box(lane, Vector3(20.0 + t * 4.0, 0.12, -3.0 - t * 4.2),
 			Vector3(2.55, 0.12, 1.05), paving_light if step % 3 == 0 else paving)
 		spur.rotation.y = deg_to_rad(-38.0)
-	for quarter_name in ["CottageQuarter", "LonghouseQuarter", "StoneTowerQuarter"]:
+	for quarter_name in ["CottageQuarter", "LonghouseQuarter", "StoneHallQuarter", "StoneCottageQuarter"]:
 		var quarter := village.get_node_or_null(quarter_name) as Node3D
 		if quarter == null:
 			continue
@@ -810,32 +816,41 @@ func _build_village_house(parent: Node3D, house_name: String, style: int, positi
 			_box(house, Vector3(0.0, 1.90, 1.57), Vector3(2.72, 0.14, 0.86), roof_a)
 			_box(house, Vector3(-1.36, 2.44, -0.62), Vector3(0.40, 0.90, 0.40), Color("#765342"))
 		2:
-			# Narrow stone tower-house: tall masonry, arrow windows and a
-			# crenellated parapet replace the cottage roof profile entirely.
-			footprint_size = Vector3(2.30, 0.24, 2.12)
+			# A single broad stone guildhall replaces the repeated miniature towers.
+			# Its connected side aisle and continuous slate roof give the village
+			# one civic landmark that remains subordinate to the castle keep.
+			footprint_size = Vector3(4.85, 0.24, 3.75)
 			footprint.mesh.size = footprint_size
 			footprint.position.y = 0.12
-			_box(house, Vector3(0.0, 1.43, 0.0), Vector3(2.16, 2.66, 2.08), Color("#a9afa5"))
-			for side_x in [-1.02, 1.02]:
-				for side_z in [-0.92, 0.92]:
-					_box(house, Vector3(side_x, 1.42, side_z), Vector3(0.18, 2.72, 0.18), Color("#777f78"))
-			_box(house, Vector3(0.0, 2.82, 0.0), Vector3(2.52, 0.22, 2.42), trim)
-			var roof := Node3D.new()
-			roof.name = "Roof_Parapet"
-			house.add_child(roof)
-			for crenel_x in [-0.88, 0.0, 0.88]:
-				_box(roof, Vector3(crenel_x, 3.22, 1.02), Vector3(0.34, 0.58, 0.34), stone)
-				_box(roof, Vector3(crenel_x, 3.22, -1.02), Vector3(0.34, 0.58, 0.34), stone)
-			for crenel_z in [-0.52, 0.52]:
-				_box(roof, Vector3(-1.08, 3.22, crenel_z), Vector3(0.34, 0.58, 0.34), stone)
-				_box(roof, Vector3(1.08, 3.22, crenel_z), Vector3(0.34, 0.58, 0.34), stone)
-			_box(roof, Vector3(0.0, 3.40, 0.0), Vector3(1.08, 0.56, 1.08), Color("#68756f"))
-			_pyramid(roof, Vector3(0.0, 3.82, 0.0), 0.72, 0.92, roof_a)
-			_box(house, Vector3(0.0, 0.72, 1.08), Vector3(0.56, 1.42, 0.10), wood)
-			for side_x in [-0.62, 0.62]:
-				_box(house, Vector3(side_x, 2.05, 1.08), Vector3(0.30, 0.88, 0.08), Color("#253b49"))
-				_box(house, Vector3(side_x, 2.08, 1.14), Vector3(0.12, 0.68, 0.04), Color("#f0c47b"), 0.3)
-			_box(house, Vector3(1.22, 1.72, 0.0), Vector3(0.28, 0.50, 0.28), Color("#ffd28a"), 0.25)
+			_box(house, Vector3(0.0, 1.10, 0.0), Vector3(4.45, 1.90, 3.35), Color("#a6ada2"))
+			_box(house, Vector3(0.0, 0.30, 0.0), Vector3(4.62, 0.34, 3.52), Color("#737d78"))
+			_build_continuous_roof(house, "Roof_Guildhall", 2.55, 1.95, 2.12, 3.58, Color("#56636a"), Color("#78858a"))
+			# Attached side aisle is part of the hall mass, not a detached tower.
+			var aisle := Node3D.new()
+			aisle.name = "ConnectedSideAisle"
+			house.add_child(aisle)
+			_box(aisle, Vector3(-2.35, 0.82, 0.10), Vector3(1.45, 1.35, 2.65), Color("#929b91"))
+			_build_continuous_roof(aisle, "AisleRoof_Continuous", 0.86, 1.42, 1.52, 2.38, Color("#657279"), Color("#859095"))
+			for side_x in [-1.55, -0.55, 0.55, 1.55]:
+				_box(house, Vector3(side_x, 1.45, 1.70), Vector3(0.42, 0.64, 0.08), Color("#314b55"))
+				_box(house, Vector3(side_x, 1.45, 1.76), Vector3(0.08, 0.72, 0.04), trim)
+			_box(house, Vector3(0.0, 0.78, 1.73), Vector3(0.82, 1.38, 0.10), wood)
+			_box(house, Vector3(0.0, 1.52, 1.80), Vector3(1.18, 0.16, 0.14), trim)
+			_box(house, Vector3(1.72, 2.58, -1.05), Vector3(0.48, 1.05, 0.48), Color("#727c77"))
+			_box(house, Vector3(1.72, 3.12, -1.05), Vector3(0.56, 0.12, 0.56), trim)
+		3:
+			# Low stone cottages provide a quiet domestic counterpoint to the hall.
+			footprint_size = Vector3(3.35, 0.24, 2.82)
+			footprint.mesh.size = footprint_size
+			footprint.position.y = 0.12
+			_box(house, Vector3(0.0, 0.98, 0.0), Vector3(3.08, 1.72, 2.52), Color("#b4ad98"))
+			_box(house, Vector3(0.0, 0.30, 0.0), Vector3(3.22, 0.34, 2.66), Color("#858d83"))
+			_build_continuous_roof(house, "Roof_StoneCottage", 1.86, 1.52, 1.90, 2.86, Color("#6e5545"), Color("#94705a"))
+			_box(house, Vector3(0.0, 0.72, 1.30), Vector3(0.58, 1.30, 0.10), wood)
+			for side_x in [-0.94, 0.94]:
+				_box(house, Vector3(side_x, 1.32, 1.31), Vector3(0.42, 0.50, 0.07), Color("#8fc0c8"), 0.25)
+				_box(house, Vector3(side_x, 1.32, 1.36), Vector3(0.06, 0.56, 0.05), trim)
+			_box(house, Vector3(-1.10, 2.36, -0.72), Vector3(0.34, 0.78, 0.34), Color("#7d5947"))
 
 func _build_village_details() -> void:
 	var details := Node3D.new()
@@ -867,8 +882,9 @@ func _build_village_architecture_pass() -> void:
 		return
 	var cottage_group := village.get_node_or_null("CottageQuarter") as Node3D
 	var longhouse_group := village.get_node_or_null("LonghouseQuarter") as Node3D
-	var tower_group := village.get_node_or_null("StoneTowerQuarter") as Node3D
-	if cottage_group == null or longhouse_group == null or tower_group == null:
+	var stone_hall_group := village.get_node_or_null("StoneHallQuarter") as Node3D
+	var stone_cottage_group := village.get_node_or_null("StoneCottageQuarter") as Node3D
+	if cottage_group == null or longhouse_group == null or stone_hall_group == null or stone_cottage_group == null:
 		return
 
 	# Give each neighbourhood one or two authored landmarks rather than
@@ -908,18 +924,18 @@ func _build_village_architecture_pass() -> void:
 			_box(third_longhouse, Vector3(rail_x, 0.76, 1.74), Vector3(0.06, 0.66, 0.06), Color("#65442e"))
 		_box(third_longhouse, Vector3(0.0, 1.08, 1.74), Vector3(2.56, 0.08, 0.08), Color("#b88a58"))
 
-	var first_tower := tower_group.get_child(0) as Node3D
-	if first_tower:
-		_box(first_tower, Vector3(-1.34, 2.30, 0.0), Vector3(0.10, 1.10, 0.10), Color("#6a4a34"))
-		_box(first_tower, Vector3(-1.62, 2.18, 0.0), Vector3(0.62, 0.78, 0.08), Color("#a64236"))
-	var second_tower := tower_group.get_child(1) as Node3D
-	if second_tower:
-		_box(second_tower, Vector3(0.0, 3.62, -0.55), Vector3(0.12, 0.72, 0.12), Color("#d8bd7e"))
-	var third_tower := tower_group.get_child(2) as Node3D
-	if third_tower:
-		# A stone well marks the small courtyard between the tower houses.
-		_box(third_tower, Vector3(1.65, 0.28, 1.50), Vector3(0.92, 0.56, 0.92), Color("#7e8980"))
-		_box(third_tower, Vector3(1.65, 0.62, 1.50), Vector3(1.10, 0.12, 1.10), Color("#c1b89f"))
+	var guildhall := stone_hall_group.get_child(0) as Node3D
+	if guildhall:
+		# A single carved guild sign identifies the civic hall without adding
+		# repeated tower ornaments across the skyline.
+		_box(guildhall, Vector3(0.0, 2.18, 1.84), Vector3(0.62, 0.34, 0.10), Color("#b88a4e"))
+		_box(guildhall, Vector3(0.0, 2.18, 1.91), Vector3(0.18, 0.24, 0.04), Color("#344a50"))
+	var first_stone_cottage := stone_cottage_group.get_child(0) as Node3D
+	if first_stone_cottage:
+		_box(first_stone_cottage, Vector3(-1.45, 0.42, 1.52), Vector3(0.72, 0.58, 0.48), Color("#8c6a49"))
+	var second_stone_cottage := stone_cottage_group.get_child(1) as Node3D
+	if second_stone_cottage:
+		_box(second_stone_cottage, Vector3(1.38, 0.42, 1.52), Vector3(0.72, 0.58, 0.48), Color("#8c6a49"))
 
 func _build_forests() -> void:
 	var forest := Node3D.new()
