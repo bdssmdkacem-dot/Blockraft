@@ -648,58 +648,99 @@ func _build_village() -> void:
 
 
 func _build_village_settlement_pass() -> void:
-	# Public spaces, distinct neighbourhood boundaries and a paved approach.
+	# One legible public square and two connected paved routes, designed as
+	# continuous ground surfaces rather than a collection of raised tile blocks.
 	var village := get_node_or_null("Village") as Node3D
 	if village == null:
 		return
-	var paving := Color("#9a927f")
-	var paving_light := Color("#b6a88c")
-	var border := Color("#777e73")
+	var paving := Color("#a99a7d")
+	var paving_light := Color("#c0ad8b")
+	var edge := Color("#756f61")
 	var market := Node3D.new()
 	market.name = "VillageMarketSquare"
 	village.add_child(market)
-	_box(market, Vector3(18.0, 0.09, -3.0), Vector3(7.8, 0.18, 5.8), border)
-	_box(market, Vector3(18.0, 0.19, -3.0), Vector3(7.25, 0.12, 5.25), paving)
-	for row in range(5):
-		for col in range(7):
-			_box(market, Vector3(14.9 + float(col) * 1.03, 0.27, -5.0 + float(row) * 1.0),
-				Vector3(0.94, 0.045, 0.90), paving_light if (row + col) % 3 == 0 else paving)
-	for edge_x in [14.2, 21.8]:
-		_box(market, Vector3(edge_x, 0.42, -3.0), Vector3(0.22, 0.55, 5.9), border)
-	for edge_z in [-5.85, -0.15]:
-		_box(market, Vector3(18.0, 0.42, edge_z), Vector3(7.8, 0.55, 0.22), border)
+	_box(market, Vector3(18.0, 0.055, -3.0), Vector3(8.8, 0.11, 6.8), edge)
+	_box(market, Vector3(18.0, 0.125, -3.0), Vector3(8.35, 0.08, 6.35), paving)
+	for x in [-3.75, 3.75]:
+		_box(market, Vector3(18.0 + x, 0.18, -3.0), Vector3(0.075, 0.035, 5.95), paving_light)
+	for z in [-2.75, 2.75]:
+		_box(market, Vector3(18.0, 0.18, -3.0 + z), Vector3(8.0, 0.035, 0.075), paving_light)
+	for row in range(4):
+		for col in range(5):
+			_box(market, Vector3(16.0 + float(col) * 1.0, 0.18, -4.5 + float(row) * 1.0),
+				Vector3(0.88, 0.035, 0.88), paving_light if (row + col) % 2 == 0 else paving)
 	var commons := Node3D.new()
 	commons.name = "CottageCommons"
 	village.add_child(commons)
-	_box(commons, Vector3(6.0, 0.07, -7.0), Vector3(5.6, 0.14, 4.8), Color("#557d48"))
+	_box(commons, Vector3(6.0, 0.045, -7.0), Vector3(6.0, 0.09, 5.2), Color("#557d48"))
 	for side in [-1.0, 1.0]:
 		for segment in range(4):
-			_box(commons, Vector3(6.0 + side * 2.85, 0.38, -8.6 + float(segment) * 1.05),
-				Vector3(0.16, 0.62, 0.16), Color("#735039"))
-		_box(commons, Vector3(6.0 + side * 2.85, 0.62, -7.0), Vector3(0.16, 0.10, 3.7), Color("#a17a50"))
+			_box(commons, Vector3(6.0 + side * 3.05, 0.22, -8.55 + float(segment) * 1.02),
+				Vector3(0.10, 0.36, 0.10), Color("#735039"))
+		_box(commons, Vector3(6.0 + side * 3.05, 0.38, -7.0), Vector3(0.10, 0.07, 3.65), Color("#a17a50"))
 	var lane := Node3D.new()
 	lane.name = "VillageLaneNetwork"
 	village.add_child(lane)
-	for step in range(18):
-		var t := float(step) / 17.0
-		var lane_x := lerpf(10.0, 24.0, t) + sin(t * PI) * 1.2
-		var lane_z := lerpf(2.0, -12.5, t)
-		_box(lane, Vector3(lane_x, 0.13, lane_z), Vector3(2.25, 0.14, 0.86), paving_light if step % 4 == 0 else paving)
-	for step in range(9):
-		var t := float(step) / 8.0
-		var lane_z := lerpf(-7.0, -14.0, t)
-		var lane_x := 24.0 + sin(t * PI) * 0.55
-		_box(lane, Vector3(lane_x, 0.13, lane_z), Vector3(2.55, 0.14, 0.92), paving_light if step % 3 == 0 else paving)
+	var route_points: Array[Vector3] = []
+	for step in range(19):
+		var t := float(step) / 18.0
+		route_points.append(Vector3(9.5 + t * 14.0 + sin(t * PI) * 1.1, 0.0, 1.5 - t * 8.0))
+	for step in range(route_points.size() - 1):
+		var point_a: Vector3 = route_points[step]
+		var point_b: Vector3 = route_points[step + 1]
+		var segment := _box(lane, (point_a + point_b) * 0.5 + Vector3(0.0, 0.12, 0.0),
+			Vector3(2.15, 0.12, point_a.distance_to(point_b) + 0.24), paving_light if step % 4 == 0 else paving)
+		segment.rotation.y = atan2(point_b.x - point_a.x, point_b.z - point_a.z)
+	for step in range(7):
+		var t := float(step) / 6.0
+		var spur := _box(lane, Vector3(20.0 + t * 4.0, 0.12, -3.0 - t * 4.2),
+			Vector3(2.55, 0.12, 1.05), paving_light if step % 3 == 0 else paving)
+		spur.rotation.y = deg_to_rad(-38.0)
 	for quarter_name in ["CottageQuarter", "LonghouseQuarter", "StoneTowerQuarter"]:
 		var quarter := village.get_node_or_null(quarter_name) as Node3D
 		if quarter == null:
 			continue
-		for house in quarter.get_children():
-			if not house is Node3D:
+		for house_variant in quarter.get_children():
+			var house := house_variant as Node3D
+			if house == null:
 				continue
-			var footing := _box(house, Vector3(0.0, 0.12, 0.0), Vector3(3.25, 0.24, 2.92), Color("#777e75"))
-			footing.name = "GroundingSkirt"
-			footing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var footprint := house.get_node_or_null("Footprint") as MeshInstance3D
+			if footprint:
+				footprint.position.y = 0.10
+				footprint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _build_continuous_roof(parent: Node3D, roof_name: String, half_width: float,
+	half_depth: float, eave_y: float, ridge_y: float, roof_color_a: Color,
+	roof_color_b: Color) -> MeshInstance3D:
+	# Both roof slopes and gable ends are a single indexed surface with shared
+	# ridge/eave vertices, not separate boxes that can gap or overlap.
+	var roof := MeshInstance3D.new()
+	roof.name = roof_name
+	var vertices := PackedVector3Array([
+		Vector3(-half_width, eave_y, -half_depth), Vector3(0.0, ridge_y, -half_depth),
+		Vector3(half_width, eave_y, -half_depth), Vector3(-half_width, eave_y, half_depth),
+		Vector3(0.0, ridge_y, half_depth), Vector3(half_width, eave_y, half_depth)
+	])
+	var colors := PackedColorArray([
+		roof_color_a, roof_color_a.lightened(0.08), roof_color_b,
+		roof_color_a.darkened(0.04), roof_color_a.lightened(0.08), roof_color_b.darkened(0.04)
+	])
+	var indices := PackedInt32Array([0, 3, 1, 3, 4, 1, 1, 4, 2, 4, 5, 2, 0, 1, 2, 3, 5, 4])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	roof.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 0.91
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	roof.material_override = material
+	parent.add_child(roof)
+	return roof
 
 func _build_village_house(parent: Node3D, house_name: String, style: int, position: Vector3, rotation_y: float) -> void:
 	var house := Node3D.new()
