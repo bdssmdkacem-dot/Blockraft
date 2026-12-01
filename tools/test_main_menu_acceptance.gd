@@ -116,9 +116,20 @@ func _run_checks() -> void:
 			if house == null or int(house.get_meta("architecture_style", -1)) != group_index:
 				_fail("village house was placed in the wrong architectural neighbourhood", 67)
 				return
-			if house.get_node_or_null(village_roof_names[group_index]) == null:
-				_fail("village neighbourhood is missing its unique roof language: %s" % village_roof_names[group_index], 68)
+			var roof_node := house.get_node_or_null(village_roof_names[group_index])
+			if roof_node == null:
+				_fail("village neighbourhood is missing its unique roof language: %s" % village_group_names[group_index], 68)
 				return
+			if group_index < 2:
+				var roof_mesh := roof_node as MeshInstance3D
+				if roof_mesh == null or not (roof_mesh.mesh is ArrayMesh):
+					_fail("house roof is not one continuous mesh: %s" % house.name, 78)
+					return
+				var roof_arrays: Array = roof_mesh.mesh.surface_get_arrays(0)
+				var roof_vertices: PackedVector3Array = roof_arrays[Mesh.ARRAY_VERTEX]
+				if roof_vertices.size() != 6:
+					_fail("house roof ridge/eaves do not share one coherent vertex layout: %s" % house.name, 78)
+					return
 			village_house_count += 1
 	if village_house_count != 9:
 		_fail("village should contain nine houses across three architectural groups", 69)
