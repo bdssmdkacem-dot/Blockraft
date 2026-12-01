@@ -35,15 +35,11 @@ func _ready() -> void:
 	_build_river_and_bridge()
 	_build_village()
 	_build_village_details()
-	_build_village_architecture_pass()
 	_build_village_settlement_pass()
 	_build_forests()
-	# Floating islands were removed: they read as disconnected debris in the menu skyline.
-	_build_gatehouse_castle()
-	_build_castle_surface_details()
-	_build_landmark_details()
-	_build_castle_compound_pass()
-	_build_castle_hierarchy_pass()
+	# Use one authored castle assembly; legacy gatehouse/roof add-on passes are
+	# intentionally excluded so overlapping generations cannot fragment the skyline.
+	_build_castle_replacement()
 	_build_protagonist()
 
 func _material(color: Color, roughness: float = 0.88, metallic: float = 0.0) -> StandardMaterial3D:
@@ -731,14 +727,7 @@ func _build_village_house(parent: Node3D, house_name: String, style: int, positi
 			for side_x in [-0.94, 0.94]:
 				_box(house, Vector3(side_x, 1.05, 1.14), Vector3(0.12, 1.78, 0.12), wood)
 			_box(house, Vector3(0.0, 1.88, 1.16), Vector3(2.48, 0.12, 0.12), wood)
-			var roof := Node3D.new()
-			roof.name = "Roof_Gable"
-			house.add_child(roof)
-			var left_roof := _box(roof, Vector3(-0.68, 2.20, 0.0), Vector3(1.82, 0.18, 2.78), roof_a)
-			left_roof.rotation.z = deg_to_rad(-27.0)
-			var right_roof := _box(roof, Vector3(0.68, 2.20, 0.0), Vector3(1.82, 0.18, 2.78), roof_b)
-			right_roof.rotation.z = deg_to_rad(27.0)
-			_box(roof, Vector3(0.0, 2.57, 0.0), Vector3(0.18, 0.16, 2.86), Color("#d08a5c"))
+			_build_continuous_roof(house, "Roof_Gable", 1.62, 1.48, 1.98, 2.82, roof_a, roof_b)
 			_box(house, Vector3(-0.88, 2.45, -0.66), Vector3(0.40, 0.92, 0.40), Color("#755344"))
 			_box(house, Vector3(0.0, 0.72, 1.18), Vector3(0.58, 1.42, 0.10), wood)
 			for side_x in [-0.76, 0.76]:
@@ -755,18 +744,7 @@ func _build_village_house(parent: Node3D, house_name: String, style: int, positi
 			for side_x in [-1.42, -0.48, 0.48, 1.42]:
 				_box(house, Vector3(side_x, 1.88, 1.17), Vector3(0.12, 0.78, 0.12), wood)
 			_box(house, Vector3(0.0, 1.52, 1.22), Vector3(3.18, 0.12, 0.12), wood)
-			var roof := Node3D.new()
-			roof.name = "Roof_Hipped"
-			house.add_child(roof)
-			var left_roof := _box(roof, Vector3(-0.78, 2.48, 0.0), Vector3(2.12, 0.18, 2.92), roof_a)
-			left_roof.rotation.z = deg_to_rad(-23.0)
-			var right_roof := _box(roof, Vector3(0.78, 2.48, 0.0), Vector3(2.12, 0.18, 2.92), roof_b)
-			right_roof.rotation.z = deg_to_rad(23.0)
-			var front_hip := _box(roof, Vector3(0.0, 2.48, 0.94), Vector3(3.54, 0.16, 1.28), Color("#a55e43"))
-			front_hip.rotation.x = deg_to_rad(22.0)
-			var rear_hip := _box(roof, Vector3(0.0, 2.48, -0.94), Vector3(3.54, 0.16, 1.28), Color("#89503d"))
-			rear_hip.rotation.x = deg_to_rad(-22.0)
-			_box(roof, Vector3(0.0, 2.83, 0.0), Vector3(0.20, 0.14, 2.70), Color("#d29a68"))
+			_build_continuous_roof(house, "Roof_Hipped", 2.02, 1.58, 2.35, 3.18, roof_a, roof_b)
 			_box(house, Vector3(0.0, 0.70, 1.30), Vector3(0.66, 1.38, 0.10), wood)
 			for side_x in [-1.02, 1.02]:
 				_box(house, Vector3(side_x, 1.88, 1.20), Vector3(0.48, 0.48, 0.07), Color("#82b9c4"), 0.3)
@@ -1331,54 +1309,84 @@ func _build_protagonist() -> void:
 	_box(pick, Vector3(0.49, 0.32, 0.0), Vector3(0.14, 0.22, 0.20), Color("#76f5ee"), 0.22)
 
 
-func _build_castle_hierarchy_pass() -> void:
-	# The keep now rises above the front gatehouse and sits ahead of the rear chapel.
-	var castle := get_node_or_null("GatehouseCastle") as Node3D
-	if castle == null:
-		return
+func _build_castle_replacement() -> void:
+	# Rebuild the landmark as one coherent composition instead of layering
+	# multiple historical gatehouse passes over one another.
+	var castle := Node3D.new()
+	castle.name = "GatehouseCastle"
+	castle.position = Vector3(30.0, 0.05, -18.0)
+	add_child(castle)
+	var stone := Color("#718078")
+	var trim := Color("#b7c0b3")
+	var roof_a := Color("#75443a")
+	var roof_b := Color("#a65d43")
+	var glass := Color("#ffd58a")
+
 	var keep := Node3D.new()
 	keep.name = "CastleGreatKeep"
-	keep.position = Vector3(-0.8, 0.0, -7.2)
+	keep.position = Vector3(0.0, 0.0, -2.5)
 	castle.add_child(keep)
-	var stone := Color("#65746f")
-	var trim := Color("#b9c2b5")
-	var roof_a := Color("#713f36")
-	var roof_b := Color("#a85d43")
-	_box(keep, Vector3(0.0, 6.25, 0.0), Vector3(7.4, 12.2, 7.4), stone)
-	_box(keep, Vector3(0.0, 12.45, 0.0), Vector3(7.9, 0.34, 7.9), trim)
-	for corner_x in [-3.48, 3.48]:
-		for corner_z in [-3.48, 3.48]:
-			_box(keep, Vector3(corner_x, 6.3, corner_z), Vector3(0.42, 12.0, 0.42), Color("#89958b"))
-	for side_x in [-2.25, -0.75, 0.75, 2.25]:
-		for level in [3.2, 6.1, 9.0]:
-			_box(keep, Vector3(side_x, level, 3.76), Vector3(0.54, 1.18, 0.10), Color("#263b48"))
-			_box(keep, Vector3(side_x, level, 3.83), Vector3(0.18, 0.82, 0.05), Color("#f2c777"), 0.32)
-			_box(keep, Vector3(side_x - 0.34, level, 3.82), Vector3(0.08, 1.40, 0.14), trim)
-			_box(keep, Vector3(side_x + 0.34, level, 3.82), Vector3(0.08, 1.40, 0.14), trim)
-	for course in range(5):
-		_box(keep, Vector3(0.0, 2.0 + float(course) * 2.0, 3.78), Vector3(7.0, 0.10, 0.12), Color("#89968c"))
-	var west_slope := _box(keep, Vector3(-1.75, 13.55, 0.0), Vector3(4.65, 0.30, 8.15), roof_a)
-	west_slope.rotation.z = deg_to_rad(31.0)
-	var east_slope := _box(keep, Vector3(1.75, 13.55, 0.0), Vector3(4.65, 0.30, 8.15), roof_b)
-	east_slope.rotation.z = deg_to_rad(-31.0)
-	_box(keep, Vector3(0.0, 14.72, 0.0), Vector3(0.24, 0.38, 8.35), Color("#d09a68"))
-	_box(keep, Vector3(0.55, 15.65, -0.85), Vector3(1.65, 1.45, 1.65), Color("#89958b"))
-	_box(keep, Vector3(0.55, 16.45, -0.85), Vector3(2.05, 0.20, 2.05), trim)
-	_box(keep, Vector3(0.55, 17.05, -0.85), Vector3(1.15, 1.10, 1.15), Color("#344a50"))
-	for lantern_x in [-0.38, 0.38]:
-		_box(keep, Vector3(0.55 + lantern_x, 17.05, -0.255), Vector3(0.16, 0.66, 0.06), Color("#ffd58a"), 0.28)
-	_pyramid(keep, Vector3(0.55, 17.58, -0.85), 1.22, 3.55, roof_a)
-	_box(keep, Vector3(0.55, 21.25, -0.85), Vector3(0.14, 0.78, 0.14), Color("#f0ce83"))
+	_box(keep, Vector3(0.0, 7.0, 0.0), Vector3(9.2, 14.0, 8.2), stone)
+	_box(keep, Vector3(0.0, 13.9, 0.0), Vector3(9.55, 0.30, 8.55), trim)
+	for x in [-4.25, 4.25]:
+		for z in [-3.75, 3.75]:
+			_box(keep, Vector3(x, 7.0, z), Vector3(0.46, 13.8, 0.46), Color("#8d9990"))
+	for level in range(4):
+		for x in [-2.9, -1.0, 1.0, 2.9]:
+			_box(keep, Vector3(x, 3.2 + float(level) * 2.6, 4.18), Vector3(0.55, 1.25, 0.10), Color("#273b45"))
+			_box(keep, Vector3(x, 3.2 + float(level) * 2.6, 4.25), Vector3(0.22, 0.90, 0.04), glass, 0.3)
+	_build_continuous_roof(keep, "KeepRoof_Continuous", 5.05, 4.55, 14.05, 17.15, roof_a, roof_b)
+	# A single dominant lantern tower rises from the keep roof; its cap is
+	# a four-sided pyramid, not a stack of unrelated cubes and cones.
+	_box(keep, Vector3(0.0, 18.25, -0.45), Vector3(2.35, 2.35, 2.35), stone.darkened(0.06))
+	_box(keep, Vector3(0.0, 19.48, -0.45), Vector3(2.65, 0.28, 2.65), trim)
+	var lantern := _box(keep, Vector3(0.0, 20.45, -0.45), Vector3(1.65, 1.75, 1.65), Color("#344a50"))
+	for x in [-0.48, 0.48]:
+		_box(keep, Vector3(x, 20.45, 0.40), Vector3(0.16, 1.15, 0.06), glass, 0.25)
+	var spire_mesh := CylinderMesh.new()
+	spire_mesh.top_radius = 0.06
+	spire_mesh.bottom_radius = 1.38
+	spire_mesh.height = 3.4
+	spire_mesh.radial_segments = 4
+	var spire := MeshInstance3D.new()
+	spire.name = "UnifiedKeepPyramidCap"
+	spire.mesh = spire_mesh
+	spire.position = Vector3(0.0, 23.0, -0.45)
+	spire.material_override = _material(roof_a, 0.9)
+	keep.add_child(spire)
+	_box(keep, Vector3(0.0, 24.82, -0.45), Vector3(0.14, 0.72, 0.14), Color("#f0ce83"))
+
+	# Lower inhabited wings meet the keep walls and share a continuous curtain.
+	for side in [-1.0, 1.0]:
+		var wing := Node3D.new()
+		wing.name = "CastleWestWing" if side < 0.0 else "CastleEastWing"
+		wing.position = Vector3(side * 9.0, 0.0, 0.55)
+		castle.add_child(wing)
+		var wing_height := 8.4 if side < 0.0 else 9.4
+		_box(wing, Vector3(0.0, wing_height * 0.5, 0.0), Vector3(8.2, wing_height, 7.6), stone)
+		_box(wing, Vector3(0.0, wing_height, 0.0), Vector3(8.45, 0.28, 7.85), trim)
+		_build_continuous_roof(wing, "WingRoof_Continuous", 4.45, 4.05,
+			wing_height + 0.12, wing_height + (1.45 if side < 0.0 else 1.85), roof_b if side < 0.0 else roof_a)
+		for x in [-3.0, -1.0, 1.0, 3.0]:
+			for level in [2.6, 5.4]:
+				_box(wing, Vector3(x, level, 3.86), Vector3(0.48, 1.05, 0.10), Color("#273b45"))
+				_box(wing, Vector3(x, level, 3.93), Vector3(0.18, 0.74, 0.04), glass, 0.3)
+		for x in [-3.8, 3.8]:
+			_box(wing, Vector3(x, wing_height * 0.5, 0.0), Vector3(0.34, wing_height + 0.12, 0.42), Color("#8d9990"))
+	# Tie the masses together at their wall bases; no isolated decorative towers.
+	for side in [-1.0, 1.0]:
+		_box(castle, Vector3(side * 4.85, 3.8, 4.25), Vector3(2.2, 7.6, 0.72), stone)
+		_box(castle, Vector3(side * 14.2, 2.6, 0.55), Vector3(2.4, 5.2, 0.62), stone)
+	# Grounded forecourt: broad landing, visible paving bands and a stair run.
 	var forecourt := Node3D.new()
 	forecourt.name = "CastleForecourt"
-	forecourt.position = Vector3(0.0, 0.0, 8.9)
+	forecourt.position = Vector3(0.0, 0.0, 7.0)
 	castle.add_child(forecourt)
-	for terrace in range(4):
-		var width := 19.0 - float(terrace) * 2.1
-		var depth := 2.2 - float(terrace) * 0.22
-		_box(forecourt, Vector3(0.0, 0.16 + float(terrace) * 0.22, float(terrace) * 1.55),
-			Vector3(width, 0.32, depth), Color("#777f76") if terrace % 2 == 0 else Color("#899087"))
-	for stair in range(6):
-		_box(forecourt, Vector3(0.0, 0.12 + float(stair) * 0.13, 7.0 + float(stair) * 0.72),
-			Vector3(4.8 - float(stair) * 0.32, 0.24, 0.82), Color("#a39b84"))
+	_box(forecourt, Vector3(0.0, 0.16, 0.0), Vector3(25.0, 0.32, 7.0), Color("#777f76"))
+	_box(forecourt, Vector3(0.0, 0.34, 0.0), Vector3(23.8, 0.08, 6.2), Color("#aaa58e"))
+	for stripe in [-9.0, -4.5, 0.0, 4.5, 9.0]:
+		_box(forecourt, Vector3(stripe, 0.42, 0.0), Vector3(0.08, 0.035, 5.8), Color("#d0c3a5"))
+	for stair in range(7):
+		_box(forecourt, Vector3(0.0, 0.12 + float(stair) * 0.16, 3.8 + float(stair) * 0.78),
+			Vector3(5.8 - float(stair) * 0.32, 0.24, 0.86), Color("#a39b84"))
 
