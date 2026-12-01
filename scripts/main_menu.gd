@@ -414,7 +414,8 @@ func _apply_responsive_layout(viewport_size: Vector2 = Vector2.ZERO) -> void:
 		else:
 			var tagline_width := minf(300.0, vs.x * 0.32)
 			_tagline.visible = true
-			_tagline.position = Vector2(vs.x - tagline_width - 32.0, vs.y * 0.38)
+			# Keep the marketing line in open sky above the settlement, not over the market plaza.
+			_tagline.position = Vector2(vs.x - tagline_width - 32.0, vs.y * 0.28)
 			_tagline.size = Vector2(tagline_width, 80.0)
 			_tagline.custom_minimum_size = Vector2(tagline_width, 80.0)
 
