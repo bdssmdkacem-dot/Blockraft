@@ -50,19 +50,26 @@ func _clear_review_tree_occluders(gameplay: Node3D) -> int:
 
 
 func _framed_tree_sides(camera: Camera3D, gameplay: Node3D) -> Dictionary:
-	var framed_sides: Dictionary = {}
+	# Classify the trees by their actual screen-space position, not world X:
+	# this review camera is on the river axis, so the two banks should frame
+	# opposite outer margins while the central water/bridge corridor stays clear.
+	var framed_sides := {"left": false, "right": false, "center_occluders": 0}
 	var tree_bases: Array = gameplay.get("starter_forest_tree_bases")
 	for base_variant in tree_bases:
 		var base: Vector3i = base_variant
-		var side := -1 if base.x < 0 else 1
 		for height_offset in [3.0, 4.0, 5.0, 6.0, 7.0]:
 			var crown_point := Vector3(float(base.x), float(base.y) + height_offset, float(base.z))
 			if camera.is_position_behind(crown_point):
 				continue
 			var screen_point := camera.unproject_position(crown_point)
-			if screen_point.x >= 56.0 and screen_point.x <= 1224.0 and screen_point.y >= 56.0 and screen_point.y <= 664.0:
-				framed_sides[side] = true
-				break
+			if screen_point.y < 56.0 or screen_point.y > 664.0 or screen_point.x < 32.0 or screen_point.x > 1248.0:
+				continue
+			if screen_point.x <= 320.0:
+				framed_sides["left"] = true
+			elif screen_point.x >= 960.0:
+				framed_sides["right"] = true
+			else:
+				framed_sides["center_occluders"] = int(framed_sides["center_occluders"]) + 1
 	return framed_sides
 
 
@@ -179,17 +186,22 @@ func _capture() -> void:
 	var review_camera := Camera3D.new()
 	review_camera.name = "RiverBridgeReviewCamera"
 	scene.add_child(review_camera)
-	review_camera.global_position = Vector3(24.0, 22.0, -30.0)
+	# Look down the river axis so bank-side trees frame the left and right
+	# margins instead of projecting across the bridge and water in the foreground.
+	review_camera.global_position = Vector3(0.0, 22.0, -30.0)
 	review_camera.look_at(Vector3(0.0, 3.0, -16.0), Vector3.UP)
 	review_camera.fov = 65.0
 	review_camera.make_current()
 	await process_frame
 	var framed_flank_sides := _framed_tree_sides(review_camera, scene)
-	if not framed_flank_sides.has(-1) or not framed_flank_sides.has(1):
-		push_error("Gameplay world review camera must frame grounded tree crowns on both sides; west=%s east=%s" % [framed_flank_sides.has(-1), framed_flank_sides.has(1)])
+	var left_framed := bool(framed_flank_sides["left"])
+	var right_framed := bool(framed_flank_sides["right"])
+	var center_occluders := int(framed_flank_sides["center_occluders"])
+	if not left_framed or not right_framed or center_occluders > 0:
+		push_error("River review must frame trees at both outer margins without central tree occlusion; left=%s right=%s center_occluders=%d" % [left_framed, right_framed, center_occluders])
 		quit(10)
 		return
-	print("GAMEPLAY_WORLD_REVIEW_FOREST_FRAMING_PASS west=", framed_flank_sides.has(-1), " east=", framed_flank_sides.has(1))
+	print("RIVER_REVIEW_SCREENSPACE_FOREST_PASS left=", left_framed, " right=", right_framed, " center_occluders=", center_occluders)
 	print("GAMEPLAY_WORLD_REVIEW_CAMERA position=", review_camera.global_position,
 		" target=", Vector3(0.0, 3.0, -16.0),
 		" river_cells=", river_cells,
