@@ -206,7 +206,7 @@ func _build_terrain_art_pass() -> void:
 			var market_offset := Vector2(px, pz) - market_center
 			if absf(market_offset.x) <= 8.0 and absf(market_offset.y) <= 5.8:
 				terrain_y = 0.055
-			var lane_t := clampf(Vector2(px, pz).subtract(lane_start).dot(lane_delta) / lane_delta.length_squared(), 0.0, 1.0)
+			var lane_t := clampf((Vector2(px, pz) - lane_start).dot(lane_delta) / lane_delta.length_squared(), 0.0, 1.0)
 			var lane_distance := Vector2(px, pz).distance_to(lane_start + lane_delta * lane_t)
 			if lane_distance <= 2.7:
 				terrain_y = 0.055
