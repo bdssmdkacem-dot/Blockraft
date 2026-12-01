@@ -1375,8 +1375,8 @@ func _build_castle_replacement() -> void:
 			_box(wing, Vector3(x, wing_height * 0.5, 0.0), Vector3(0.34, wing_height + 0.12, 0.42), Color("#8d9990"))
 	# Tie the masses together at their wall bases; no isolated decorative towers.
 	for side in [-1.0, 1.0]:
-		_box(castle, Vector3(side * 4.85, 3.8, 4.25), Vector3(2.2, 7.6, 0.72), stone)
-		_box(castle, Vector3(side * 14.2, 2.6, 0.55), Vector3(2.4, 5.2, 0.62), stone)
+		_box(castle, Vector3(side * 4.75, 3.8, -2.5), Vector3(1.0, 7.6, 6.5), stone)
+		_box(castle, Vector3(side * 13.05, 2.6, -2.0), Vector3(2.0, 5.2, 7.0), stone)
 	# Grounded forecourt: broad landing, visible paving bands and a stair run.
 	var forecourt := Node3D.new()
 	forecourt.name = "CastleForecourt"
