@@ -380,11 +380,17 @@ func _capture_gameplay() -> void:
 		push_error("Unexpected gameplay screenshot size: %sx%s" % [viewport_image.get_width(), viewport_image.get_height()])
 		quit(5)
 		return
-	# Visual regression guard: at midday the open-sky sample must retain a
-	# distinctly blue channel; this catches the grey fallback seen in CI.
-	var sky_sample := viewport_image.get_pixel(640, 100)
+	# Visual regression guard: sample several points in the clear upper sky
+	# band. A single pixel at y=100 can land on a transient cloud/horizon edge
+	# and produce a false purple-sky failure even when the rendered sky is blue.
+	var sky_sample_points := [Vector2i(520, 54), Vector2i(640, 54), Vector2i(760, 54), Vector2i(900, 62), Vector2i(640, 76)]
+	var sky_sample := Color(0.0, 0.0, 0.0, 0.0)
+	for sample_point in sky_sample_points:
+		sky_sample += viewport_image.get_pixel(sample_point.x, sample_point.y)
+	sky_sample /= float(sky_sample_points.size())
+	print("GAMEPLAY_SKY_UPPER_BAND_SAMPLE=", sky_sample, " points=", sky_sample_points)
 	if sky_sample.b < sky_sample.r * 1.05 or sky_sample.b < sky_sample.g * 1.08:
-		push_error("Gameplay sky is not rendering the expected blue midday tint: %s" % sky_sample)
+		push_error("Gameplay upper sky band is not rendering the expected blue midday tint: %s" % sky_sample)
 		quit(7)
 		return
 
