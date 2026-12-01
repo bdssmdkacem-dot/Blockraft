@@ -659,16 +659,16 @@ func _build_village_settlement_pass() -> void:
 	var market := Node3D.new()
 	market.name = "VillageMarketSquare"
 	village.add_child(market)
-	_box(market, Vector3(18.0, 0.055, -3.0), Vector3(8.8, 0.11, 6.8), edge)
-	_box(market, Vector3(18.0, 0.125, -3.0), Vector3(8.35, 0.08, 6.35), paving)
-	for x in [-3.75, 3.75]:
-		_box(market, Vector3(18.0 + x, 0.18, -3.0), Vector3(0.075, 0.035, 5.95), paving_light)
-	for z in [-2.75, 2.75]:
-		_box(market, Vector3(18.0, 0.18, -3.0 + z), Vector3(8.0, 0.035, 0.075), paving_light)
-	for row in range(4):
-		for col in range(5):
-			_box(market, Vector3(16.0 + float(col) * 1.0, 0.18, -4.5 + float(row) * 1.0),
-				Vector3(0.88, 0.035, 0.88), paving_light if (row + col) % 2 == 0 else paving)
+	_box(market, Vector3(20.0, 0.055, 6.0), Vector3(11.2, 0.11, 8.0), edge)
+	_box(market, Vector3(20.0, 0.125, 6.0), Vector3(10.75, 0.08, 7.55), paving)
+	for x in [-4.95, 4.95]:
+		_box(market, Vector3(20.0 + x, 0.18, 6.0), Vector3(0.075, 0.035, 7.15), paving_light)
+	for z in [-3.45, 3.45]:
+		_box(market, Vector3(20.0, 0.18, 6.0 + z), Vector3(10.4, 0.035, 0.075), paving_light)
+	for row in range(5):
+		for col in range(6):
+			_box(market, Vector3(17.5 + float(col) * 0.95, 0.18, 4.1 + float(row) * 0.95),
+				Vector3(0.83, 0.035, 0.83), paving_light if (row + col) % 2 == 0 else paving)
 	var commons := Node3D.new()
 	commons.name = "CottageCommons"
 	village.add_child(commons)
@@ -684,12 +684,12 @@ func _build_village_settlement_pass() -> void:
 	var route_points: Array[Vector3] = []
 	for step in range(19):
 		var t := float(step) / 18.0
-		route_points.append(Vector3(9.5 + t * 14.0 + sin(t * PI) * 1.1, 0.0, 1.5 - t * 8.0))
+		route_points.append(Vector3(17.0 + t * 6.5 + sin(t * PI) * 0.8, 0.0, 9.5 - t * 16.0))
 	for step in range(route_points.size() - 1):
 		var point_a: Vector3 = route_points[step]
 		var point_b: Vector3 = route_points[step + 1]
 		var segment := _box(lane, (point_a + point_b) * 0.5 + Vector3(0.0, 0.12, 0.0),
-			Vector3(2.15, 0.12, point_a.distance_to(point_b) + 0.24), paving_light if step % 4 == 0 else paving)
+			Vector3(2.75, 0.12, point_a.distance_to(point_b) + 0.30), paving_light if step % 4 == 0 else paving)
 		segment.rotation.y = atan2(point_b.x - point_a.x, point_b.z - point_a.z)
 	for step in range(7):
 		var t := float(step) / 6.0
@@ -1387,15 +1387,15 @@ func _build_castle_replacement() -> void:
 	var spire_mesh := CylinderMesh.new()
 	spire_mesh.top_radius = 0.06
 	spire_mesh.bottom_radius = 1.38
-	spire_mesh.height = 3.4
+	spire_mesh.height = 2.0
 	spire_mesh.radial_segments = 4
 	var spire := MeshInstance3D.new()
 	spire.name = "UnifiedKeepPyramidCap"
 	spire.mesh = spire_mesh
-	spire.position = Vector3(0.0, 23.0, -0.45)
+	spire.position = Vector3(0.0, 22.32, -0.45)
 	spire.material_override = _material(roof_a, 0.9)
 	keep.add_child(spire)
-	_box(keep, Vector3(0.0, 24.82, -0.45), Vector3(0.14, 0.72, 0.14), Color("#f0ce83"))
+	_box(keep, Vector3(0.0, 23.72, -0.45), Vector3(0.14, 0.52, 0.14), Color("#f0ce83"))
 
 	# Lower inhabited wings meet the keep walls and share a continuous curtain.
 	for side in [-1.0, 1.0]:
