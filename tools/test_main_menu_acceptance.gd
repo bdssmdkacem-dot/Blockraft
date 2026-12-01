@@ -96,14 +96,15 @@ func _run_checks() -> void:
 	if village == null:
 		_fail("village root is missing", 37)
 		return
-	var village_group_names := ["CottageQuarter", "LonghouseQuarter", "StoneTowerQuarter"]
-	var village_roof_names := ["Roof_Gable", "Roof_Hipped", "Roof_Parapet"]
+	var village_group_names := ["CottageQuarter", "LonghouseQuarter", "StoneHallQuarter", "StoneCottageQuarter"]
+	var village_roof_names := ["Roof_Gable", "Roof_Hipped", "Roof_Guildhall", "Roof_StoneCottage"]
+	var expected_house_counts := [3, 3, 1, 2]
 	var village_footprints: Array[Vector3] = []
 	var village_house_count := 0
 	for group_index in range(village_group_names.size()):
 		var house_group := village.get_node_or_null(village_group_names[group_index]) as Node3D
-		if house_group == null or house_group.get_child_count() != 3:
-			_fail("village neighbourhood is missing its three distinct houses: %s" % village_group_names[group_index], 37)
+		if house_group == null or house_group.get_child_count() != expected_house_counts[group_index]:
+			_fail("village neighbourhood has an incorrect authored house count: %s" % village_group_names[group_index], 37)
 			return
 		var first_house := house_group.get_child(0) as Node3D
 		var footprint := first_house.get_node_or_null("Footprint") as MeshInstance3D if first_house else null
@@ -116,25 +117,20 @@ func _run_checks() -> void:
 			if house == null or int(house.get_meta("architecture_style", -1)) != group_index:
 				_fail("village house was placed in the wrong architectural neighbourhood", 67)
 				return
-			var roof_node := house.get_node_or_null(village_roof_names[group_index])
-			if roof_node == null:
-				_fail("village neighbourhood is missing its unique roof language: %s" % village_group_names[group_index], 68)
+			var roof_node := house.get_node_or_null(village_roof_names[group_index]) as MeshInstance3D
+			if roof_node == null or not (roof_node.mesh is ArrayMesh):
+				_fail("village neighbourhood lacks its continuous roof language: %s" % house.name, 78)
 				return
-			if group_index < 2:
-				var roof_mesh := roof_node as MeshInstance3D
-				if roof_mesh == null or not (roof_mesh.mesh is ArrayMesh):
-					_fail("house roof is not one continuous mesh: %s" % house.name, 78)
-					return
-				var roof_arrays: Array = roof_mesh.mesh.surface_get_arrays(0)
-				var roof_vertices: PackedVector3Array = roof_arrays[Mesh.ARRAY_VERTEX]
-				if roof_vertices.size() != 6:
-					_fail("house roof ridge/eaves do not share one coherent vertex layout: %s" % house.name, 78)
-					return
+			var roof_arrays: Array = roof_node.mesh.surface_get_arrays(0)
+			var roof_vertices: PackedVector3Array = roof_arrays[Mesh.ARRAY_VERTEX]
+			if roof_vertices.size() != 6:
+				_fail("house roof ridge/eaves do not share one coherent vertex layout: %s" % house.name, 78)
+				return
 			village_house_count += 1
 	if village_house_count != 9:
-		_fail("village should contain nine houses across three architectural groups", 69)
+		_fail("village should contain nine houses across four distinct architectural groups", 69)
 		return
-	if village_footprints[0].distance_to(village_footprints[1]) < 0.5 or village_footprints[1].distance_to(village_footprints[2]) < 0.5 or village_footprints[0].distance_to(village_footprints[2]) < 0.5:
+	if village_footprints[0].distance_to(village_footprints[1]) < 0.5 or village_footprints[1].distance_to(village_footprints[2]) < 0.5 or village_footprints[0].distance_to(village_footprints[2]) < 0.5 or village_footprints[2].distance_to(village_footprints[3]) < 0.5:
 		_fail("village architectural groups still share repeated house footprints", 70)
 		return
 	var river_root := world.find_child("River", true, false) as Node3D
@@ -262,12 +258,13 @@ func _run_checks() -> void:
 		return
 	var cottage_quarter := world.find_child("CottageQuarter", true, false) as Node3D
 	var longhouse_quarter := world.find_child("LonghouseQuarter", true, false) as Node3D
-	var stone_quarter := world.find_child("StoneTowerQuarter", true, false) as Node3D
-	if cottage_quarter == null or longhouse_quarter == null or stone_quarter == null:
-		_fail("staggered village neighbourhood layout is incomplete", 73)
+	var stone_hall_quarter := world.find_child("StoneHallQuarter", true, false) as Node3D
+	var stone_cottage_quarter := world.find_child("StoneCottageQuarter", true, false) as Node3D
+	if cottage_quarter == null or longhouse_quarter == null or stone_hall_quarter == null or stone_cottage_quarter == null or world.find_child("StoneTowerQuarter", true, false) != null:
+		_fail("staggered village layout still contains repeated tower houses or lacks the guildhall/cottages", 73)
 		return
 	var village_depths := []
-	for quarter in [cottage_quarter, longhouse_quarter, stone_quarter]:
+	for quarter in [cottage_quarter, longhouse_quarter, stone_hall_quarter, stone_cottage_quarter]:
 		for house in quarter.get_children():
 			village_depths.append((house as Node3D).position.z)
 	var min_depth := INF
@@ -318,7 +315,7 @@ func _run_checks() -> void:
 	if not grounding_skirts.is_empty():
 		_fail("obsolete exposed footing skirts remain on village houses", 76)
 		return
-	for quarter in [cottage_quarter, longhouse_quarter, stone_quarter]:
+	for quarter in [cottage_quarter, longhouse_quarter, stone_hall_quarter, stone_cottage_quarter]:
 		for house_variant in quarter.get_children():
 			var house := house_variant as Node3D
 			var footing := house.get_node_or_null("Footprint") as MeshInstance3D
