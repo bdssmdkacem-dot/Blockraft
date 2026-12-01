@@ -106,7 +106,11 @@ func _run_checks() -> void:
 				return
 		if kind == 0:
 			var fox_tail := animal.get("_tail_mesh") as MeshInstance3D
-			if fox_tail == null or Vector3(fox_tail.get_meta("animal_part_size", Vector3.ZERO)).z < 1.2:
+			if fox_tail == null:
+				_fail("fox tail mesh is missing", 20)
+				return
+			var fox_tail_size: Vector3 = fox_tail.get_meta("animal_part_size", Vector3.ZERO)
+			if fox_tail_size.z < 1.2:
 				_fail("fox tail must remain a visible, extended silhouette behind the torso", 20)
 				return
 		if kind == 1:
