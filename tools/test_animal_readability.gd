@@ -56,6 +56,9 @@ func _run_checks() -> void:
 		var rounded_parts := 0
 		var torso_core_count := 0
 		var head_core_count := 0
+		var torso_core_size := Vector3.ZERO
+		var torso_top := -INF
+		var head_core_size := Vector3.ZERO
 		for mesh_variant in meshes:
 			var mesh_instance := mesh_variant as MeshInstance3D
 			if mesh_instance.has_meta("animal_core_role"):
@@ -66,11 +69,14 @@ func _run_checks() -> void:
 				var core_size: Vector3 = mesh_instance.get_meta("animal_part_size", Vector3.ZERO)
 				if core_role == "torso":
 					torso_core_count += 1
+					torso_core_size = core_size
+					torso_top = mesh_instance.position.y + core_size.y * 0.5
 					if core_size.x < 0.8 or core_size.y < 0.55 or core_size.z < 0.8:
 						_fail("animal %d torso core is undersized: %s" % [kind, str(core_size)], 16)
 						return
 				elif core_role == "head":
 					head_core_count += 1
+					head_core_size = core_size
 					if core_size.x < 0.25 or core_size.y < 0.25 or core_size.z < 0.25:
 						_fail("animal %d head core is undersized: %s" % [kind, str(core_size)], 17)
 						return
@@ -98,15 +104,47 @@ func _run_checks() -> void:
 			if kind != 3 and not (leg.mesh is BoxMesh):
 				_fail("voxel animal leg was softened into a rounded sphere", 14)
 				return
+		if kind == 0:
+			var fox_tail := animal.get("_tail_mesh") as MeshInstance3D
+			if fox_tail == null or Vector3(fox_tail.get_meta("animal_part_size", Vector3.ZERO)).z < 1.2:
+				_fail("fox tail must remain a visible, extended silhouette behind the torso", 20)
+				return
 		if kind == 1:
 			var animated_wings: Array = animal.get("_animated_wings")
 			if animated_wings.size() != 2:
 				_fail("chicken must expose two animated wing panels", 10)
 				return
 			for wing_variant in animated_wings:
-				if not ((wing_variant as MeshInstance3D).mesh is BoxMesh):
+				var wing := wing_variant as MeshInstance3D
+				if not (wing.mesh is BoxMesh):
 					_fail("chicken wing panels must keep a crisp feathered voxel profile", 15)
 					return
+				var wing_size: Vector3 = wing.get_meta("animal_part_size", Vector3.ZERO)
+				if absf(wing.position.x) + wing_size.x * 0.5 <= torso_core_size.x * 0.5 + 0.05:
+					_fail("chicken wing panel is buried inside the torso instead of reading in silhouette", 21)
+					return
+		if kind == 2:
+			if head_core_size.x < 0.85:
+				_fail("cow head must be broad enough to read as a distinct livestock face", 22)
+				return
+			for leg_variant in animated_legs:
+				var cow_leg := leg_variant as MeshInstance3D
+				var cow_leg_size: Vector3 = cow_leg.get_meta("animal_part_size", Vector3.ZERO)
+				if cow_leg_size.y < 0.95:
+					_fail("cow legs are too short for a clear four-legged livestock silhouette", 23)
+					return
+		if kind == 3:
+			var visible_fleece_count := 0
+			for fleece_variant in meshes:
+				var fleece_part := fleece_variant as MeshInstance3D
+				if not fleece_part.has_meta("animal_rounded_part"):
+					continue
+				var fleece_size: Vector3 = fleece_part.get_meta("animal_part_size", Vector3.ZERO)
+				if fleece_part.position.y + fleece_size.y * 0.5 > torso_top + 0.05:
+					visible_fleece_count += 1
+			if visible_fleece_count < 4:
+				_fail("sheep fleece tufts are hidden inside the torso instead of shaping its silhouette", 24)
+				return
 		animal._dir = Vector3(1.0, 0.0, 0.0)
 		animal._timer = 4.0
 		var before := (animated_legs[0] as MeshInstance3D).rotation.x
