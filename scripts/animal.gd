@@ -243,7 +243,7 @@ func _build_mesh(data: Dictionary) -> void:
 			_box(_body_root, Vector3(0, 0.36 * s, -0.02 * s), Vector3(0.50 * s, 0.37 * s, 0.78 * s), body_c, 0.88, "torso")
 			_box(_body_root, Vector3(0, 0.48 * s, 0.34 * s), Vector3(0.37 * s, 0.34 * s, 0.38 * s), body_c, 0.88, "head")
 			_box(_body_root, Vector3(0, 0.55 * s, -0.78 * s), Vector3(0.34 * s, 0.28 * s, 0.78 * s), body_c)
-			_ellipsoid(_body_root, Vector3(0, 0.72 * s, -1.10 * s), Vector3(0.30 * s, 0.22 * s, 0.34 * s), spot_c)
+			_box(_body_root, Vector3(0.28 * s, 0.48 * s, -1.02 * s), Vector3(0.28 * s, 0.22 * s, 0.30 * s), spot_c)
 		Kind.COW:
 			_box(_body_root, Vector3(0, 0.54 * s, 0), Vector3(0.66 * s, 0.42 * s, 1.02 * s), body_c, 0.88, "torso")
 			_box(_body_root, Vector3(0, 0.73 * s, 0.50 * s), Vector3(0.46 * s, 0.36 * s, 0.42 * s), body_c, 0.88, "head")
