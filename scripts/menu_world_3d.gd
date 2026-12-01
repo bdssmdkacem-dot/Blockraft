@@ -659,15 +659,15 @@ func _build_village_settlement_pass() -> void:
 	var market := Node3D.new()
 	market.name = "VillageMarketSquare"
 	village.add_child(market)
-	_box(market, Vector3(14.0, 0.055, 7.5), Vector3(11.2, 0.11, 8.0), edge)
-	_box(market, Vector3(14.0, 0.125, 7.5), Vector3(10.75, 0.08, 7.55), paving)
+	_box(market, Vector3(10.0, 0.055, 7.5), Vector3(11.2, 0.11, 8.0), edge)
+	_box(market, Vector3(10.0, 0.125, 7.5), Vector3(10.75, 0.08, 7.55), paving)
 	for x in [-4.95, 4.95]:
-		_box(market, Vector3(14.0 + x, 0.18, 7.5), Vector3(0.075, 0.035, 7.15), paving_light)
+		_box(market, Vector3(10.0 + x, 0.18, 7.5), Vector3(0.075, 0.035, 7.15), paving_light)
 	for z in [-3.45, 3.45]:
-		_box(market, Vector3(14.0, 0.18, 7.5 + z), Vector3(10.4, 0.035, 0.075), paving_light)
+		_box(market, Vector3(10.0, 0.18, 7.5 + z), Vector3(10.4, 0.035, 0.075), paving_light)
 	for row in range(5):
 		for col in range(6):
-			_box(market, Vector3(11.5 + float(col) * 0.95, 0.18, 5.6 + float(row) * 0.95),
+			_box(market, Vector3(7.5 + float(col) * 0.95, 0.18, 5.6 + float(row) * 0.95),
 				Vector3(0.83, 0.035, 0.83), paving_light if (row + col) % 2 == 0 else paving)
 	var commons := Node3D.new()
 	commons.name = "CottageCommons"
@@ -684,7 +684,7 @@ func _build_village_settlement_pass() -> void:
 	var route_points: Array[Vector3] = []
 	for step in range(19):
 		var t := float(step) / 18.0
-		route_points.append(Vector3(14.0 + t * 9.5 + sin(t * PI) * 0.8, 0.0, 11.5 - t * 20.8))
+		route_points.append(Vector3(10.0 + t * 13.5 + sin(t * PI) * 0.8, 0.0, 11.5 - t * 20.8))
 	for step in range(route_points.size() - 1):
 		var point_a: Vector3 = route_points[step]
 		var point_b: Vector3 = route_points[step + 1]
