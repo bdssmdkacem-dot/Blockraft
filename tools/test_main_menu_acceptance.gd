@@ -267,6 +267,19 @@ func _run_checks() -> void:
 	if max_depth - min_depth < 16.0:
 		_fail("village remains a shallow single-row arrangement", 74)
 		return
+	var market_square := world.find_child("VillageMarketSquare", true, false) as Node3D
+	var commons := world.find_child("CottageCommons", true, false) as Node3D
+	var lane_network := world.find_child("VillageLaneNetwork", true, false) as Node3D
+	if market_square == null or market_square.get_child_count() < 20 or commons == null or lane_network == null or lane_network.get_child_count() < 25:
+		_fail("village public spaces and connecting lanes are incomplete", 75)
+		return
+	var grounding_skirts := world.find_children("GroundingSkirt", "MeshInstance3D", true, false)
+	if grounding_skirts.size() < 8:
+		_fail("village buildings are missing grounded base skirts", 76)
+		return
+	if great_keep.position.z > -6.0 or great_keep.position.z < -10.0:
+		_fail("great keep is not positioned in the visible central skyline", 77)
+		return
 	var castle := world.find_child("GatehouseCastle", true, false) as Node3D
 	if castle == null or castle.get_child_count() < 120:
 		_fail("menu castle lacks the layered facade and landmark detail pass", 33)

@@ -36,6 +36,7 @@ func _ready() -> void:
 	_build_village()
 	_build_village_details()
 	_build_village_architecture_pass()
+	_build_village_settlement_pass()
 	_build_forests()
 	# Floating islands were removed: they read as disconnected debris in the menu skyline.
 	_build_gatehouse_castle()
@@ -648,6 +649,61 @@ func _build_village() -> void:
 			var house_rotation := float(rotations[house_index])
 			_build_village_house(group, "%s_%02d" % [group.name, house_index + 1],
 				int(group_spec["style"]), house_position, house_rotation)
+
+
+func _build_village_settlement_pass() -> void:
+	# Public spaces, distinct neighbourhood boundaries and a paved approach.
+	var village := get_node_or_null("Village") as Node3D
+	if village == null:
+		return
+	var paving := Color("#9a927f")
+	var paving_light := Color("#b6a88c")
+	var border := Color("#777e73")
+	var market := Node3D.new()
+	market.name = "VillageMarketSquare"
+	village.add_child(market)
+	_box(market, Vector3(18.0, 0.09, -3.0), Vector3(7.8, 0.18, 5.8), border)
+	_box(market, Vector3(18.0, 0.19, -3.0), Vector3(7.25, 0.12, 5.25), paving)
+	for row in range(5):
+		for col in range(7):
+			_box(market, Vector3(14.9 + float(col) * 1.03, 0.27, -5.0 + float(row) * 1.0),
+				Vector3(0.94, 0.045, 0.90), paving_light if (row + col) % 3 == 0 else paving)
+	for edge_x in [14.2, 21.8]:
+		_box(market, Vector3(edge_x, 0.42, -3.0), Vector3(0.22, 0.55, 5.9), border)
+	for edge_z in [-5.85, -0.15]:
+		_box(market, Vector3(18.0, 0.42, edge_z), Vector3(7.8, 0.55, 0.22), border)
+	var commons := Node3D.new()
+	commons.name = "CottageCommons"
+	village.add_child(commons)
+	_box(commons, Vector3(6.0, 0.07, -7.0), Vector3(5.6, 0.14, 4.8), Color("#557d48"))
+	for side in [-1.0, 1.0]:
+		for segment in range(4):
+			_box(commons, Vector3(6.0 + side * 2.85, 0.38, -8.6 + float(segment) * 1.05),
+				Vector3(0.16, 0.62, 0.16), Color("#735039"))
+		_box(commons, Vector3(6.0 + side * 2.85, 0.62, -7.0), Vector3(0.16, 0.10, 3.7), Color("#a17a50"))
+	var lane := Node3D.new()
+	lane.name = "VillageLaneNetwork"
+	village.add_child(lane)
+	for step in range(18):
+		var t := float(step) / 17.0
+		var lane_x := lerpf(10.0, 24.0, t) + sin(t * PI) * 1.2
+		var lane_z := lerpf(2.0, -12.5, t)
+		_box(lane, Vector3(lane_x, 0.13, lane_z), Vector3(2.25, 0.14, 0.86), paving_light if step % 4 == 0 else paving)
+	for step in range(9):
+		var t := float(step) / 8.0
+		var lane_z := lerpf(-7.0, -14.0, t)
+		var lane_x := 24.0 + sin(t * PI) * 0.55
+		_box(lane, Vector3(lane_x, 0.13, lane_z), Vector3(2.55, 0.14, 0.92), paving_light if step % 3 == 0 else paving)
+	for quarter_name in ["CottageQuarter", "LonghouseQuarter", "StoneTowerQuarter"]:
+		var quarter := village.get_node_or_null(quarter_name) as Node3D
+		if quarter == null:
+			continue
+		for house in quarter.get_children():
+			if not house is Node3D:
+				continue
+			var footing := _box(house, Vector3(0.0, 0.12, 0.0), Vector3(3.25, 0.24, 2.92), Color("#777e75"))
+			footing.name = "GroundingSkirt"
+			footing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _build_village_house(parent: Node3D, house_name: String, style: int, position: Vector3, rotation_y: float) -> void:
 	var house := Node3D.new()
@@ -1276,43 +1332,43 @@ func _build_protagonist() -> void:
 
 
 func _build_castle_hierarchy_pass() -> void:
-	# A distinct great keep gives the compound one unmistakable dominant mass,
-	# rather than another small roof cap repeated along the skyline.
+	# The keep now rises above the front gatehouse and sits ahead of the rear chapel.
 	var castle := get_node_or_null("GatehouseCastle") as Node3D
 	if castle == null:
 		return
 	var keep := Node3D.new()
 	keep.name = "CastleGreatKeep"
-	keep.position = Vector3(-1.4, 0.0, -13.2)
+	keep.position = Vector3(-0.8, 0.0, -7.2)
 	castle.add_child(keep)
 	var stone := Color("#65746f")
 	var trim := Color("#b9c2b5")
 	var roof_a := Color("#713f36")
 	var roof_b := Color("#a85d43")
-	_box(keep, Vector3(0.0, 0.45, 0.0), Vector3(7.2, 0.9, 7.2), Color("#59665f"))
-	_box(keep, Vector3(0.0, 5.4, 0.0), Vector3(6.2, 9.0, 6.2), stone)
-	_box(keep, Vector3(0.0, 9.95, 0.0), Vector3(6.8, 0.28, 6.8), trim)
-	# Deep-set paired windows and stone jambs add scale to the tall keep walls.
-	for side_x in [-1.85, 1.85]:
-		for level in [3.2, 5.8, 8.2]:
-			_box(keep, Vector3(side_x, level, 3.13), Vector3(0.58, 1.18, 0.10), Color("#263b48"))
-			_box(keep, Vector3(side_x, level, 3.20), Vector3(0.20, 0.86, 0.06), Color("#f2c777"), 0.32)
-			_box(keep, Vector3(side_x - 0.39, level, 3.18), Vector3(0.10, 1.42, 0.16), trim)
-			_box(keep, Vector3(side_x + 0.39, level, 3.18), Vector3(0.10, 1.42, 0.16), trim)
-	for course in range(4):
-		_box(keep, Vector3(0.0, 2.2 + float(course) * 2.0, 3.16), Vector3(5.8, 0.10, 0.12), Color("#89968c"))
-	# Unequal roof planes form a steep, asymmetric crown with a visible ridge.
-	var west_slope := _box(keep, Vector3(-1.35, 11.05, 0.0), Vector3(3.8, 0.28, 7.25), roof_a)
-	west_slope.rotation.z = deg_to_rad(34.0)
-	var east_slope := _box(keep, Vector3(1.35, 11.05, 0.0), Vector3(3.8, 0.28, 7.25), roof_b)
-	east_slope.rotation.z = deg_to_rad(-34.0)
-	_box(keep, Vector3(0.0, 12.18, 0.0), Vector3(0.24, 0.34, 7.45), Color("#d09a68"))
-	# A compact lantern turret sits off-centre to break the symmetrical roofline.
-	_box(keep, Vector3(0.55, 12.65, -0.8), Vector3(1.35, 1.15, 1.35), Color("#89958b"))
-	_box(keep, Vector3(0.55, 13.28, -0.8), Vector3(1.72, 0.18, 1.72), trim)
-	_pyramid(keep, Vector3(0.55, 13.35, -0.8), 1.05, 2.35, roof_a)
-	_box(keep, Vector3(0.55, 15.62, -0.8), Vector3(0.12, 0.72, 0.12), Color("#f0ce83"))
-	# Low retaining terraces and a broken stair connect the landmark to the meadow.
+	_box(keep, Vector3(0.0, 6.25, 0.0), Vector3(7.4, 12.2, 7.4), stone)
+	_box(keep, Vector3(0.0, 12.45, 0.0), Vector3(7.9, 0.34, 7.9), trim)
+	for corner_x in [-3.48, 3.48]:
+		for corner_z in [-3.48, 3.48]:
+			_box(keep, Vector3(corner_x, 6.3, corner_z), Vector3(0.42, 12.0, 0.42), Color("#89958b"))
+	for side_x in [-2.25, -0.75, 0.75, 2.25]:
+		for level in [3.2, 6.1, 9.0]:
+			_box(keep, Vector3(side_x, level, 3.76), Vector3(0.54, 1.18, 0.10), Color("#263b48"))
+			_box(keep, Vector3(side_x, level, 3.83), Vector3(0.18, 0.82, 0.05), Color("#f2c777"), 0.32)
+			_box(keep, Vector3(side_x - 0.34, level, 3.82), Vector3(0.08, 1.40, 0.14), trim)
+			_box(keep, Vector3(side_x + 0.34, level, 3.82), Vector3(0.08, 1.40, 0.14), trim)
+	for course in range(5):
+		_box(keep, Vector3(0.0, 2.0 + float(course) * 2.0, 3.78), Vector3(7.0, 0.10, 0.12), Color("#89968c"))
+	var west_slope := _box(keep, Vector3(-1.75, 13.55, 0.0), Vector3(4.65, 0.30, 8.15), roof_a)
+	west_slope.rotation.z = deg_to_rad(31.0)
+	var east_slope := _box(keep, Vector3(1.75, 13.55, 0.0), Vector3(4.65, 0.30, 8.15), roof_b)
+	east_slope.rotation.z = deg_to_rad(-31.0)
+	_box(keep, Vector3(0.0, 14.72, 0.0), Vector3(0.24, 0.38, 8.35), Color("#d09a68"))
+	_box(keep, Vector3(0.55, 15.65, -0.85), Vector3(1.65, 1.45, 1.65), Color("#89958b"))
+	_box(keep, Vector3(0.55, 16.45, -0.85), Vector3(2.05, 0.20, 2.05), trim)
+	_box(keep, Vector3(0.55, 17.05, -0.85), Vector3(1.15, 1.10, 1.15), Color("#344a50"))
+	for lantern_x in [-0.38, 0.38]:
+		_box(keep, Vector3(0.55 + lantern_x, 17.05, -0.255), Vector3(0.16, 0.66, 0.06), Color("#ffd58a"), 0.28)
+	_pyramid(keep, Vector3(0.55, 17.58, -0.85), 1.22, 3.55, roof_a)
+	_box(keep, Vector3(0.55, 21.25, -0.85), Vector3(0.14, 0.78, 0.14), Color("#f0ce83"))
 	var forecourt := Node3D.new()
 	forecourt.name = "CastleForecourt"
 	forecourt.position = Vector3(0.0, 0.0, 8.9)
@@ -1325,3 +1381,4 @@ func _build_castle_hierarchy_pass() -> void:
 	for stair in range(6):
 		_box(forecourt, Vector3(0.0, 0.12 + float(stair) * 0.13, 7.0 + float(stair) * 0.72),
 			Vector3(4.8 - float(stair) * 0.32, 0.24, 0.82), Color("#a39b84"))
+
