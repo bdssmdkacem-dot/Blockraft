@@ -1324,7 +1324,7 @@ func _build_castle_replacement() -> void:
 
 	var keep := Node3D.new()
 	keep.name = "CastleGreatKeep"
-	keep.position = Vector3(0.0, 0.0, -2.5)
+	keep.position = Vector3(0.0, 0.0, -7.2)
 	castle.add_child(keep)
 	_box(keep, Vector3(0.0, 7.0, 0.0), Vector3(9.2, 14.0, 8.2), stone)
 	_box(keep, Vector3(0.0, 13.9, 0.0), Vector3(9.55, 0.30, 8.55), trim)
