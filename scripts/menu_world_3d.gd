@@ -953,7 +953,7 @@ func _build_forests() -> void:
 		_material(MAT_LEAF_LIGHT, 0.98)
 	]
 	var tree_positions := [
-		Vector3(6.0, 0.0, 14.0), Vector3(14.0, 0.0, 14.5),
+		Vector3(7.0, 0.0, 14.0), Vector3(14.0, 0.0, 14.5),
 		Vector3(21.5, 0.0, 9.0), Vector3(22.0, 0.0, 14.0),
 		Vector3(27.0, 0.0, 10.0), Vector3(11.0, 0.0, 18.0),
 		Vector3(16.0, 0.0, 22.0), Vector3(21.0, 0.0, 19.0),
