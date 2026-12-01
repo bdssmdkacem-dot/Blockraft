@@ -241,6 +241,32 @@ func _run_checks() -> void:
 		if not cloud_part is MeshInstance3D or not (cloud_part.mesh is SphereMesh):
 			_fail("menu sky contains a hard-edged floating cloud fragment", 47)
 			return
+	var great_keep := world.find_child("CastleGreatKeep", true, false) as Node3D
+	if great_keep == null or great_keep.get_child_count() < 30:
+		_fail("castle is missing its dominant asymmetric great keep and grounded forecourt", 71)
+		return
+	var forecourt := world.find_child("CastleForecourt", true, false) as Node3D
+	if forecourt == null or forecourt.get_child_count() < 10:
+		_fail("castle forecourt does not connect the landmark to the meadow", 72)
+		return
+	var cottage_quarter := world.find_child("CottageQuarter", true, false) as Node3D
+	var longhouse_quarter := world.find_child("LonghouseQuarter", true, false) as Node3D
+	var stone_quarter := world.find_child("StoneTowerQuarter", true, false) as Node3D
+	if cottage_quarter == null or longhouse_quarter == null or stone_quarter == null:
+		_fail("staggered village neighbourhood layout is incomplete", 73)
+		return
+	var village_depths := []
+	for quarter in [cottage_quarter, longhouse_quarter, stone_quarter]:
+		for house in quarter.get_children():
+			village_depths.append((house as Node3D).position.z)
+	var min_depth := INF
+	var max_depth := -INF
+	for depth in village_depths:
+		min_depth = minf(min_depth, depth)
+		max_depth = maxf(max_depth, depth)
+	if max_depth - min_depth < 16.0:
+		_fail("village remains a shallow single-row arrangement", 74)
+		return
 	var castle := world.find_child("GatehouseCastle", true, false) as Node3D
 	if castle == null or castle.get_child_count() < 120:
 		_fail("menu castle lacks the layered facade and landmark detail pass", 33)

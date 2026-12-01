@@ -42,6 +42,7 @@ func _ready() -> void:
 	_build_castle_surface_details()
 	_build_landmark_details()
 	_build_castle_compound_pass()
+	_build_castle_hierarchy_pass()
 	_build_protagonist()
 
 func _material(color: Color, roughness: float = 0.88, metallic: float = 0.0) -> StandardMaterial3D:
@@ -608,8 +609,8 @@ func _build_river_and_bridge() -> void:
 func _build_village() -> void:
 	var village := Node3D.new()
 	village.name = "Village"
-	village.position = Vector3(-1.5, 0.0, 0.5)
-	village.scale = Vector3.ONE * 1.28
+	village.position = Vector3(-1.5, 0.0, 1.8)
+	village.scale = Vector3.ONE * 1.38
 	add_child(village)
 
 	# Three small neighbourhoods replace the former nine-copy cottage row.
@@ -618,19 +619,19 @@ func _build_village() -> void:
 		{
 			"name": "CottageQuarter",
 			"style": 0,
-			"positions": [Vector3(7.0, 0.0, -1.5), Vector3(10.5, 0.0, -6.0), Vector3(7.5, 0.0, -10.5)],
+			"positions": [Vector3(6.0, 0.0, 1.5), Vector3(11.0, 0.0, -5.5), Vector3(5.5, 0.0, -12.5)],
 			"rotations": [0.0, -0.12, 0.10]
 		},
 		{
 			"name": "LonghouseQuarter",
 			"style": 1,
-			"positions": [Vector3(15.5, 0.0, -2.0), Vector3(19.5, 0.0, -7.0), Vector3(15.5, 0.0, -11.5)],
+			"positions": [Vector3(16.5, 0.0, 2.0), Vector3(21.0, 0.0, -6.5), Vector3(15.0, 0.0, -15.0)],
 			"rotations": [0.08, -0.08, 0.16]
 		},
 		{
 			"name": "StoneTowerQuarter",
 			"style": 2,
-			"positions": [Vector3(24.0, 0.0, -1.5), Vector3(28.0, 0.0, -6.5), Vector3(24.5, 0.0, -11.5)],
+			"positions": [Vector3(27.0, 0.0, -1.0), Vector3(31.0, 0.0, -8.5), Vector3(25.0, 0.0, -17.0)],
 			"rotations": [-0.08, 0.12, -0.14]
 		}
 	]
@@ -750,7 +751,13 @@ func _build_village_details() -> void:
 	var details := Node3D.new()
 	details.name = "VillageDetails"
 	add_child(details)
-	_box(details, Vector3(19.0, 0.08, -8.0), Vector3(25.0, 0.12, 1.2), Color("#b89a70"))
+	# A gently bending village lane replaces the single ruler-straight paving slab.
+	for path_step in range(17):
+		var path_t := float(path_step) / 16.0
+		var path_x := 7.0 + path_t * 25.0
+		var path_z := -2.0 - path_t * 10.0 + sin(path_t * PI) * 1.8
+		var path_width := 1.45 + sin(path_t * TAU * 2.0) * 0.16
+		_box(details, Vector3(path_x, 0.08, path_z), Vector3(path_width, 0.12, 1.35), Color("#b89a70") if path_step % 3 else Color("#c6aa7c"))
 	for i in range(8):
 		var x := 8.5 + float(i) * 3.0
 		_box(details, Vector3(x, 1.35, -6.3), Vector3(0.18, 0.72, 0.18), MAT_WOOD)
@@ -1266,3 +1273,55 @@ func _build_protagonist() -> void:
 	_box(pick, Vector3(0.28, 0.43, 0.0), Vector3(0.48, 0.18, 0.20), MAT_DIAMOND, 0.25)
 	_box(pick, Vector3(-0.49, 0.32, 0.0), Vector3(0.14, 0.22, 0.20), Color("#76f5ee"), 0.22)
 	_box(pick, Vector3(0.49, 0.32, 0.0), Vector3(0.14, 0.22, 0.20), Color("#76f5ee"), 0.22)
+
+
+func _build_castle_hierarchy_pass() -> void:
+	# A distinct great keep gives the compound one unmistakable dominant mass,
+	# rather than another small roof cap repeated along the skyline.
+	var castle := get_node_or_null("GatehouseCastle") as Node3D
+	if castle == null:
+		return
+	var keep := Node3D.new()
+	keep.name = "CastleGreatKeep"
+	keep.position = Vector3(-1.4, 0.0, -13.2)
+	castle.add_child(keep)
+	var stone := Color("#65746f")
+	var trim := Color("#b9c2b5")
+	var roof_a := Color("#713f36")
+	var roof_b := Color("#a85d43")
+	_box(keep, Vector3(0.0, 0.45, 0.0), Vector3(7.2, 0.9, 7.2), Color("#59665f"))
+	_box(keep, Vector3(0.0, 5.4, 0.0), Vector3(6.2, 9.0, 6.2), stone)
+	_box(keep, Vector3(0.0, 9.95, 0.0), Vector3(6.8, 0.28, 6.8), trim)
+	# Deep-set paired windows and stone jambs add scale to the tall keep walls.
+	for side_x in [-1.85, 1.85]:
+		for level in [3.2, 5.8, 8.2]:
+			_box(keep, Vector3(side_x, level, 3.13), Vector3(0.58, 1.18, 0.10), Color("#263b48"))
+			_box(keep, Vector3(side_x, level, 3.20), Vector3(0.20, 0.86, 0.06), Color("#f2c777"), 0.32)
+			_box(keep, Vector3(side_x - 0.39, level, 3.18), Vector3(0.10, 1.42, 0.16), trim)
+			_box(keep, Vector3(side_x + 0.39, level, 3.18), Vector3(0.10, 1.42, 0.16), trim)
+	for course in range(4):
+		_box(keep, Vector3(0.0, 2.2 + float(course) * 2.0, 3.16), Vector3(5.8, 0.10, 0.12), Color("#89968c"))
+	# Unequal roof planes form a steep, asymmetric crown with a visible ridge.
+	var west_slope := _box(keep, Vector3(-1.35, 11.05, 0.0), Vector3(3.8, 0.28, 7.25), roof_a)
+	west_slope.rotation.z = deg_to_rad(34.0)
+	var east_slope := _box(keep, Vector3(1.35, 11.05, 0.0), Vector3(3.8, 0.28, 7.25), roof_b)
+	east_slope.rotation.z = deg_to_rad(-34.0)
+	_box(keep, Vector3(0.0, 12.18, 0.0), Vector3(0.24, 0.34, 7.45), Color("#d09a68"))
+	# A compact lantern turret sits off-centre to break the symmetrical roofline.
+	_box(keep, Vector3(0.55, 12.65, -0.8), Vector3(1.35, 1.15, 1.35), Color("#89958b"))
+	_box(keep, Vector3(0.55, 13.28, -0.8), Vector3(1.72, 0.18, 1.72), trim)
+	_pyramid(keep, Vector3(0.55, 13.35, -0.8), 1.05, 2.35, roof_a)
+	_box(keep, Vector3(0.55, 15.62, -0.8), Vector3(0.12, 0.72, 0.12), Color("#f0ce83"))
+	# Low retaining terraces and a broken stair connect the landmark to the meadow.
+	var forecourt := Node3D.new()
+	forecourt.name = "CastleForecourt"
+	forecourt.position = Vector3(0.0, 0.0, 8.9)
+	castle.add_child(forecourt)
+	for terrace in range(4):
+		var width := 19.0 - float(terrace) * 2.1
+		var depth := 2.2 - float(terrace) * 0.22
+		_box(forecourt, Vector3(0.0, 0.16 + float(terrace) * 0.22, float(terrace) * 1.55),
+			Vector3(width, 0.32, depth), Color("#777f76") if terrace % 2 == 0 else Color("#899087"))
+	for stair in range(6):
+		_box(forecourt, Vector3(0.0, 0.12 + float(stair) * 0.13, 7.0 + float(stair) * 0.72),
+			Vector3(4.8 - float(stair) * 0.32, 0.24, 0.82), Color("#a39b84"))
