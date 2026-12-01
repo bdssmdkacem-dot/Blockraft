@@ -1407,7 +1407,8 @@ func _build_castle_replacement() -> void:
 		_box(wing, Vector3(0.0, wing_height * 0.5, 0.0), Vector3(8.2, wing_height, 7.6), stone)
 		_box(wing, Vector3(0.0, wing_height, 0.0), Vector3(8.45, 0.28, 7.85), trim)
 		_build_continuous_roof(wing, "WingRoof_Continuous", 4.45, 4.05,
-			wing_height + 0.12, wing_height + (1.45 if side < 0.0 else 1.85), roof_b if side < 0.0 else roof_a)
+			wing_height + 0.12, wing_height + (1.45 if side < 0.0 else 1.85),
+			roof_b if side < 0.0 else roof_a, roof_a if side < 0.0 else roof_b)
 		for x in [-3.0, -1.0, 1.0, 3.0]:
 			for level in [2.6, 5.4]:
 				_box(wing, Vector3(x, level, 3.86), Vector3(0.48, 1.05, 0.10), Color("#273b45"))
