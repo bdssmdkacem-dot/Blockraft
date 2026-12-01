@@ -284,12 +284,26 @@ func _run_checks() -> void:
 	if market_square == null or market_square.get_child_count() < 20 or commons == null or lane_network == null or lane_network.get_child_count() < 25:
 		_fail("village public spaces and connecting lanes are incomplete", 75)
 		return
+	var market_base := market_square.get_child(0) as MeshInstance3D
+	if market_base == null or not (market_base.mesh is BoxMesh):
+		_fail("market plaza base surface is missing", 83)
+		return
+	var market_base_box := market_base.mesh as BoxMesh
+	var market_left_edge := market_base.global_position.x - market_base_box.size.x * market_base.global_transform.basis.x.length() * 0.5
+	if market_left_edge <= 9.0:
+		_fail("market plaza overlaps the river's right bank", 84)
+		return
+	for grove_tree_variant in right_grove.get_children():
+		var grove_tree_node := grove_tree_variant as Node3D
+		if grove_tree_node.position.x > 7.5 and grove_tree_node.position.x < 20.5 and grove_tree_node.position.z > 2.5 and grove_tree_node.position.z < 12.5:
+			_fail("right grove canopy is placed inside the market plaza sightline: %s" % grove_tree_node.name, 85)
+			return
 	var market_terrain_mesh := world.find_child("TerrainArtPass", true, false) as MeshInstance3D
 	if market_terrain_mesh == null or not (market_terrain_mesh.mesh is ArrayMesh):
 		_fail("market and lane terrain support mesh is missing", 81)
 		return
 	var market_terrain_vertices: PackedVector3Array = market_terrain_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	for sample in [Vector2(4.02, 12.15), Vector2(17.48, 3.32)]:
+	for sample in [Vector2(17.82, 12.15), Vector2(24.38, 3.32)]:
 		var nearest_distance := INF
 		var nearest_height := INF
 		for vertex in market_terrain_vertices:
