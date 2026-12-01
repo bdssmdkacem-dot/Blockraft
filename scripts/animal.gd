@@ -242,18 +242,18 @@ func _build_mesh(data: Dictionary) -> void:
 		Kind.FOX:
 			_box(_body_root, Vector3(0, 0.36 * s, -0.02 * s), Vector3(0.50 * s, 0.37 * s, 0.78 * s), body_c, 0.88, "torso")
 			_box(_body_root, Vector3(0, 0.48 * s, 0.34 * s), Vector3(0.37 * s, 0.34 * s, 0.38 * s), body_c, 0.88, "head")
-			_box(_body_root, Vector3(0, 0.35 * s, -0.78 * s), Vector3(0.26 * s, 0.22 * s, 0.62 * s), body_c)
-			_box(_body_root, Vector3(0, 0.35 * s, -1.02 * s), Vector3(0.22 * s, 0.18 * s, 0.24 * s), spot_c)
+			_box(_body_root, Vector3(0, 0.40 * s, -0.78 * s), Vector3(0.32 * s, 0.26 * s, 0.78 * s), body_c)
+			_ellipsoid(_body_root, Vector3(0, 0.42 * s, -1.18 * s), Vector3(0.30 * s, 0.22 * s, 0.34 * s), spot_c)
 		Kind.COW:
 			_box(_body_root, Vector3(0, 0.54 * s, 0), Vector3(0.66 * s, 0.42 * s, 1.02 * s), body_c, 0.88, "torso")
-			_box(_body_root, Vector3(0, 0.70 * s, 0.48 * s), Vector3(0.39 * s, 0.30 * s, 0.38 * s), body_c, 0.88, "head")
-			_ellipsoid(_body_root, Vector3(0, 0.52 * s, 0.68 * s), Vector3(0.34 * s, 0.20 * s, 0.18 * s), Color("#e9a5a0"))
+			_box(_body_root, Vector3(0, 0.73 * s, 0.50 * s), Vector3(0.46 * s, 0.36 * s, 0.42 * s), body_c, 0.88, "head")
+			_ellipsoid(_body_root, Vector3(0, 0.54 * s, 0.72 * s), Vector3(0.38 * s, 0.22 * s, 0.20 * s), Color("#e9a5a0"))
 		Kind.SHEEP:
 			_box(_body_root, Vector3(0, 0.43 * s, -0.01 * s), Vector3(0.64 * s, 0.43 * s, 0.86 * s), body_c, 0.88, "torso")
 			# Two compact fleece tufts sit on the back; the body remains one
 			# readable volume instead of becoming a pile of oversized white balls.
-			for fleece_pos in [Vector3(-0.18, 0.66, -0.10), Vector3(0.18, 0.66, -0.10)]:
-				_ellipsoid(_body_root, fleece_pos * s, Vector3(0.15 * s, 0.13 * s, 0.17 * s), Color("#fffdf7"))
+			for fleece_pos in [Vector3(-0.18, 0.69, -0.10), Vector3(0.18, 0.69, -0.10), Vector3(-0.16, 0.68, -0.30), Vector3(0.16, 0.68, -0.30)]:
+				_ellipsoid(_body_root, fleece_pos * s, Vector3(0.19 * s, 0.16 * s, 0.21 * s), Color("#fffdf7"))
 	match kind:
 		Kind.CHICKEN:
 			_box(_body_root, Vector3(0, 0.48 * s, 0.34 * s), Vector3(0.10 * s, 0.08 * s, 0.18 * s), spot_c)
@@ -267,8 +267,8 @@ func _build_mesh(data: Dictionary) -> void:
 			_box(_body_root, Vector3(-0.12 * s, 0.12 * s, 0), Vector3(0.09 * s, 0.22 * s, 0.09 * s), Color("#e8c040"))
 			_box(_body_root, Vector3(0.12 * s, 0.12 * s, 0), Vector3(0.09 * s, 0.22 * s, 0.09 * s), Color("#e8c040"))
 			# Wing panels, tail feathers and cheek patches add a readable bird profile.
-			_box(_body_root, Vector3(-0.19 * s, 0.34 * s, -0.02 * s), Vector3(0.10 * s, 0.24 * s, 0.34 * s), Color("#d8d2c4"))
-			_box(_body_root, Vector3(0.19 * s, 0.34 * s, -0.02 * s), Vector3(0.10 * s, 0.24 * s, 0.34 * s), Color("#d8d2c4"))
+			_box(_body_root, Vector3(-0.33 * s, 0.34 * s, -0.02 * s), Vector3(0.16 * s, 0.24 * s, 0.38 * s), Color("#d8d2c4"))
+			_box(_body_root, Vector3(0.33 * s, 0.34 * s, -0.02 * s), Vector3(0.16 * s, 0.24 * s, 0.38 * s), Color("#d8d2c4"))
 			_box(_body_root, Vector3(-0.12 * s, 0.49 * s, 0.36 * s), Vector3(0.07 * s, 0.08 * s, 0.05 * s), Color("#f7d6bf"))
 			_box(_body_root, Vector3(0.12 * s, 0.49 * s, 0.36 * s), Vector3(0.07 * s, 0.08 * s, 0.05 * s), Color("#f7d6bf"))
 			_box(_body_root, Vector3(0.0, 0.38 * s, -0.31 * s), Vector3(0.22 * s, 0.16 * s, 0.20 * s), Color("#e4ded2"))
@@ -301,15 +301,19 @@ func _build_mesh(data: Dictionary) -> void:
 			_box(_body_root, Vector3(-0.18 * s, 0.20 * s, -0.25 * s), Vector3(0.12 * s, 0.40 * s, 0.12 * s), body_c)
 			_box(_body_root, Vector3(0.18 * s, 0.20 * s, -0.25 * s), Vector3(0.12 * s, 0.40 * s, 0.12 * s), body_c)
 			# Cow face, pink muzzle, eyes, ears and short horns.
-			_box(_body_root, Vector3(0, 0.52 * s, 0.68 * s), Vector3(0.28 * s, 0.18 * s, 0.12 * s), Color("#e9a5a0"))
-			_box(_body_root, Vector3(-0.14 * s, 0.76 * s, 0.69 * s), Vector3(0.08 * s, 0.09 * s, 0.035 * s), spot_c)
-			_box(_body_root, Vector3(0.14 * s, 0.76 * s, 0.69 * s), Vector3(0.08 * s, 0.09 * s, 0.035 * s), spot_c)
-			_box(_body_root, Vector3(-0.105 * s, 0.69 * s, 0.72 * s), Vector3(0.045 * s, 0.055 * s, 0.035 * s), Color("#20242a"))
-			_box(_body_root, Vector3(0.105 * s, 0.69 * s, 0.72 * s), Vector3(0.045 * s, 0.055 * s, 0.035 * s), Color("#20242a"))
-			_box(_body_root, Vector3(-0.23 * s, 0.73 * s, 0.43 * s), Vector3(0.18 * s, 0.09 * s, 0.16 * s), body_c)
-			_box(_body_root, Vector3(0.23 * s, 0.73 * s, 0.43 * s), Vector3(0.18 * s, 0.09 * s, 0.16 * s), body_c)
-			_box(_body_root, Vector3(-0.12 * s, 0.83 * s, 0.47 * s), Vector3(0.07 * s, 0.17 * s, 0.07 * s), Color("#d8c9a0"))
-			_box(_body_root, Vector3(0.12 * s, 0.83 * s, 0.47 * s), Vector3(0.07 * s, 0.17 * s, 0.07 * s), Color("#d8c9a0"))
+			_box(_body_root, Vector3(0, 0.54 * s, 0.72 * s), Vector3(0.34 * s, 0.20 * s, 0.14 * s), Color("#e9a5a0"))
+			_box(_body_root, Vector3(-0.15 * s, 0.77 * s, 0.76 * s), Vector3(0.09 * s, 0.10 * s, 0.04 * s), spot_c)
+			_box(_body_root, Vector3(0.15 * s, 0.77 * s, 0.76 * s), Vector3(0.09 * s, 0.10 * s, 0.04 * s), spot_c)
+			_box(_body_root, Vector3(-0.11 * s, 0.70 * s, 0.80 * s), Vector3(0.05 * s, 0.06 * s, 0.035 * s), Color("#20242a"))
+			_box(_body_root, Vector3(0.11 * s, 0.70 * s, 0.80 * s), Vector3(0.05 * s, 0.06 * s, 0.035 * s), Color("#20242a"))
+			_box(_body_root, Vector3(-0.25 * s, 0.74 * s, 0.48 * s), Vector3(0.20 * s, 0.12 * s, 0.18 * s), body_c)
+			_box(_body_root, Vector3(0.25 * s, 0.74 * s, 0.48 * s), Vector3(0.20 * s, 0.12 * s, 0.18 * s), body_c)
+			_box(_body_root, Vector3(-0.14 * s, 0.86 * s, 0.49 * s), Vector3(0.09 * s, 0.22 * s, 0.09 * s), Color("#d8c9a0"))
+			_box(_body_root, Vector3(0.14 * s, 0.86 * s, 0.49 * s), Vector3(0.09 * s, 0.22 * s, 0.09 * s), Color("#d8c9a0"))
+			# Dark split hooves ground the longer legs and separate them from the torso.
+			for hoof_x in [-0.18, 0.18]:
+				for hoof_z in [-0.25, 0.25]:
+					_box(_body_root, Vector3(hoof_x * s, 0.035 * s, hoof_z * s), Vector3(0.15 * s, 0.07 * s, 0.16 * s), Color("#35302c"))
 			# Neck bell, udder and tail make the larger livestock silhouette unmistakable.
 			_box(_body_root, Vector3(0.0, 0.27 * s, 0.02 * s), Vector3(0.26 * s, 0.16 * s, 0.25 * s), Color("#e7b8a8"))
 			_box(_body_root, Vector3(0.0, 0.82 * s, 0.18 * s), Vector3(0.09 * s, 0.12 * s, 0.08 * s), Color("#e6bf55"), 0.4)
@@ -318,32 +322,36 @@ func _build_mesh(data: Dictionary) -> void:
 		Kind.SHEEP:
 			# Compact charcoal face and four tapered legs; avoid a second full-body
 			# sphere so the fleece reads as one soft torso rather than stacked balls.
-			_box(_body_root, Vector3(0, 0.55 * s, 0.43 * s), Vector3(0.22 * s, 0.22 * s, 0.24 * s), Color("#353535"), 0.88, "head")
+			_box(_body_root, Vector3(0, 0.56 * s, 0.44 * s), Vector3(0.25 * s, 0.24 * s, 0.25 * s), Color("#353535"), 0.88, "head")
 			for leg_x in [-0.15, 0.15]:
 				for leg_z in [-0.23, 0.22]:
-					_ellipsoid(_body_root, Vector3(leg_x * s, 0.16 * s, leg_z * s), Vector3(0.085 * s, 0.30 * s, 0.09 * s), Color("#343434"))
+					_ellipsoid(_body_root, Vector3(leg_x * s, 0.17 * s, leg_z * s), Vector3(0.09 * s, 0.34 * s, 0.10 * s), Color("#343434"))
 			# Short ears and eyes sit on the face plane and remain visible at distance.
-			for ear_x in [-0.17, 0.17]:
-				_ellipsoid(_body_root, Vector3(ear_x * s, 0.61 * s, 0.34 * s), Vector3(0.10 * s, 0.07 * s, 0.16 * s), Color("#d9c7bd"))
+			for ear_x in [-0.20, 0.20]:
+				_ellipsoid(_body_root, Vector3(ear_x * s, 0.64 * s, 0.36 * s), Vector3(0.14 * s, 0.09 * s, 0.18 * s), Color("#d9c7bd"))
 			for eye_x in [-0.075, 0.075]:
-				_box(_body_root, Vector3(eye_x * s, 0.59 * s, 0.555 * s), Vector3(0.035 * s, 0.045 * s, 0.025 * s), Color("#f8eee4"))
+				_box(_body_root, Vector3(eye_x * s, 0.60 * s, 0.575 * s), Vector3(0.042 * s, 0.05 * s, 0.028 * s), Color("#f8eee4"))
+				_box(_body_root, Vector3(eye_x * s, 0.60 * s, 0.598 * s), Vector3(0.020 * s, 0.03 * s, 0.014 * s), Color("#17191b"))
+			_box(_body_root, Vector3(0.0, 0.49 * s, 0.60 * s), Vector3(0.15 * s, 0.09 * s, 0.08 * s), Color("#c8b8ad"))
+			for nostril_x in [-0.035, 0.035]:
+				_box(_body_root, Vector3(nostril_x * s, 0.50 * s, 0.647 * s), Vector3(0.018 * s, 0.022 * s, 0.012 * s), Color("#34302e"))
 			# Four flattened fleece panels follow the back contour without spherical clumps.
-			for fleece_pos in [Vector3(-0.18, 0.57, -0.08), Vector3(0.18, 0.57, -0.08), Vector3(-0.10, 0.64, -0.26), Vector3(0.10, 0.64, -0.26)]:
-				_ellipsoid(_body_root, fleece_pos * s, Vector3(0.13 * s, 0.075 * s, 0.18 * s), Color("#e9e5dc"))
+			for fleece_pos in [Vector3(-0.29, 0.60, -0.14), Vector3(0.29, 0.60, -0.14), Vector3(-0.29, 0.60, -0.36), Vector3(0.29, 0.60, -0.36), Vector3(-0.15, 0.72, -0.10), Vector3(0.15, 0.72, -0.10)]:
+				_ellipsoid(_body_root, fleece_pos * s, Vector3(0.18 * s, 0.20 * s, 0.24 * s), Color("#e9e5dc"))
 	# Register leg meshes explicitly by species-specific geometry dimensions.
 	# This avoids accidentally animating beaks, wings or decorative tail blocks.
 	_animated_legs.clear()
 	_animated_wings.clear()
 	_tail_mesh = null
-	var leg_y := 0.12 * s if kind == Kind.CHICKEN else (0.14 * s if kind == Kind.FOX else (0.20 * s if kind == Kind.COW else 0.16 * s))
-	var leg_height := 0.22 * s if kind == Kind.CHICKEN else (0.26 * s if kind == Kind.FOX else (0.40 * s if kind == Kind.COW else 0.30 * s))
+	var leg_y := 0.12 * s if kind == Kind.CHICKEN else (0.14 * s if kind == Kind.FOX else (0.26 * s if kind == Kind.COW else 0.17 * s))
+	var leg_height := 0.22 * s if kind == Kind.CHICKEN else (0.26 * s if kind == Kind.FOX else (0.52 * s if kind == Kind.COW else 0.34 * s))
 	for part in _body_root.get_children():
 		if not (part is MeshInstance3D) or not part.has_meta("animal_part_size"):
 			continue
 		var part_size: Vector3 = part.get_meta("animal_part_size")
 		if is_equal_approx(part.position.y, leg_y) and is_equal_approx(part_size.y, leg_height):
 			_animated_legs.append(part)
-		if kind == Kind.CHICKEN and is_equal_approx(absf(part.position.x), 0.19 * s) and is_equal_approx(part.position.y, 0.34 * s) and is_equal_approx(part_size.y, 0.24 * s):
+		if kind == Kind.CHICKEN and is_equal_approx(absf(part.position.x), 0.33 * s) and is_equal_approx(part.position.y, 0.34 * s) and is_equal_approx(part_size.x, 0.16 * s) and is_equal_approx(part_size.y, 0.24 * s):
 			_animated_wings.append(part)
 		if kind == Kind.FOX and part.position.z <= -0.70 * s and part.position.y >= 0.30 * s and part_size.z >= 0.38 * s:
 			_tail_mesh = part
