@@ -284,6 +284,22 @@ func _run_checks() -> void:
 	if market_square == null or market_square.get_child_count() < 20 or commons == null or lane_network == null or lane_network.get_child_count() < 25:
 		_fail("village public spaces and connecting lanes are incomplete", 75)
 		return
+	var terrain_art := world.find_child("TerrainArtPass", true, false) as MeshInstance3D
+	if terrain_art == null or not (terrain_art.mesh is ArrayMesh):
+		_fail("market and lane terrain support mesh is missing", 81)
+		return
+	var terrain_vertices: PackedVector3Array = terrain_art.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for sample in [Vector2(4.02, 12.15), Vector2(17.48, 3.32)]:
+		var nearest_distance := INF
+		var nearest_height := INF
+		for vertex in terrain_vertices:
+			var distance := Vector2(vertex.x - sample.x, vertex.z - sample.y).length()
+			if distance < nearest_distance:
+				nearest_distance = distance
+				nearest_height = vertex.y
+		if nearest_height > 0.08:
+			_fail("rolling terrain buries the market paving or its approach at %s" % sample, 82)
+			return
 	var grounding_skirts := world.find_children("GroundingSkirt", "MeshInstance3D", true, false)
 	if not grounding_skirts.is_empty():
 		_fail("obsolete exposed footing skirts remain on village houses", 76)
