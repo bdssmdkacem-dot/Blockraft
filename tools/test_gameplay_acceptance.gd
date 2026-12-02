@@ -52,14 +52,14 @@ func _run_checks() -> void:
     var stone_material := materials.get("stone") as StandardMaterial3D
     var wood_material := materials.get("wood") as StandardMaterial3D
     var gold_material := materials.get("gold") as StandardMaterial3D
-    var water_material := materials.get("water") as StandardMaterial3D
-    if grass_material == null or stone_material == null or wood_material == null or gold_material == null or water_material == null:
+    var water_surface_material := materials.get("water") as StandardMaterial3D
+    if grass_material == null or stone_material == null or wood_material == null or gold_material == null or water_surface_material == null:
         _fail("gameplay surface material palette is incomplete", 101)
         return
     if grass_material.roughness < 0.95 or stone_material.roughness < 0.90 or wood_material.roughness >= 0.90:
         _fail("grass, stone and timber do not have distinct natural roughness responses", 102)
         return
-    if gold_material.metallic < 0.20 or water_material.specular_mode != BaseMaterial3D.SPECULAR_DISABLED:
+    if gold_material.metallic < 0.20 or water_surface_material.specular_mode != BaseMaterial3D.SPECULAR_DISABLED:
         _fail("mineral and river material response regressed", 103)
         return
     var gameplay_sun := scene.get_node_or_null("DirectionalLight3D") as DirectionalLight3D
