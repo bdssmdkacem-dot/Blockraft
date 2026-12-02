@@ -45,6 +45,29 @@ func _run_checks() -> void:
         _fail("nearby world chunks did not stream in", 15)
         return
 
+    # Gameplay lighting/material acceptance: natural surfaces must not all
+    # share one generic finish, and the actual gameplay sun must cast shadows.
+    var materials: Dictionary = scene.get("block_materials")
+    var grass_material := materials.get("grass") as StandardMaterial3D
+    var stone_material := materials.get("stone") as StandardMaterial3D
+    var wood_material := materials.get("wood") as StandardMaterial3D
+    var gold_material := materials.get("gold") as StandardMaterial3D
+    var water_material := materials.get("water") as StandardMaterial3D
+    if grass_material == null or stone_material == null or wood_material == null or gold_material == null or water_material == null:
+        _fail("gameplay surface material palette is incomplete", 101)
+        return
+    if grass_material.roughness < 0.95 or stone_material.roughness < 0.90 or wood_material.roughness >= 0.90:
+        _fail("grass, stone and timber do not have distinct natural roughness responses", 102)
+        return
+    if gold_material.metallic < 0.20 or water_material.specular_mode != BaseMaterial3D.SPECULAR_DISABLED:
+        _fail("mineral and river material response regressed", 103)
+        return
+    var gameplay_sun := scene.get_node_or_null("DirectionalLight3D") as DirectionalLight3D
+    if gameplay_sun == null or not gameplay_sun.shadow_enabled or gameplay_sun.light_energy < 1.0 or gameplay_sun.directional_shadow_max_distance < 75.0:
+        _fail("gameplay directional sunlight/shadow coverage is below the visual baseline", 104)
+        return
+    print("GAMEPLAY_MATERIAL_LIGHTING_PASS: grass/stone/timber roughness, mineral metallic response, matte water and shadowed sunlight verified")
+
     # Verify the generated forest using the generator's recorded grounded
     # bases. This avoids stale fixed-coordinate windows and also ensures the
     # trunks remain outside the spawn clearance and on both sides of the river.
