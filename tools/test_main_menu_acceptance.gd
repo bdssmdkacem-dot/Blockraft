@@ -29,7 +29,7 @@ func _run_checks() -> void:
 		_fail("main menu tagline is missing", 54)
 		return
 	var desktop_viewport := scene.get_viewport().get_visible_rect().size
-	if not tagline.visible or tagline.position.x < 0.0 or tagline.position.x + tagline.size.x > desktop_viewport.x - 12.0 or tagline.position.y > desktop_viewport.y * 0.32:
+	if not tagline.visible or tagline.position.x < 0.0 or tagline.position.x + tagline.size.x > desktop_viewport.x - 12.0 or tagline.position.y + tagline.size.y > desktop_viewport.y * 0.30:
 		_fail("desktop tagline is hidden, clipped, or overlaps the settlement's open-sky sightline", 55)
 		return
 	scene.call("_apply_responsive_layout", Vector2(360.0, 640.0))
@@ -37,7 +37,7 @@ func _run_checks() -> void:
 		_fail("tagline should hide on narrow screens to avoid the action column", 56)
 		return
 	scene.call("_apply_responsive_layout", Vector2(1280.0, 720.0))
-	if not tagline.visible or tagline.position.x + tagline.size.x > 1268.0 or tagline.position.y > 230.4:
+	if not tagline.visible or tagline.position.x + tagline.size.x > 1268.0 or tagline.position.y + tagline.size.y > 216.0:
 		_fail("tagline did not restore within the desktop sky-safe area", 57)
 		return
 
