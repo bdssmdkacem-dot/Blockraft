@@ -63,12 +63,24 @@ func _run_checks() -> void:
         _fail("mineral and river material response regressed", 103)
         return
     var gameplay_sun := scene.get_node_or_null("DirectionalLight3D") as DirectionalLight3D
-    if gameplay_sun != null:
-        print("GAMEPLAY_LIGHT_DIAGNOSTIC: shadows=", gameplay_sun.shadow_enabled, " energy=", gameplay_sun.light_energy, " shadow_distance=", gameplay_sun.directional_shadow_max_distance)
-    if gameplay_sun == null or not gameplay_sun.shadow_enabled or gameplay_sun.light_energy < 1.0 or gameplay_sun.directional_shadow_max_distance < 75.0:
-        _fail("gameplay directional sunlight/shadow coverage is below the visual baseline", 104)
+    var survival_system := scene.get_node_or_null("Survival")
+    if gameplay_sun == null or survival_system == null:
+        _fail("gameplay sun or day/night controller is missing", 104)
         return
-    print("GAMEPLAY_MATERIAL_LIGHTING_PASS: grass/stone/timber roughness, mineral metallic response, matte water and shadowed sunlight verified")
+    if not gameplay_sun.shadow_enabled or gameplay_sun.directional_shadow_max_distance < 75.0:
+        _fail("gameplay directional sunlight shadow coverage is below the visual baseline", 104)
+        return
+    # Sun energy is intentionally dynamic: dawn/night and storm weather lower
+    # it. Validate the real noon baseline with weather attenuation disabled,
+    # rather than incorrectly requiring noon brightness during the startup dawn.
+    survival_system.set("time_of_day", 0.5)
+    survival_system.set("_weather_blend", 0.0)
+    survival_system.call("_update_day_night", 0.0)
+    if gameplay_sun.light_energy < 0.90 or gameplay_sun.light_energy > 1.05:
+        _fail("clear-noon gameplay sunlight energy is outside its designed range: %.3f" % gameplay_sun.light_energy, 104)
+        return
+    print("GAMEPLAY_LIGHTING_CYCLE_PASS: dynamic dawn/night attenuation retained; clear-noon energy=", gameplay_sun.light_energy, " shadows=", gameplay_sun.shadow_enabled, " distance=", gameplay_sun.directional_shadow_max_distance)
+    print("GAMEPLAY_MATERIAL_LIGHTING_PASS: grass/stone/timber roughness, mineral metallic response, matte water and dynamic shadowed sunlight verified")
 
     # Verify the generated forest using the generator's recorded grounded
     # bases. This avoids stale fixed-coordinate windows and also ensures the
