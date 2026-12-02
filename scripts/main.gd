@@ -288,7 +288,7 @@ func _setup_materials() -> void:
 				mat.roughness = 0.24
 				mat.metallic = 0.08
 			_:
-			mat.roughness = 0.92
+				mat.roughness = 0.92
 		if key == "wet_silt":
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		if key == "water":
