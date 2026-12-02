@@ -59,21 +59,52 @@ func _clear_river_review_tree_occluders(gameplay: Node3D) -> int:
 
 
 func _framed_river_tree_sides(camera: Camera3D, gameplay: Node3D) -> Dictionary:
-	var framed_sides: Dictionary = {}
+	# Validate the projected bounds of actual leaf voxels. Sampling only the
+	# tree-base centre can pass while a large canopy still intrudes into the
+	# river/bridge corridor.
+	var framed_sides := {"west": false, "east": false, "center_occluders": 0}
+	var world_blocks: Dictionary = gameplay.get("blocks")
 	var tree_bases: Array = gameplay.get("starter_forest_tree_bases")
 	for base_variant in tree_bases:
 		var base: Vector3i = base_variant
-		var side := -1 if base.x < 0 else 1
-		for height_offset in [3.0, 4.0, 5.0, 6.0, 7.0]:
-			var crown_point := Vector3(float(base.x), float(base.y) + height_offset, float(base.z))
-			if camera.is_position_behind(crown_point):
+		var min_screen_x := INF
+		var max_screen_x := -INF
+		var visible_leaf_corners := 0
+		for position_variant in world_blocks.keys():
+			var position: Vector3i = position_variant
+			if str(world_blocks[position]) != "leaves":
 				continue
-			var screen_point := camera.unproject_position(crown_point)
-			if screen_point.x >= 56.0 and screen_point.x <= 1224.0 and screen_point.y >= 56.0 and screen_point.y <= 664.0:
-				framed_sides[side] = true
-				break
+			if absi(position.x - base.x) > 3 or absi(position.z - base.z) > 3:
+				continue
+			if position.y < base.y + 2 or position.y > base.y + 9:
+				continue
+			for corner_x in [0.0, 1.0]:
+				for corner_y in [0.0, 1.0]:
+					for corner_z in [0.0, 1.0]:
+						var world_point := Vector3(
+							float(position.x) + float(corner_x),
+							float(position.y) + float(corner_y),
+							float(position.z) + float(corner_z)
+						)
+						if camera.is_position_behind(world_point):
+							continue
+						var screen_point: Vector2 = camera.unproject_position(world_point)
+						if screen_point.y < 56.0 or screen_point.y > 664.0:
+							continue
+						min_screen_x = minf(min_screen_x, screen_point.x)
+						max_screen_x = maxf(max_screen_x, screen_point.x)
+						visible_leaf_corners += 1
+		if visible_leaf_corners == 0 or max_screen_x < 32.0 or min_screen_x > 1248.0:
+			continue
+		if max_screen_x <= 460.0:
+			framed_sides["west"] = true
+		elif min_screen_x >= 820.0:
+			framed_sides["east"] = true
+		else:
+			framed_sides["center_occluders"] = int(framed_sides["center_occluders"]) + 1
+			print("RIVER_REVIEW_TREE_CANOPY_OVERLAP base=", base,
+				" screen_bounds=", Vector2(min_screen_x, max_screen_x))
 	return framed_sides
-
 
 func _capture_gameplay() -> void:
 	var packed_scene := load("res://scenes/main.tscn") as PackedScene
@@ -183,11 +214,11 @@ func _capture_gameplay() -> void:
 	# generated channel footprint and both banks visible in one frame.
 	# Side-on elevated framing exposes the full bridge length, both approaches,
 	# the opposite banks, and the river edges without the avatar blocking them.
-	river_camera.global_position = Vector3(24.0, 22.0, -30.0)
+	river_camera.global_position = Vector3(0.0, 22.0, -44.0)
 	river_camera.look_at(Vector3(0.0, 3.0, -16.0), Vector3.UP)
 	# A diagonal elevated view keeps both grounded flank canopies and the bridge
 	# in the same 16:9 frame instead of clipping the forest at the horizon.
-	river_camera.fov = 65.0
+	river_camera.fov = 55.0
 	river_camera.make_current()
 	await process_frame
 	var framed_river_sides := _framed_river_tree_sides(river_camera, gameplay)
