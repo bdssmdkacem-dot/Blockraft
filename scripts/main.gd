@@ -267,7 +267,28 @@ func _setup_materials() -> void:
 	for key in colors:
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = colors[key]
-		mat.roughness = 0.92
+		# One shared voxel batch per material remains intact, but each surface
+		# now has a physically coherent roughness response instead of the same
+		# generic finish across grass, timber, stone and minerals.
+		match key:
+			"grass", "leaves", "wet_silt":
+				mat.roughness = 0.98
+			"stone", "rock", "stone_brick", "gravel":
+				mat.roughness = 0.94
+			"dirt", "sand":
+				mat.roughness = 1.0
+			"wood", "planks", "chest":
+				mat.roughness = 0.86
+			"coal":
+				mat.roughness = 0.96
+			"iron", "gold":
+				mat.roughness = 0.42
+				mat.metallic = 0.28
+			"crystal":
+				mat.roughness = 0.24
+				mat.metallic = 0.08
+			_:
+			mat.roughness = 0.92
 		if key == "wet_silt":
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		if key == "water":
@@ -275,8 +296,8 @@ func _setup_materials() -> void:
 			# submerged bank geometry cannot break the visible water sheet.
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			mat.albedo_color.a = 0.985
-			# Matte, non-metallic water avoids glossy highlights while preserving
-			# a subtle depth impression at the river edge.
+			# Keep water matte and non-metallic: the shallow river is stylised,
+			# while mineral/crystal surfaces carry the stronger specular response.
 			mat.roughness = 0.86
 			mat.metallic = 0.0
 			mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
