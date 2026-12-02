@@ -222,11 +222,14 @@ func _capture_gameplay() -> void:
 	river_camera.make_current()
 	await process_frame
 	var framed_river_sides := _framed_river_tree_sides(river_camera, gameplay)
-	if not framed_river_sides.has(-1) or not framed_river_sides.has(1):
-		push_error("River review camera must frame grounded tree crowns on both banks; west=%s east=%s" % [framed_river_sides.has(-1), framed_river_sides.has(1)])
+	var west_framed := bool(framed_river_sides["west"])
+	var east_framed := bool(framed_river_sides["east"])
+	var center_occluders := int(framed_river_sides["center_occluders"])
+	if not west_framed or not east_framed or center_occluders > 0:
+		push_error("River review must frame full tree canopies at both outer margins without central occlusion; west=%s east=%s center_occluders=%d" % [west_framed, east_framed, center_occluders])
 		quit(17)
 		return
-	print("RIVER_REVIEW_FOREST_FRAMING_PASS west=", framed_river_sides.has(-1), " east=", framed_river_sides.has(1))
+	print("RIVER_REVIEW_SCREENSPACE_FOREST_PASS west=", west_framed, " east=", east_framed, " center_occluders=", center_occluders)
 	var river_control_visibility: Dictionary = {}
 	for control_node in gameplay.find_children("*", "Control", true, false):
 		var control := control_node as Control
