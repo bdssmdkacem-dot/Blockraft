@@ -63,6 +63,8 @@ func _run_checks() -> void:
         _fail("mineral and river material response regressed", 103)
         return
     var gameplay_sun := scene.get_node_or_null("DirectionalLight3D") as DirectionalLight3D
+    if gameplay_sun != null:
+        print("GAMEPLAY_LIGHT_DIAGNOSTIC: shadows=", gameplay_sun.shadow_enabled, " energy=", gameplay_sun.light_energy, " shadow_distance=", gameplay_sun.directional_shadow_max_distance)
     if gameplay_sun == null or not gameplay_sun.shadow_enabled or gameplay_sun.light_energy < 1.0 or gameplay_sun.directional_shadow_max_distance < 75.0:
         _fail("gameplay directional sunlight/shadow coverage is below the visual baseline", 104)
         return
