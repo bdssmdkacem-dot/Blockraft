@@ -477,15 +477,20 @@ func _generate_world() -> void:
 				var channel_floor_height := lerpf(0.35, 1.2, edge_t)
 				h = mini(h, channel_floor_height)
 			else:
-				# Shape each shoreline from its own water edge into a broad, gently
-				# rising bank. The inner edge follows the actual channel width.
+				# Treat the shoreline as a continuous landform, not a narrow
+				# trench followed by a one-cell retaining wall. The profile starts
+				# just outside the channel and eases into the surrounding valley
+				# over several cells; the same profile is used by the main river
+				# and its scenic tributary.
 				var bank_distance := river_d
 				var bank_inner_width := main_river_width
 				if dist > 11.0 and fz > 0.0 and trib_d < bank_distance:
 					bank_distance = trib_d
 					bank_inner_width = 1.25
-				if bank_distance < 3.6 and dist > 7.0:
-					var bank_height := lerpf(1.2, h, smoothstep(bank_inner_width, 2.55, bank_distance))
+				var bank_outer_width := bank_inner_width + 3.25
+				if bank_distance < bank_outer_width and dist > 7.0:
+					var shoreline_t := smoothstep(bank_inner_width * 0.88, bank_outer_width, bank_distance)
+					var bank_height := lerpf(1.15, h, shoreline_t)
 					h = minf(h, bank_height)
 			var in_lake := (fx + 22.0) * (fx + 22.0) + (fz - 18.0) * (fz - 18.0) < 55.0
 			if in_lake:
