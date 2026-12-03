@@ -132,6 +132,8 @@ func _initialize_world_async() -> void:
 			push_warning("Blockraft: could not find dry, level sites for castle and village")
 	_carve_bridge_corridor()
 	_rebuild_terrain_surface_cache_from_blocks()
+	var distant_backdrop = load("res://scripts/distant_valley_backdrop.gd").new()
+	distant_backdrop.setup(world_root, terrain_corner_heights, WORLD_RADIUS)
 	_build_replacement_bridge()
 	_spawn_depot()
 	if player:
