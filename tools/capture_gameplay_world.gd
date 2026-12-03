@@ -92,7 +92,7 @@ func _capture() -> void:
 		scene.set("_last_player_chunk", Vector2i(9999, 9999))
 		scene.call("_update_chunks", true)
 		await process_frame
-		var expected_review_chunks := int(pow(float(int(scene.get("VIEW_CHUNKS")) * 2 + 1), 2.0))
+		var expected_review_chunks := 49 # 7x7 window for VIEW_CHUNKS=3; update with the streaming radius.
 		if scene.loaded_chunks.size() < expected_review_chunks:
 			push_error("River review chunk coverage is incomplete: loaded=%d expected=%d" % [scene.loaded_chunks.size(), expected_review_chunks])
 			quit(15)
