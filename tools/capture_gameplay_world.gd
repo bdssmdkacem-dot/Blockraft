@@ -81,6 +81,28 @@ func _capture() -> void:
 		return
 	print("GAMEPLAY_WORLD_REVIEW_STARTER_FOREST_PASS tree_bases=", starter_tree_bases)
 
+	# The review camera is remote from the spawn point. Move the streaming origin
+	# to the review corridor and synchronously build its full 7x7 chunk window;
+	# otherwise the screenshot can show sky holes where valid terrain chunks
+	# simply have not been loaded yet.
+	var review_player := scene.get_node_or_null("Player") as CharacterBody3D
+	if review_player:
+		review_player.velocity = Vector3.ZERO
+		review_player.global_position = Vector3(0.5, 6.0, -16.0)
+		scene.set("_last_player_chunk", Vector2i(9999, 9999))
+		scene.call("_update_chunks", true)
+		await process_frame
+		var expected_review_chunks := int(pow(float(int(scene.get("VIEW_CHUNKS")) * 2 + 1), 2.0))
+		if scene.loaded_chunks.size() < expected_review_chunks:
+			push_error("River review chunk coverage is incomplete: loaded=%d expected=%d" % [scene.loaded_chunks.size(), expected_review_chunks])
+			quit(15)
+			return
+		print("RIVER_REVIEW_CHUNK_COVERAGE_PASS loaded=", scene.loaded_chunks.size(), " expected=", expected_review_chunks)
+	else:
+		push_error("Gameplay review could not locate the player as streaming origin")
+		quit(16)
+		return
+
 	# Lock the visual review to a clear midday state so weather RNG cannot
 	# make screenshots appear dark or fogged between CI runs.
 	var survival := scene.get_node_or_null("Survival")
