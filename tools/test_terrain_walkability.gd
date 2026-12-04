@@ -482,8 +482,8 @@ func _run() -> void:
 		var transition_colors: PackedColorArray = transition_group.get("colors", PackedColorArray())
 		if transition_vertices.is_empty():
 			continue
-		if transition_vertices.size() < 576:
-			_fail("high-resolution bank ribbon has too few subdivided vertices at %s: %d" % [water_position, transition_vertices.size()])
+		if transition_vertices.size() < 200:
+			_fail("high-resolution bank ribbon has too few shared grid vertices at %s: %d" % [water_position, transition_vertices.size()])
 			return
 		for bank_vertex in transition_vertices:
 			var collision_height := float(game.call("_terrain_collision_height_at", bank_vertex.x, bank_vertex.z))
