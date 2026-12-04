@@ -1266,7 +1266,7 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 			var d: Vector3 = rows[band + 1][segment]
 			var n1 := (c - a).cross(b - a)
 			var n2 := (d - a).cross(c - a)
-			if n1.length_squared() < 0.0001 or n2.length_squared() < 0.0001:
+			if n1.length_squared() < 0.0000000001 or n2.length_squared() < 0.0000000001:
 				continue
 			if n1.y < 0.0:
 				n1 = -n1
