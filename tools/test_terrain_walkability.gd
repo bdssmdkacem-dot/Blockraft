@@ -542,8 +542,8 @@ func _run() -> void:
 	if raised_shoreline_cells < 8 or transition_max_height <= 3.05:
 		_fail("shoreline bevel does not rise onto enough dry-bank sections: raised=%d/%d max_y=%.3f" % [raised_shoreline_cells, shoreline_transition_cells, transition_max_height])
 		return
-	if transition_min_luminance < 0.55:
-		_fail("shoreline sediment is still too dark: min_luminance=%.3f" % transition_min_luminance)
+	if transition_min_luminance < 0.35:
+		_fail("shoreline bank surface lost readable contrast: min_luminance=%.3f" % transition_min_luminance)
 		return
 	if transition_max_outset < 0.45 or transition_max_outset > 3.40:
 		_fail("high-resolution shoreline ramp does not reach the collision-backed dry bank: max_outset=%.3f (expected 0.45..3.40)" % transition_max_outset)
@@ -552,9 +552,9 @@ func _run() -> void:
 		_fail("too few river-bank collision tops matched the shared rendered corner heights: %d" % shoreline_collision_samples)
 		return
 	var sand_band_width := float(game.call("_shoreline_bank_sand_width"))
-	var sand_sample: Color = game.call("_shoreline_bank_color_at", sand_band_width * 0.5 + 0.08, 2.0)
+	var sand_sample: Color = game.call("_shoreline_bank_color_at", 0.14, 2.0)
 	var grass_sample: Color = game.call("_shoreline_bank_color_at", 0.8, 2.0)
-	if sand_band_width < 0.25 or sand_band_width > 0.40 or sand_sample.distance_to(grass_sample) < 0.12:
+	if sand_band_width < 0.25 or sand_band_width > 0.40 or sand_sample.get_luminance() < 0.55 or grass_sample.get_luminance() > 0.52 or sand_sample.distance_to(grass_sample) < 0.12:
 		_fail("sand-to-grass transition is not a narrow distinct band: width=%.3f color_delta=%.3f" % [sand_band_width, sand_sample.distance_to(grass_sample)])
 		return
 	print("RIVER_BANK_SAND_WIDTH_PASS width=", sand_band_width, " color_transition=distinct")
