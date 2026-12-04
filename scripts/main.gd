@@ -1266,35 +1266,24 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 			row_palette.append(_shoreline_bank_color_at(across_distance, shoreline_width))
 		rows.append(row)
 		row_colors.append(row_palette)
+	# Reuse each grid vertex across its neighbouring triangles. The earlier
+	# per-triangle expansion multiplied vertex memory by six on every bank edge.
+	var patch_base := vertices.size()
+	for row_index in range(cross_segments + 1):
+		for segment_index in range(edge_points.size()):
+			vertices.append(rows[row_index][segment_index])
+			normals.append(Vector3.UP)
+			colors.append(row_colors[row_index][segment_index])
 	for band in range(cross_segments):
 		for segment in range(edge_points.size() - 1):
-			var a: Vector3 = rows[band][segment]
-			var b: Vector3 = rows[band][segment + 1]
-			var c: Vector3 = rows[band + 1][segment + 1]
-			var d: Vector3 = rows[band + 1][segment]
-			var n1 := (c - a).cross(b - a)
-			var n2 := (d - a).cross(c - a)
-			if n1.length_squared() < 0.0000000001 or n2.length_squared() < 0.0000000001:
-				continue
-			if n1.y < 0.0:
-				n1 = -n1
-			if n2.y < 0.0:
-				n2 = -n2
-			var base := vertices.size()
-			vertices.append_array(PackedVector3Array([a, c, b, a, d, c]))
-			normals.append_array(PackedVector3Array([
-				n1.normalized(), n1.normalized(), n1.normalized(),
-				n2.normalized(), n2.normalized(), n2.normalized()
+			var a_index := patch_base + band * edge_points.size() + segment
+			var b_index := a_index + 1
+			var d_index := a_index + edge_points.size()
+			var c_index := d_index + 1
+			indices.append_array(PackedInt32Array([
+				a_index, c_index, b_index,
+				a_index, d_index, c_index
 			]))
-			var inner_color: Color = row_colors[band][segment]
-			var inner_next_color: Color = row_colors[band][segment + 1]
-			var outer_color: Color = row_colors[band + 1][segment]
-			var outer_next_color: Color = row_colors[band + 1][segment + 1]
-			colors.append_array(PackedColorArray([
-				inner_color, outer_next_color, inner_next_color,
-				inner_color, outer_color, outer_next_color
-			]))
-			indices.append_array(PackedInt32Array([base, base + 1, base + 2, base + 3, base + 4, base + 5]))
 	group["vertices"] = vertices
 	group["normals"] = normals
 	group["colors"] = colors
