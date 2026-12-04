@@ -446,6 +446,14 @@ func _run() -> void:
 		var transition_colors: PackedColorArray = transition_group.get("colors", PackedColorArray())
 		if transition_vertices.is_empty():
 			continue
+		if transition_vertices.size() < 384:
+			_fail("high-resolution bank ribbon has too few subdivided vertices at %s: %d" % [water_position, transition_vertices.size()])
+			return
+		for bank_vertex in transition_vertices:
+			var collision_height := float(game.call("_terrain_collision_height_at", bank_vertex.x, bank_vertex.z))
+			if absf(bank_vertex.y - (collision_height + 0.012)) > 0.001:
+				_fail("high-resolution bank vertex is not collision-matched at %s: render=%.3f collision=%.3f" % [bank_vertex, bank_vertex.y, collision_height])
+				return
 		var cell_max_height := -INF
 		for transition_vertex in transition_vertices:
 			transition_min_height = minf(transition_min_height, transition_vertex.y)
@@ -501,12 +509,13 @@ func _run() -> void:
 	if transition_min_luminance < 0.55:
 		_fail("shoreline sediment is still too dark: min_luminance=%.3f" % transition_min_luminance)
 		return
-	if transition_max_outset < 0.45 or transition_max_outset > 1.75:
-		_fail("shoreline ramp does not reach the first dry bank at a controlled width: max_outset=%.3f (expected 0.45..1.75)" % transition_max_outset)
+	if transition_max_outset < 0.45 or transition_max_outset > 1.20:
+		_fail("high-resolution shoreline ramp is not a narrow controlled bank: max_outset=%.3f (expected 0.45..1.20)" % transition_max_outset)
 		return
 	if shoreline_collision_samples < 8:
 		_fail("too few river-bank collision tops matched the shared rendered corner heights: %d" % shoreline_collision_samples)
 		return
+	print("RIVER_BANK_HIGH_RES_PASS: ", shoreline_transition_cells, " shoreline sections, 16 edge samples x 8 bank rows, collision-matched vertices, max_width=", transition_max_outset, " min_sediment_luminance=", transition_min_luminance)
 	print("WATER_BANK_BEVEL_PASS: ", shoreline_transition_cells, " transitions sampled, ", raised_shoreline_cells, " raised onto the dry bank; min_height=", transition_min_height, " max_height=", transition_max_height, " minimum sediment luminance=", transition_min_luminance, " max_ramp_outset=", transition_max_outset)
 	print("RIVER_BANK_COLLISION_MATCH_PASS: ", shoreline_collision_samples, " bank tops share render/collision corner heights")
 	print("WATER_BANK_WATERTIGHT_SILT_PASS: ", shoreline_edges_checked, " shoreline faces retained with bright wet-silt tint")
