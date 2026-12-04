@@ -37,6 +37,8 @@ jobs:
       - name: Verify generated terrain has walkable adjacent slopes
         timeout-minutes: 5
         run: godot --headless --path . --script res://tools/test_terrain_walkability.gd
+      - name: Verify distant valley coverage and playable-world seam
+        run: godot --headless --path . --script res://tests/distant_valley_backdrop_test.gd
       - name: Verify gameplay HUD layout at desktop and phone sizes
         run: godot --headless --path . --script res://tools/test_gameplay_ui_layout.gd
       - name: Verify main menu structure, interactions, and responsive layout
