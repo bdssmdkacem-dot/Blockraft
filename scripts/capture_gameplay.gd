@@ -123,7 +123,8 @@ func _capture_gameplay() -> void:
 	review_player.global_position = Vector3(0.5, 6.0, -16.0)
 	gameplay.set("_last_player_chunk", Vector2i(9999, 9999))
 	gameplay.call("_update_chunks", true)
-	var review_chunk_count := (gameplay.get("loaded_chunks") as Dictionary).size()
+	var review_chunks: Dictionary = gameplay.get("loaded_chunks")
+	var review_chunk_count := review_chunks.size()
 	if review_chunk_count < 49:
 		push_error("River review chunk coverage is incomplete: loaded=%d expected=49" % review_chunk_count)
 		quit(19)
@@ -265,7 +266,8 @@ func _capture_gameplay() -> void:
 	review_player.velocity = Vector3.ZERO
 	gameplay.set("_last_player_chunk", Vector2i(9999, 9999))
 	gameplay.call("_update_chunks", true)
-	var restored_chunk_count := (gameplay.get("loaded_chunks") as Dictionary).size()
+	var restored_chunks: Dictionary = gameplay.get("loaded_chunks")
+	var restored_chunk_count := restored_chunks.size()
 	if restored_chunk_count < 49:
 		push_error("Spawn review chunk coverage is incomplete after restoring the player: loaded=%d expected=49" % restored_chunk_count)
 		quit(20)
