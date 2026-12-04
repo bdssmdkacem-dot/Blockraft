@@ -1235,10 +1235,10 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 	var cross_segments := WATER_BANK_CROSS_SEGMENTS
 	var rows: Array[PackedVector3Array] = []
 	var row_colors: Array[PackedColorArray] = []
-	var wet_color := Color("#7f9a89")
+	var wet_color := Color("#86a08f")
 	var sand_color := Color("#c7b47f")
 	var grass_color := Color("#8ba86c")
-	var meadow_color := Color("#78975f")
+	var meadow_color := Color("#83a36a")
 	for cross_index in range(cross_segments + 1):
 		var across_t := float(cross_index) / float(cross_segments)
 		var row := PackedVector3Array()
