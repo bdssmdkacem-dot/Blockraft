@@ -1280,9 +1280,12 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 			var b_index := a_index + 1
 			var d_index := a_index + edge_points.size()
 			var c_index := d_index + 1
+			# Keep the same clockwise front-face convention as the voxel
+			# surfaces: geometric normals point down while authored bank normals
+			# point up, matching the mesh acceptance winding contract.
 			indices.append_array(PackedInt32Array([
-				a_index, c_index, b_index,
-				a_index, d_index, c_index
+				a_index, b_index, c_index,
+				a_index, c_index, d_index
 			]))
 	group["vertices"] = vertices
 	group["normals"] = normals
