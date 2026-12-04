@@ -321,6 +321,42 @@ func _run() -> void:
 				_fail("render batch %s contains an out-of-range index %d of %d" % [batch_name, index_value, batch_vertices.size()])
 				return
 
+	# Measure the actual exposed water contour at sub-cell resolution.
+	# Every shoreline edge must retain its shared endpoints and dense, bounded
+	# Bezier sampling so the river edge cannot regress into visible grid steps.
+	var shoreline_curve_edges := 0
+	var shoreline_curve_max_segment := 0.0
+	var curve_corner_a: Array[Vector2i] = [
+		Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0)
+	]
+	var curve_corner_b: Array[Vector2i] = [
+		Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0)
+	]
+	var curve_sides: Array[Vector3i] = [Vector3i.LEFT, Vector3i.BACK, Vector3i.RIGHT, Vector3i.FORWARD]
+	var curve_landward: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1)]
+	for curve_position_variant in blocks:
+		var curve_water_position: Vector3i = curve_position_variant
+		if str(blocks[curve_water_position]) != "water" or curve_water_position.x < -14 or curve_water_position.x > 14 or curve_water_position.z < -27 or curve_water_position.z > -6:
+			continue
+		for curve_side_index in range(4):
+			if str(blocks.get(curve_water_position + curve_sides[curve_side_index], "")) == "water":
+				continue
+			var curve_a_corner: Vector2i = Vector2i(curve_water_position.x + curve_corner_a[curve_side_index].x, curve_water_position.z + curve_corner_a[curve_side_index].y)
+			var curve_b_corner: Vector2i = Vector2i(curve_water_position.x + curve_corner_b[curve_side_index].x, curve_water_position.z + curve_corner_b[curve_side_index].y)
+			var curve_a: Vector3 = game.call("_water_surface_corner", curve_a_corner, 2)
+			var curve_b: Vector3 = game.call("_water_surface_corner", curve_b_corner, 2)
+			var curve_points: PackedVector3Array = game.call("_water_surface_edge_points", curve_a, curve_b, curve_landward[curve_side_index], 0.07, 16)
+			if curve_points.size() != 17 or curve_points[0].distance_to(curve_a) > 0.0001 or curve_points[16].distance_to(curve_b) > 0.0001:
+				_fail("shoreline curve lost shared endpoints or 16-segment tessellation at %s side=%d" % [curve_water_position, curve_side_index])
+				return
+			for curve_index in range(1, curve_points.size()):
+				shoreline_curve_max_segment = maxf(shoreline_curve_max_segment, curve_points[curve_index - 1].distance_to(curve_points[curve_index]))
+			shoreline_curve_edges += 1
+	if shoreline_curve_edges < 32 or shoreline_curve_max_segment > 0.09:
+		_fail("shoreline edge continuity/tessellation failed: edges=%d max_segment=%.3f" % [shoreline_curve_edges, shoreline_curve_max_segment])
+		return
+	print("RIVER_BANK_EDGE_CONTINUITY_PASS edges=", shoreline_curve_edges, " max_segment=", shoreline_curve_max_segment, " shared_endpoints=true")
+
 	var shoreline_transition_cells := 0
 	var raised_shoreline_cells := 0
 	var shoreline_collision_samples := 0
