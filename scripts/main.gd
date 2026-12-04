@@ -295,6 +295,7 @@ func _setup_materials() -> void:
 				mat.roughness = 0.92
 		if key == "wet_silt":
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		if key == "water":
 			# Retain the project's alpha water contract, but keep opacity near-opaque so
 			# submerged bank geometry cannot break the visible water sheet.
