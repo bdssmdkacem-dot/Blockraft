@@ -237,6 +237,24 @@ func _capture_gameplay() -> void:
 		push_error("Dedicated river review camera returned an invalid frame.")
 		quit(14)
 		return
+
+	# Screenshot-level void detector: count sky-coloured pixels in the lower
+	# world view. The river water is more saturated/less blue and is excluded.
+	# This catches missing streamed chunks that geometry-only tests cannot see.
+	var visible_void_pixels := 0
+	var visible_void_samples := 0
+	for sample_y in range(260, 720, 2):
+		for sample_x in range(0, 1280, 2):
+			var sample_color := river_image.get_pixel(sample_x, sample_y)
+			visible_void_samples += 1
+			if sample_color.r > 0.39 and sample_color.g > 0.56 and sample_color.b > 0.72 and sample_color.b > sample_color.g * 1.12:
+				visible_void_pixels += 1
+	var visible_void_ratio := float(visible_void_pixels) / float(maxi(visible_void_samples, 1))
+	if visible_void_ratio > 0.12:
+		push_error("River review has excessive sky-coloured lower-frame voids: ratio=%.3f pixels=%d/%d" % [visible_void_ratio, visible_void_pixels, visible_void_samples])
+		quit(21)
+		return
+	print("RIVER_REVIEW_VISIBLE_VOID_PASS sky_pixel_ratio=", visible_void_ratio, " samples=", visible_void_samples)
 	var river_output_dir := ProjectSettings.globalize_path("res://artifacts")
 	DirAccess.make_dir_recursive_absolute(river_output_dir)
 	var river_output_path := river_output_dir.path_join("river-corridor-review.png")
