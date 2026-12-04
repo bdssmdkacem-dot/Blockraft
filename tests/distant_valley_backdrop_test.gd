@@ -35,6 +35,11 @@ func _run() -> void:
 		quit(4)
 		return
 
+	if bounds.end.y < 12.0:
+		push_error("Distant backdrop has no meaningful far-hill relief: max_height=%s" % bounds.end.y)
+		quit(9)
+		return
+
 	var side_coverage := {"west": false, "east": false, "north": false, "south": false}
 	var perimeter_match := false
 	for vertex in vertices:
@@ -71,5 +76,5 @@ func _run() -> void:
 		quit(8)
 		return
 
-	print("DISTANT_BACKDROP_GEOMETRY_ACCEPTANCE_PASS extent=256 vertices=", vertices.size(), " triangles=", indices.size() / 3, " four_sides=true inner_edge_match=true playable_overlap=false collision=false")
+	print("DISTANT_BACKDROP_GEOMETRY_ACCEPTANCE_PASS extent=256 max_height=", bounds.end.y, " vertices=", vertices.size(), " triangles=", indices.size() / 3, " four_sides=true inner_edge_match=true playable_overlap=false collision=false")
 	quit(0)
