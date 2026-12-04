@@ -362,9 +362,25 @@ func _run_checks() -> void:
     var bevel_groups: Dictionary = {}
     scene.call("_append_shoreline_transition", bevel_groups, Vector3(100.0, 0.0, 100.0), Vector3(100.0, 0.0, 101.0), Vector3(0.65, 0.0, 0.0), Vector2i(100, 100), Vector2i(100, 101), 3.0)
     var bevel_vertices: PackedVector3Array = bevel_groups.get("wet_silt", {}).get("vertices", PackedVector3Array())
-    if bevel_vertices.size() < 18 or bevel_vertices.size() % 6 != 0:
-        _fail("shoreline transition did not emit three sediment bands: vertices=%d" % bevel_vertices.size(), 89)
+    var bevel_indices: PackedInt32Array = bevel_groups.get("wet_silt", {}).get("indices", PackedInt32Array())
+    var bevel_colors: PackedColorArray = bevel_groups.get("wet_silt", {}).get("colors", PackedColorArray())
+    if bevel_vertices.size() < 200 or bevel_indices.size() < 1000 or bevel_colors.size() != bevel_vertices.size():
+        _fail("high-resolution shoreline grid is incomplete: vertices=%d indices=%d colors=%d" % [bevel_vertices.size(), bevel_indices.size(), bevel_colors.size()], 89)
         return
+    var has_wet_band := false
+    var has_sand_band := false
+    var has_grass_band := false
+    for bevel_color in bevel_colors:
+        if bevel_color.r > 0.45 and bevel_color.r < 0.65:
+            has_wet_band = true
+        if bevel_color.r > 0.65 and bevel_color.g > 0.55:
+            has_sand_band = true
+        if bevel_color.r < 0.45 and bevel_color.g > 0.35:
+            has_grass_band = true
+    if not has_wet_band or not has_sand_band or not has_grass_band:
+        _fail("shoreline grid is missing a wet/sand/grass colour band: wet=%s sand=%s grass=%s" % [has_wet_band, has_sand_band, has_grass_band], 89)
+        return
+    print("WATER_SHORELINE_BANDS_PASS: shared high-res grid carries wet/sand/grass bands; vertices=", bevel_vertices.size(), " triangles=", bevel_indices.size() / 3)
     for bevel_vertex in bevel_vertices:
         if bevel_vertex.y > 2.97:
             _fail("shoreline bevel overlaps the visible water plane: y=%f" % bevel_vertex.y, 90)
