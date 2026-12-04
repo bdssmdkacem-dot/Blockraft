@@ -5,7 +5,7 @@ extends Node3D
 
 const BACKDROP_EXTENT := 256
 const GRID_STEP := 4
-const BASE_ELEVATION := 2.0
+const BASE_ELEVATION := 8.0
 const TRANSITION_DISTANCE := 22.0
 
 var _height_noise := FastNoiseLite.new()
@@ -52,13 +52,16 @@ func _build_mesh(terrain_corners: Dictionary, world_radius: int) -> ArrayMesh:
 			var fade := smoothstep(0.0, TRANSITION_DISTANCE, distance)
 			var broad_noise := _height_noise.get_noise_2d(float(x), float(z))
 			var detail_noise := _height_noise.get_noise_2d(float(x) + 173.0, float(z) - 91.0)
-			var rolling_hills := (broad_noise * 2.8 + detail_noise * 0.9) * fade
-			var target_height := BASE_ELEVATION + rolling_hills
+			var rolling_hills := (broad_noise * 3.8 + detail_noise * 1.2) * fade
+			var ridge_noise := maxf(0.0, _height_noise.get_noise_2d(float(x) * 0.42 + 211.0, float(z) * 0.42 - 137.0))
+			var distant_ridge := pow(ridge_noise, 1.35) * 9.0 * fade
+			var long_wave := (sin(float(x) * 0.014) * 1.5 + cos(float(z) * 0.017) * 1.2) * fade
+			var target_height := BASE_ELEVATION + rolling_hills + distant_ridge + long_wave
 			var height := lerpf(edge_height, target_height, fade)
 			heights.append(height)
-			var elevation_tint := clampf((height - 0.2) / 5.0, 0.0, 1.0)
-			var forest_tint := Color("#314f3b").lerp(Color("#58704b"), elevation_tint)
-			var distance_tint := Color("#71816b")
+			var elevation_tint := clampf((height - 0.2) / 16.0, 0.0, 1.0)
+			var forest_tint := Color("#314f3b").lerp(Color("#71816b"), elevation_tint)
+			var distance_tint := Color("#89948b")
 			vertex_colors.append(forest_tint.lerp(distance_tint, smoothstep(40.0, 112.0, distance) * 0.62))
 	for zi in range(coordinate_count - 1):
 		var z := -BACKDROP_EXTENT + zi * GRID_STEP
