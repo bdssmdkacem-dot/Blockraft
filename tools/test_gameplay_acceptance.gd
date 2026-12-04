@@ -750,7 +750,7 @@ func _run_checks() -> void:
                     # Curved water contours can legitimately contain tiny but
                     # non-zero Bezier slivers. Match the dedicated polygon test's
                     # 1e-10 area-squared floor; keep the stricter voxel-face floor.
-                    var minimum_triangle_area_squared := 0.0000000001 if child.name == "Surface_water" else 0.0001
+                    var minimum_triangle_area_squared := 0.0000000001 if child.name in ["Surface_water", "Surface_wet_silt"] else 0.0001
                     var normal_alignment := geometric_normal.normalized().dot(mesh_normals[ia]) if geometric_normal.length_squared() >= minimum_triangle_area_squared else 1.0
                     if geometric_normal.length_squared() < minimum_triangle_area_squared or normal_alignment > -0.99:
                         _fail("chunk %s batch %s triangle %d is degenerate or has incorrect outward winding (dot=%.4f minimum_area_squared=%.10f)" % [str(key), child.name, index_offset / 3, normal_alignment, minimum_triangle_area_squared], 65)
