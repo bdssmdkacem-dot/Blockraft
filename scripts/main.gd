@@ -1310,11 +1310,16 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 			var b_vertex: Vector3 = vertices[b_index]
 			var c_vertex: Vector3 = vertices[c_index]
 			var d_vertex: Vector3 = vertices[d_index]
-			if (b_vertex - a_vertex).cross(c_vertex - a_vertex).y >= 0.0:
+			# Godot's indexed surface front-face convention requires the vertex
+			# cross product to oppose the authored UP normal in this mesh pipeline.
+			# Swap the second and third index whenever the geometric normal points
+			# upward; this keeps render normals and the collision triangle winding
+			# consistent with the terrain batches accepted by the gameplay gate.
+			if (b_vertex - a_vertex).cross(c_vertex - a_vertex).y < 0.0:
 				indices.append_array(PackedInt32Array([a_index, b_index, c_index]))
 			else:
 				indices.append_array(PackedInt32Array([a_index, c_index, b_index]))
-			if (c_vertex - a_vertex).cross(d_vertex - a_vertex).y >= 0.0:
+			if (c_vertex - a_vertex).cross(d_vertex - a_vertex).y < 0.0:
 				indices.append_array(PackedInt32Array([a_index, c_index, d_index]))
 			else:
 				indices.append_array(PackedInt32Array([a_index, d_index, c_index]))
