@@ -1801,7 +1801,7 @@ func _build_chunk_surface_meshes(parent: Node3D, render_groups: Dictionary) -> v
 			surface_material.albedo_color = Color.WHITE
 		elif kind == "sand":
 			surface_material.albedo_color = Color("#c6b997")
-\t\telif kind == "wet_silt":
+		elif kind == "wet_silt":
 			# This ribbon is a thin surface draped over collision-matched bank
 			# triangles. Keep it two-sided so the water-side viewing angle cannot
 			# cull the authored high-resolution transition.
