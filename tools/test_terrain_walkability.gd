@@ -240,12 +240,13 @@ func _run() -> void:
 		push_error("Terrain edge samples: " + str(samples))
 		_fail("Generated terrain still contains %d abrupt edges; worst adjacent height difference is %d blocks at %s" % [steep_edges, worst_step, worst_edge])
 		return
-	# Render acceptance: each bank face adjacent to water must remain present
-	# (watertight terrain) and use the brighter wet-silt vertex tint.
+	# Cardinal water occupancy may replace only the face directly looking
+	# into that water column. Diagonal water rounds the top contour but must
+	# leave the cardinal wall and its collision intact.
 	var shoreline_edges_checked := 0
-	var wet_face_debug_count := 0
+	var diagonal_edges_checked := 0
 	for position_variant in blocks:
-		if shoreline_edges_checked >= 64:
+		if shoreline_edges_checked >= 64 and diagonal_edges_checked >= 24:
 			break
 		var position: Vector3i = position_variant
 		if position.x < -14 or position.x > 14 or position.z < -27 or position.z > -6:
@@ -253,47 +254,47 @@ func _run() -> void:
 		var kind := str(blocks[position])
 		if kind not in GROUND_KINDS:
 			continue
-		var wet_offsets: Array[Vector3i] = []
 		for offset in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
-			var adjacent_water := bool(game.call("_bank_face_has_water_neighbor", position.x, position.z, offset))
-			var same_level_neighbor := str(blocks.get(position + offset, ""))
-			if adjacent_water and (same_level_neighbor == "" or same_level_neighbor == "water"):
-				wet_offsets.append(offset)
-		if wet_offsets.is_empty():
-			continue
-		var render_groups: Dictionary = {}
-		game.call("_append_exposed_render_faces", render_groups, position, kind)
-		for wet_offset in wet_offsets:
-			var matching_face_found := false
-			for batch_name in [kind, "dirt", "wet_silt"]:
-				var rendered_group: Dictionary = render_groups.get(batch_name, {})
-				var rendered_normals: PackedVector3Array = rendered_group.get("normals", PackedVector3Array())
-				var rendered_colors: PackedColorArray = rendered_group.get("colors", PackedColorArray())
-				for vertex_index in range(rendered_normals.size()):
-					if rendered_normals[vertex_index].dot(Vector3(wet_offset)) <= 0.99:
-						continue
-					matching_face_found = true
-					var face_luminance := rendered_colors[vertex_index].get_luminance()
-					if wet_face_debug_count < 24:
-						print("WET_FACE_DIAG position=", position, " kind=", kind, " normal=", rendered_normals[vertex_index], " batch=", batch_name, " color=", rendered_colors[vertex_index], " luminance=", face_luminance)
-						wet_face_debug_count += 1
-					if batch_name == "wet_silt":
-						_fail("vertical river-bank wall was routed into the wet-silt top-transition batch at %s toward %s" % [position, wet_offset])
+			var direct_water := bool(game.call("_bank_face_has_direct_water_neighbor", position.x, position.z, offset))
+			var diagonal_water := bool(game.call("_bank_face_has_diagonal_water_neighbor", position.x, position.z, offset))
+			if not direct_water and not diagonal_water:
+				continue
+			var render_groups: Dictionary = {}
+			game.call("_append_exposed_render_faces", render_groups, position, kind)
+			var rendered_normals: PackedVector3Array = PackedVector3Array()
+			for batch_name in render_groups:
+				var rendered_group: Dictionary = render_groups[batch_name]
+				for normal_variant in rendered_group.get("normals", PackedVector3Array()):
+					rendered_normals.append(normal_variant)
+			var face_found := false
+			for normal in rendered_normals:
+				if normal.dot(Vector3(offset)) > 0.99:
+					face_found = true
+					break
+			if direct_water:
+				if face_found:
+					_fail("direct water-facing terrain wall remains rendered at %s toward %s" % [position, offset])
+					return
+				var collision_faces := PackedVector3Array()
+				game.call("_append_exposed_collision_faces", collision_faces, position)
+				for triangle_index in range(0, collision_faces.size(), 3):
+					var ca: Vector3 = collision_faces[triangle_index]
+					var cb: Vector3 = collision_faces[triangle_index + 1]
+					var cc: Vector3 = collision_faces[triangle_index + 2]
+					var collision_normal := (cb - ca).cross(cc - ca).normalized()
+					if collision_normal.dot(Vector3(offset)) > 0.99:
+						_fail("direct water-facing terrain wall remains in collision at %s toward %s" % [position, offset])
 						return
-					if kind != "dirt" and batch_name == kind:
-						_fail("water-facing bank wall retained its exposed native material batch at %s kind=%s toward %s" % [position, kind, wet_offset])
-						return
-					var max_native_luminance := 0.82 if kind in ["sand", "gravel"] else 0.52
-					if face_luminance < 0.12 or face_luminance > max_native_luminance:
-						_fail("vertical river-bank wall lost its native material at %s toward %s (luminance=%.3f, max=%.2f)" % [position, wet_offset, face_luminance, max_native_luminance])
-						return
-			if not matching_face_found:
-				_fail("watertight bank face is missing from terrain and sand batches at %s toward %s" % [position, wet_offset])
-				return
-			shoreline_edges_checked += 1
-	if shoreline_edges_checked < 16:
-		_fail("too few shoreline faces were sampled in bridge review corridor: %d" % shoreline_edges_checked)
+				shoreline_edges_checked += 1
+			elif diagonal_water:
+				if not face_found:
+					_fail("diagonal-only water incorrectly removed cardinal terrain wall at %s toward %s" % [position, offset])
+					return
+				diagonal_edges_checked += 1
+	if shoreline_edges_checked < 16 or diagonal_edges_checked < 8:
+		_fail("insufficient direct/diagonal shoreline samples: direct=%d diagonal=%d" % [shoreline_edges_checked, diagonal_edges_checked])
 		return
+	print("RIVER_DIRECT_DIAGONAL_FACE_PASS direct_replaced=", shoreline_edges_checked, " diagonal_preserved=", diagonal_edges_checked)
 	var buffer_groups: Dictionary = {}
 	for render_position_variant in blocks:
 		var render_position: Vector3i = render_position_variant
