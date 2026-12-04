@@ -3,10 +3,10 @@ extends Node3D
 ## Its inner edge samples the exact shared terrain corner cache; it owns no
 ## collision, blocks, mining data, or save state.
 
-const BACKDROP_EXTENT := 112
+const BACKDROP_EXTENT := 256
 const GRID_STEP := 4
-const HILL_AMPLITUDE := 2.35
-const BASE_ELEVATION := 1.15
+const BASE_ELEVATION := 2.0
+const TRANSITION_DISTANCE := 22.0
 
 var _height_noise := FastNoiseLite.new()
 
@@ -49,17 +49,17 @@ func _build_mesh(terrain_corners: Dictionary, world_radius: int) -> ArrayMesh:
 			var outside_x := maxi(absi(x) - world_radius, 0)
 			var outside_z := maxi(absi(z) - world_radius, 0)
 			var distance := Vector2(float(outside_x), float(outside_z)).length()
-			var fade := smoothstep(0.0, 54.0, distance)
+			var fade := smoothstep(0.0, TRANSITION_DISTANCE, distance)
 			var broad_noise := _height_noise.get_noise_2d(float(x), float(z))
 			var detail_noise := _height_noise.get_noise_2d(float(x) + 173.0, float(z) - 91.0)
-			var rolling_hills := (broad_noise * 1.8 + detail_noise * 0.55) * fade
+			var rolling_hills := (broad_noise * 2.8 + detail_noise * 0.9) * fade
 			var target_height := BASE_ELEVATION + rolling_hills
 			var height := lerpf(edge_height, target_height, fade)
 			heights.append(height)
 			var elevation_tint := clampf((height - 0.2) / 5.0, 0.0, 1.0)
 			var forest_tint := Color("#314f3b").lerp(Color("#58704b"), elevation_tint)
 			var distance_tint := Color("#71816b")
-			vertex_colors.append(forest_tint.lerp(distance_tint, smoothstep(24.0, 56.0, distance) * 0.62))
+			vertex_colors.append(forest_tint.lerp(distance_tint, smoothstep(40.0, 112.0, distance) * 0.62))
 	for zi in range(coordinate_count - 1):
 		var z := -BACKDROP_EXTENT + zi * GRID_STEP
 		for xi in range(coordinate_count - 1):
