@@ -554,7 +554,7 @@ func _run() -> void:
 	var sand_band_width := float(game.call("_shoreline_bank_sand_width"))
 	var sand_sample: Color = game.call("_shoreline_bank_color_at", 0.14, 2.0)
 	var grass_sample: Color = game.call("_shoreline_bank_color_at", 0.8, 2.0)
-	if sand_band_width < 0.25 or sand_band_width > 0.40 or sand_sample.get_luminance() < 0.55 or grass_sample.get_luminance() > 0.52 or sand_sample.distance_to(grass_sample) < 0.12:
+	if sand_band_width < 0.25 or sand_band_width > 0.40 or sand_sample.get_luminance() < 0.55 or grass_sample.get_luminance() > 0.52 or Vector3(sand_sample.r, sand_sample.g, sand_sample.b).distance_to(Vector3(grass_sample.r, grass_sample.g, grass_sample.b)) < 0.12:
 		_fail("sand-to-grass transition is not a narrow distinct band: width=%.3f color_delta=%.3f" % [sand_band_width, sand_sample.distance_to(grass_sample)])
 		return
 	print("RIVER_BANK_SAND_WIDTH_PASS width=", sand_band_width, " color_transition=distinct")
