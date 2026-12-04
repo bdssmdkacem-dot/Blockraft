@@ -7,55 +7,17 @@ func _initialize() -> void:
 	root.size = Vector2i(1280, 720)
 	call_deferred("_capture_gameplay")
 
-func _clear_river_review_tree_occluders(gameplay: Node3D) -> int:
+func _count_grounded_starter_trees(gameplay: Node3D) -> int:
 	var world_blocks: Dictionary = gameplay.get("blocks")
 	var starter_tree_bases: Array = gameplay.get("starter_forest_tree_bases")
-	var protected_tree_positions: Dictionary = {}
-	# Keep the guaranteed flank trees in the review image. Their trunks are
-	# deliberately placed outside the bridge lane and bank transition; remove
-	# only incidental/random trees that could obscure the channel or spawn view.
-	for base_variant in starter_tree_bases:
-		var base: Vector3i = base_variant
-		for dx in range(-1, 2):
-			for dz in range(-1, 2):
-				for dy in range(0, 9):
-					protected_tree_positions[Vector3i(base.x + dx, base.y + dy, base.z + dz)] = true
-	var removed_positions: Array[Vector3i] = []
-	var rebuild_chunks: Dictionary = {}
-	for position_variant in world_blocks.keys():
-		var position: Vector3i = position_variant
-		var kind := str(world_blocks[position])
-		if kind not in ["wood", "leaves"]:
-			continue
-		if protected_tree_positions.has(position):
-			continue
-		# Preserve bridge rails, posts, deck framing and girders. These remain
-		# part of the actual crossing rather than removable tree geometry.
-		var is_bridge_timber := (
-			position.x >= -2 and position.x <= 2
-			and position.y >= 3 and position.y <= 8
-			and position.z >= -24 and position.z <= -10
-		)
-		if is_bridge_timber:
-			continue
-		removed_positions.append(position)
-	for position in removed_positions:
-		world_blocks.erase(position)
-		var chunk_key: Vector2i = gameplay.call("_chunk_key_from_world", position.x, position.z)
-		if gameplay.get("loaded_chunks").has(chunk_key):
-			rebuild_chunks[chunk_key] = true
-	for chunk_variant in rebuild_chunks:
-		gameplay.call("_rebuild_chunk", chunk_variant)
-	var preserved_flank_trees := 0
+	var grounded_trees := 0
 	for base_variant in starter_tree_bases:
 		var base: Vector3i = base_variant
 		var ground_kind := str(world_blocks.get(base - Vector3i.UP, ""))
 		if str(world_blocks.get(base, "")) == "wood" and ground_kind in ["grass", "dirt", "stone", "rock", "sand", "gravel"]:
-			preserved_flank_trees += 1
-	print("RIVER_REVIEW_TREE_OCCLUDERS_REMOVED=", removed_positions.size(),
-		" rebuilt_chunks=", rebuild_chunks.size(),
-		" preserved_flank_trees=", preserved_flank_trees)
-	return preserved_flank_trees
+			grounded_trees += 1
+	print("RIVER_REVIEW_WORLD_MUTATIONS_PASS removed_blocks=0 grounded_starter_trees=", grounded_trees)
+	return grounded_trees
 
 
 func _framed_river_tree_sides(camera: Camera3D, gameplay: Node3D) -> Dictionary:
@@ -140,12 +102,33 @@ func _capture_gameplay() -> void:
 	# are intentional bridge architecture at the edge of this broad sightline,
 	# so they must not be classified as an obstruction.
 	var world_blocks: Dictionary = gameplay.get("blocks")
-	var preserved_flank_trees := _clear_river_review_tree_occluders(gameplay)
+	var preserved_flank_trees := _count_grounded_starter_trees(gameplay)
 	if preserved_flank_trees < 2:
 		push_error("River review capture must retain at least two grounded flank trees; found=%d" % preserved_flank_trees)
 		quit(16)
 		return
 	print("RIVER_REVIEW_FLANK_FOREST_PRESERVED_PASS trees=", preserved_flank_trees)
+
+	# The river camera is remote from the spawn point. Load the complete 7x7
+	# chunk window around its target before rendering; otherwise unloaded chunks
+	# are mistaken for holes in the generated world.
+	var review_player := gameplay.get_node_or_null("Player") as CharacterBody3D
+	if review_player == null:
+		push_error("River review could not locate the player streaming origin")
+		quit(18)
+		return
+	var original_player_position := review_player.global_position
+	review_player.velocity = Vector3.ZERO
+	review_player.set_physics_process(false)
+	review_player.global_position = Vector3(0.5, 6.0, -16.0)
+	gameplay.set("_last_player_chunk", Vector2i(9999, 9999))
+	gameplay.call("_update_chunks", true)
+	var review_chunk_count := (gameplay.get("loaded_chunks") as Dictionary).size()
+	if review_chunk_count < 49:
+		push_error("River review chunk coverage is incomplete: loaded=%d expected=49" % review_chunk_count)
+		quit(19)
+		return
+	print("RIVER_REVIEW_CHUNK_COVERAGE_PASS loaded=", review_chunk_count, " expected=49")
 	await process_frame
 	for x in range(-8, 9):
 		for z in range(-8, 9):
@@ -276,7 +259,20 @@ func _capture_gameplay() -> void:
 	river_camera.queue_free()
 	await process_frame
 
-	var player := gameplay.get_node_or_null("Player") as CharacterBody3D
+	# Restore the production spawn view and its chunk window after the river
+	# capture; no gameplay position or world data is changed by the review.
+	review_player.global_position = original_player_position
+	review_player.velocity = Vector3.ZERO
+	gameplay.set("_last_player_chunk", Vector2i(9999, 9999))
+	gameplay.call("_update_chunks", true)
+	var restored_chunk_count := (gameplay.get("loaded_chunks") as Dictionary).size()
+	if restored_chunk_count < 49:
+		push_error("Spawn review chunk coverage is incomplete after restoring the player: loaded=%d expected=49" % restored_chunk_count)
+		quit(20)
+		return
+	print("GAMEPLAY_SPAWN_CHUNK_RESTORE_PASS loaded=", restored_chunk_count, " player=", original_player_position)
+
+	var player := review_player
 	var camera := player.get_node_or_null("PlayerCamera") as Camera3D if player else null
 	if camera == null:
 		push_error("Gameplay screenshot could not find the player's active camera.")
