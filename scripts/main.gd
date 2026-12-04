@@ -1063,6 +1063,28 @@ func _load_chunk(ck: Vector2i) -> void:
 					collision_face_count += _append_exposed_collision_faces(collision_faces, pos)
 				_append_exposed_render_faces(render_groups, pos, kind, x0, x0 + CHUNK_SIZE)
 				block_count += 1
+	# Append the exact high-resolution shoreline triangles to this chunk's
+	# single concave collider. The visible ramp and physical ramp are identical.
+	if render_groups.has("wet_silt"):
+		var bank_group: Dictionary = render_groups["wet_silt"]
+		var bank_vertices: PackedVector3Array = bank_group["vertices"]
+		var bank_indices: PackedInt32Array = bank_group["indices"]
+		var bank_triangle_count := 0
+		for triangle_offset in range(0, bank_indices.size(), 3):
+			var ia := int(bank_indices[triangle_offset])
+			var ib := int(bank_indices[triangle_offset + 1])
+			var ic := int(bank_indices[triangle_offset + 2])
+			if ia >= bank_vertices.size() or ib >= bank_vertices.size() or ic >= bank_vertices.size():
+				continue
+			var va: Vector3 = bank_vertices[ia]
+			var vb: Vector3 = bank_vertices[ib]
+			var vc: Vector3 = bank_vertices[ic]
+			if (vb - va).cross(vc - va).length_squared() < 0.0000000001:
+				continue
+			collision_faces.append_array(PackedVector3Array([va, vb, vc]))
+			bank_triangle_count += 1
+		if bank_triangle_count > 0:
+			print("RIVER_BANK_RENDER_COLLISION_SHARED_PASS chunk=", root.name, " triangles=", bank_triangle_count)
 	var render_triangles := 0
 	var render_vertex_bytes := 0
 	var render_face_quads := 0
@@ -1773,37 +1795,6 @@ func _build_chunk_surface_meshes(parent: Node3D, render_groups: Dictionary) -> v
 		var indices: PackedInt32Array = group["indices"]
 		if vertices.is_empty() or indices.is_empty():
 			continue
-		# The rendered wet-silt transition is also the authoritative bank
-		# collision surface. This removes the old vertical water-facing voxel
-		# walls and gives the player the exact same continuous ramp as the camera.
-		if kind == "wet_silt":
-			var bank_collision_faces := PackedVector3Array()
-			for triangle_offset in range(0, indices.size(), 3):
-				var ia := int(indices[triangle_offset])
-				var ib := int(indices[triangle_offset + 1])
-				var ic := int(indices[triangle_offset + 2])
-				if ia >= vertices.size() or ib >= vertices.size() or ic >= vertices.size():
-					continue
-				var va: Vector3 = vertices[ia]
-				var vb: Vector3 = vertices[ib]
-				var vc: Vector3 = vertices[ic]
-				if (vb - va).cross(vc - va).length_squared() < 0.0000000001:
-					continue
-				bank_collision_faces.append_array(PackedVector3Array([va, vb, vc]))
-			if not bank_collision_faces.is_empty():
-				var bank_body := StaticBody3D.new()
-				bank_body.name = "RiverBankCollision"
-				bank_body.collision_layer = 1
-				bank_body.collision_mask = 0
-				bank_body.set_meta("chunk_key", Vector2i(floori(parent.position.x / CHUNK_SIZE), floori(parent.position.z / CHUNK_SIZE)))
-				var bank_shape := CollisionShape3D.new()
-				bank_shape.name = "RiverBankCollisionShape"
-				var bank_concave := ConcavePolygonShape3D.new()
-				bank_concave.set_faces(bank_collision_faces)
-				bank_concave.set_backface_collision_enabled(true)
-				bank_shape.shape = bank_concave
-				bank_body.add_child(bank_shape)
-				parent.add_child(bank_body)
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = vertices
