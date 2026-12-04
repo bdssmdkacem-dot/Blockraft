@@ -1302,13 +1302,22 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 			var b_index := a_index + 1
 			var d_index := a_index + edge_points.size()
 			var c_index := d_index + 1
-			# Keep the same clockwise front-face convention as the voxel
-			# surfaces: geometric normals point down while authored bank normals
-			# point up, matching the mesh acceptance winding contract.
-			indices.append_array(PackedInt32Array([
-				a_index, b_index, c_index,
-				a_index, c_index, d_index
-			]))
+			# Shoreline edge orientation changes with the water-cell side. Build
+			# both triangles from the actual shared vertices and normalize their
+			# winding to the authored upward surface normal before they are sent
+			# to either the renderer or the shared concave collision mesh.
+			var a_vertex: Vector3 = vertices[a_index]
+			var b_vertex: Vector3 = vertices[b_index]
+			var c_vertex: Vector3 = vertices[c_index]
+			var d_vertex: Vector3 = vertices[d_index]
+			if (b_vertex - a_vertex).cross(c_vertex - a_vertex).y >= 0.0:
+				indices.append_array(PackedInt32Array([a_index, b_index, c_index]))
+			else:
+				indices.append_array(PackedInt32Array([a_index, c_index, b_index]))
+			if (c_vertex - a_vertex).cross(d_vertex - a_vertex).y >= 0.0:
+				indices.append_array(PackedInt32Array([a_index, c_index, d_index]))
+			else:
+				indices.append_array(PackedInt32Array([a_index, d_index, c_index]))
 	group["vertices"] = vertices
 	group["normals"] = normals
 	group["colors"] = colors
