@@ -255,6 +255,9 @@ func _run() -> void:
 		if kind not in GROUND_KINDS:
 			continue
 		for offset in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
+			var same_level_neighbor := str(blocks.get(position + offset, ""))
+			if same_level_neighbor != "" and same_level_neighbor != "water":
+				continue
 			var direct_water := bool(game.call("_bank_face_has_direct_water_neighbor", position.x, position.z, offset))
 			var diagonal_water := bool(game.call("_bank_face_has_diagonal_water_neighbor", position.x, position.z, offset))
 			if not direct_water and not diagonal_water:
