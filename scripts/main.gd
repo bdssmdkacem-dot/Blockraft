@@ -1801,12 +1801,15 @@ func _build_chunk_surface_meshes(parent: Node3D, render_groups: Dictionary) -> v
 			surface_material.albedo_color = Color.WHITE
 		elif kind == "sand":
 			surface_material.albedo_color = Color("#c6b997")
-		elif kind == "wet_silt":
-			# Silt is a narrow, authored transition layer. Unshaded rendering keeps
-			# its pale wet-beach colour legible instead of inheriting deep soil shade.
+\t\telif kind == "wet_silt":
+			# This ribbon is a thin surface draped over collision-matched bank
+			# triangles. Keep it two-sided so the water-side viewing angle cannot
+			# cull the authored high-resolution transition.
 			surface_material.albedo_color = Color.WHITE
 			surface_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			surface_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 			surface_material.roughness = 1.0
+			print("RIVER_BANK_MESH_PASS chunk=", parent.name, " vertices=", vertices.size(), " triangles=", indices.size() / 3, " two_sided=true")
 		instance.material_override = surface_material
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(instance)
