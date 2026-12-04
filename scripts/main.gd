@@ -1196,10 +1196,10 @@ func _terrain_collision_height_at(world_x: float, world_z: float) -> float:
 
 
 func _shoreline_bank_color_at(distance: float, total_width: float) -> Color:
-	var wet_color := Color("#86a08f")
+	var wet_color := Color("#80958a")
 	var sand_color := Color("#c7b47f")
-	var grass_color := Color("#8ba86c")
-	var meadow_color := Color("#83a36a")
+	var grass_color := Color("#4a7748")
+	var meadow_color := Color("#527d48")
 	if distance < 0.08:
 		return wet_color.lerp(sand_color, smoothstep(0.0, 0.08, distance))
 	if distance < 0.08 + WATER_BANK_SAND_WIDTH:
