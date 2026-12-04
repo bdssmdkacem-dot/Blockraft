@@ -21,7 +21,8 @@ const SPAWN_CONTACT_EPSILON := 0.04
 const TERRAIN_SURFACE_KINDS := ["grass", "dirt", "stone", "rock", "sand", "gravel"]
 const WATER_EDGE_BULGE := 0.07
 const WATER_EDGE_CURVE_SEGMENTS := 16
-const WATER_BANK_CROSS_SEGMENTS := 8
+const WATER_BANK_CROSS_SEGMENTS := 12
+const WATER_BANK_SAND_WIDTH := 0.32
 const WATER_INTERIOR_EDGE_SEGMENTS := 2
 
 var blocks: Dictionary = {}
@@ -1194,6 +1195,22 @@ func _terrain_collision_height_at(world_x: float, world_z: float) -> float:
 	return h00 + (h10 - h00) * u + (h11 - h10) * v
 
 
+func _shoreline_bank_color_at(distance: float, total_width: float) -> Color:
+	var wet_color := Color("#86a08f")
+	var sand_color := Color("#c7b47f")
+	var grass_color := Color("#8ba86c")
+	var meadow_color := Color("#83a36a")
+	if distance < 0.08:
+		return wet_color.lerp(sand_color, smoothstep(0.0, 0.08, distance))
+	if distance < 0.08 + WATER_BANK_SAND_WIDTH:
+		return sand_color.lerp(grass_color, smoothstep(0.08, 0.08 + WATER_BANK_SAND_WIDTH, distance))
+	return grass_color.lerp(meadow_color, smoothstep(0.08 + WATER_BANK_SAND_WIDTH, maxf(total_width, 0.081 + WATER_BANK_SAND_WIDTH), distance) * 0.72)
+
+
+func _shoreline_bank_sand_width() -> float:
+	return WATER_BANK_SAND_WIDTH
+
+
 func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vector3, inward: Vector3, corner_a: Vector2i, corner_b: Vector2i, water_top: float) -> void:
 	# Build a continuous, finely tessellated ribbon along the curved water edge.
 	# Its height samples the same piecewise-planar terrain surface as collision;
@@ -1231,14 +1248,10 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 	var edge_points := _water_surface_edge_points(shared_a, shared_b, landward_offset, WATER_EDGE_BULGE, WATER_EDGE_CURVE_SEGMENTS)
 	if edge_points.size() < 2:
 		return
-	var shoreline_width := clampf(float(land_step) * 0.20, 0.45, 1.10)
+	var shoreline_width := clampf(float(land_step), 0.75, 3.25)
 	var cross_segments := WATER_BANK_CROSS_SEGMENTS
 	var rows: Array[PackedVector3Array] = []
 	var row_colors: Array[PackedColorArray] = []
-	var wet_color := Color("#86a08f")
-	var sand_color := Color("#c7b47f")
-	var grass_color := Color("#8ba86c")
-	var meadow_color := Color("#83a36a")
 	for cross_index in range(cross_segments + 1):
 		var across_t := float(cross_index) / float(cross_segments)
 		var row := PackedVector3Array()
@@ -1248,14 +1261,8 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 			var sample_point := edge_point + landward_vector * (shoreline_width * across_t)
 			sample_point.y = _terrain_collision_height_at(sample_point.x, sample_point.z) + 0.012
 			row.append(sample_point)
-			var palette_color := grass_color
-			if across_t < 0.10:
-				palette_color = wet_color.lerp(sand_color, smoothstep(0.0, 0.10, across_t))
-			elif across_t < 0.30:
-				palette_color = sand_color.lerp(grass_color, smoothstep(0.10, 0.30, across_t))
-			else:
-				palette_color = grass_color.lerp(meadow_color, smoothstep(0.30, 1.0, across_t) * 0.72)
-			row_palette.append(palette_color)
+			var across_distance := shoreline_width * across_t
+			row_palette.append(_shoreline_bank_color_at(across_distance, shoreline_width))
 		rows.append(row)
 		row_colors.append(row_palette)
 	for band in range(cross_segments):
