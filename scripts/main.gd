@@ -1432,21 +1432,32 @@ func _column_contains_water(x: int, z: int) -> bool:
 			return true
 	return false
 
-func _bank_face_has_water_neighbor(x: int, z: int, side: Vector3i) -> bool:
-	# Rounded water polygons extend around diagonal cell corners. Include the
-	# two columns along the exposed face's endpoints so those corner walls do
-	# not remain pale when the water cell touches them diagonally.
-	var offsets: Array[Vector3i] = [side]
+func _bank_face_has_direct_water_neighbor(x: int, z: int, side: Vector3i) -> bool:
+	# A vertical face is replaced only when the water column is directly across
+	# that face. Diagonal occupancy rounds the visible contour but must never
+	# erase a full cardinal wall or its collision.
+	if absi(side.x) + absi(side.z) != 1:
+		return false
+	return _column_contains_water(x + side.x, z + side.z)
+
+func _bank_face_has_diagonal_water_neighbor(x: int, z: int, side: Vector3i) -> bool:
+	# Diagonal water affects top-face tint/contour only; it is not a neighbour
+	# of this vertical face and cannot authorize removing that face.
+	if absi(side.x) + absi(side.z) != 1:
+		return false
+	var diagonal_offsets: Array[Vector3i] = []
 	if side.x != 0:
-		offsets.append(side + Vector3i(0, 0, -1))
-		offsets.append(side + Vector3i(0, 0, 1))
+		diagonal_offsets = [side + Vector3i(0, 0, -1), side + Vector3i(0, 0, 1)]
 	else:
-		offsets.append(side + Vector3i(-1, 0, 0))
-		offsets.append(side + Vector3i(1, 0, 0))
-	for offset in offsets:
+		diagonal_offsets = [side + Vector3i(-1, 0, 0), side + Vector3i(1, 0, 0)]
+	for offset in diagonal_offsets:
 		if _column_contains_water(x + offset.x, z + offset.z):
 			return true
 	return false
+
+func _bank_face_has_water_neighbor(x: int, z: int, side: Vector3i) -> bool:
+	# Compatibility alias for callers that mean a true face-adjacent column.
+	return _bank_face_has_direct_water_neighbor(x, z, side)
 
 func _terrain_top_touches_water(x: int, z: int) -> bool:
 	# Curved water corners also wash over diagonal land cells. Include all
@@ -1628,7 +1639,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		# creating repeated beige vertical stripes. Keep the faces watertight,
 		# but render them in the existing dirt batch with a muted wet-earth tint.
 		var wet_bank_side := Vector3i(roundi(normal.x), 0, roundi(normal.z))
-		var wet_bank_wall := kind in TERRAIN_SURFACE_KINDS and absf(normal.y) < 0.5 and _bank_face_has_water_neighbor(pos.x, pos.z, wet_bank_side)
+		var wet_bank_wall := kind in TERRAIN_SURFACE_KINDS and absf(normal.y) < 0.5 and _bank_face_has_direct_water_neighbor(pos.x, pos.z, wet_bank_side)
 		if wet_bank_wall:
 			# The shoreline transition mesh replaces this vertical terrain wall.
 			# Keeping the voxel face here would leave a stepped cliff behind the ramp.
@@ -1842,10 +1853,10 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	# Water-facing vertical collision walls are intentionally omitted. Their
 	# replacement is the same high-resolution shoreline mesh used for rendering,
 	# installed as a concave collision surface in _build_chunk_surface_meshes.
-	if not blocks.has(pos + Vector3i(1, 0, 0)):
+	if not blocks.has(pos + Vector3i(1, 0, 0)) and not (kind in TERRAIN_SURFACE_KINDS and _bank_face_has_direct_water_neighbor(pos.x, pos.z, Vector3i.RIGHT)):
 		_append_surface_aware_collision_quad(faces, Vector3(x + 1, y, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(-1, 0, 0)):
+	if not blocks.has(pos + Vector3i(-1, 0, 0)) and not (kind in TERRAIN_SURFACE_KINDS and _bank_face_has_direct_water_neighbor(pos.x, pos.z, Vector3i.LEFT)):
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y, z + 1), Vector3(x, y + 1, z + 1), Vector3(x, y + 1, z), smooth_surface, y)
 		count += 1
 	if not blocks.has(pos + Vector3i(0, 1, 0)) or str(blocks.get(pos + Vector3i(0, 1, 0), "")) == "water":
@@ -1854,10 +1865,10 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	if not blocks.has(pos + Vector3i(0, -1, 0)) or str(blocks.get(pos + Vector3i(0, -1, 0), "")) == "water":
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x + 1, y, z), Vector3(x + 1, y, z + 1), Vector3(x, y, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(0, 0, 1)):
+	if not blocks.has(pos + Vector3i(0, 0, 1)) and not (kind in TERRAIN_SURFACE_KINDS and _bank_face_has_direct_water_neighbor(pos.x, pos.z, Vector3i.BACK)):
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z + 1), Vector3(x + 1, y, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x, y + 1, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(0, 0, -1)):
+	if not blocks.has(pos + Vector3i(0, 0, -1)) and not (kind in TERRAIN_SURFACE_KINDS and _bank_face_has_direct_water_neighbor(pos.x, pos.z, Vector3i.FORWARD)):
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y + 1, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y, z), smooth_surface, y)
 		count += 1
 	return count
