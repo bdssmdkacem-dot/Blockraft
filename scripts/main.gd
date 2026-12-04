@@ -1605,9 +1605,9 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		var wet_bank_side := Vector3i(roundi(normal.x), 0, roundi(normal.z))
 		var wet_bank_wall := kind in TERRAIN_SURFACE_KINDS and absf(normal.y) < 0.5 and _bank_face_has_water_neighbor(pos.x, pos.z, wet_bank_side)
 		if wet_bank_wall:
-			# Use a restrained wet-earth tone for every vertical bank material.
-			# The dirt batch avoids the pale sand/gravel side stripes at the waterline.
-			tint = Color("#6b795a") * variation
+			# The shoreline transition mesh replaces this vertical terrain wall.
+			# Keeping the voxel face here would leave a stepped cliff behind the ramp.
+			continue
 		# The reddish band was often the *top* of a low dirt/sand bank block,
 		# not its vertical wall. Route every ground top that touches a water
 		# column into the dedicated unshaded silt batch.
@@ -1770,6 +1770,37 @@ func _build_chunk_surface_meshes(parent: Node3D, render_groups: Dictionary) -> v
 		var indices: PackedInt32Array = group["indices"]
 		if vertices.is_empty() or indices.is_empty():
 			continue
+		# The rendered wet-silt transition is also the authoritative bank
+		# collision surface. This removes the old vertical water-facing voxel
+		# walls and gives the player the exact same continuous ramp as the camera.
+		if kind == "wet_silt":
+			var bank_collision_faces := PackedVector3Array()
+			for triangle_offset in range(0, indices.size(), 3):
+				var ia := int(indices[triangle_offset])
+				var ib := int(indices[triangle_offset + 1])
+				var ic := int(indices[triangle_offset + 2])
+				if ia >= vertices.size() or ib >= vertices.size() or ic >= vertices.size():
+					continue
+				var va: Vector3 = vertices[ia]
+				var vb: Vector3 = vertices[ib]
+				var vc: Vector3 = vertices[ic]
+				if (vb - va).cross(vc - va).length_squared() < 0.0000000001:
+					continue
+				bank_collision_faces.append_array(PackedVector3Array([va, vb, vc]))
+			if not bank_collision_faces.is_empty():
+				var bank_body := StaticBody3D.new()
+				bank_body.name = "RiverBankCollision"
+				bank_body.collision_layer = 1
+				bank_body.collision_mask = 0
+				bank_body.set_meta("chunk_key", Vector2i(floori(parent.position.x / CHUNK_SIZE), floori(parent.position.z / CHUNK_SIZE)))
+				var bank_shape := CollisionShape3D.new()
+				bank_shape.name = "RiverBankCollisionShape"
+				var bank_concave := ConcavePolygonShape3D.new()
+				bank_concave.set_faces(bank_collision_faces)
+				bank_concave.set_backface_collision_enabled(true)
+				bank_shape.shape = bank_concave
+				bank_body.add_child(bank_shape)
+				parent.add_child(bank_body)
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -1814,10 +1845,13 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	var smooth_surface := kind in TERRAIN_SURFACE_KINDS and terrain_surface_heights.has(terrain_column) and is_equal_approx(float(terrain_surface_heights[terrain_column]), y + 1.0)
 	# Build only boundary faces. The smoothed render top and collision top use
 	# the same shared corner heights, so the player does not float or sink.
-	if not blocks.has(pos + Vector3i(1, 0, 0)) or str(blocks.get(pos + Vector3i(1, 0, 0), "")) == "water":
+	# Water-facing vertical collision walls are intentionally omitted. Their
+	# replacement is the same high-resolution shoreline mesh used for rendering,
+	# installed as a concave collision surface in _build_chunk_surface_meshes.
+	if not blocks.has(pos + Vector3i(1, 0, 0)):
 		_append_surface_aware_collision_quad(faces, Vector3(x + 1, y, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(-1, 0, 0)) or str(blocks.get(pos + Vector3i(-1, 0, 0), "")) == "water":
+	if not blocks.has(pos + Vector3i(-1, 0, 0)):
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y, z + 1), Vector3(x, y + 1, z + 1), Vector3(x, y + 1, z), smooth_surface, y)
 		count += 1
 	if not blocks.has(pos + Vector3i(0, 1, 0)) or str(blocks.get(pos + Vector3i(0, 1, 0), "")) == "water":
@@ -1826,10 +1860,10 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	if not blocks.has(pos + Vector3i(0, -1, 0)) or str(blocks.get(pos + Vector3i(0, -1, 0), "")) == "water":
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x + 1, y, z), Vector3(x + 1, y, z + 1), Vector3(x, y, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(0, 0, 1)) or str(blocks.get(pos + Vector3i(0, 0, 1), "")) == "water":
+	if not blocks.has(pos + Vector3i(0, 0, 1)):
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z + 1), Vector3(x + 1, y, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x, y + 1, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(0, 0, -1)) or str(blocks.get(pos + Vector3i(0, 0, -1), "")) == "water":
+	if not blocks.has(pos + Vector3i(0, 0, -1)):
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y + 1, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y, z), smooth_surface, y)
 		count += 1
 	return count
