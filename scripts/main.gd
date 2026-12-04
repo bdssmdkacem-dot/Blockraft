@@ -20,7 +20,8 @@ const SPAWN_CLEAR_MAX_Y := 80
 const SPAWN_CONTACT_EPSILON := 0.04
 const TERRAIN_SURFACE_KINDS := ["grass", "dirt", "stone", "rock", "sand", "gravel"]
 const WATER_EDGE_BULGE := 0.07
-const WATER_EDGE_CURVE_SEGMENTS := 8
+const WATER_EDGE_CURVE_SEGMENTS := 16
+const WATER_BANK_CROSS_SEGMENTS := 8
 const WATER_INTERIOR_EDGE_SEGMENTS := 2
 
 var blocks: Dictionary = {}
@@ -1174,11 +1175,29 @@ func _smooth_terrain_vertex(vertex: Vector3) -> Vector3:
 		vertex.y = float(terrain_corner_heights[corner])
 	return vertex
 
+func _terrain_collision_height_at(world_x: float, world_z: float) -> float:
+	# Sample the exact two-triangle top surface used by
+	# _append_surface_aware_collision_quad. This lets the higher-resolution
+	# bank ribbon follow collision rather than inventing a floating ramp.
+	var cell_x := floori(world_x)
+	var cell_z := floori(world_z)
+	var u := clampf(world_x - float(cell_x), 0.0, 1.0)
+	var v := clampf(world_z - float(cell_z), 0.0, 1.0)
+	var h00 := float(terrain_corner_heights.get(Vector2i(cell_x, cell_z), 2.84))
+	var h10 := float(terrain_corner_heights.get(Vector2i(cell_x + 1, cell_z), 2.84))
+	var h11 := float(terrain_corner_heights.get(Vector2i(cell_x + 1, cell_z + 1), 2.84))
+	var h01 := float(terrain_corner_heights.get(Vector2i(cell_x, cell_z + 1), 2.84))
+	# Collision triangles use the a-c diagonal. Match their barycentric plane
+	# on either side so every subdivided render vertex remains collision-backed.
+	if v >= u:
+		return h00 + (h01 - h00) * v + (h11 - h01) * u
+	return h00 + (h10 - h00) * u + (h11 - h10) * v
+
+
 func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vector3, inward: Vector3, corner_a: Vector2i, corner_b: Vector2i, water_top: float) -> void:
-	# The shoreline ribbon follows the exact same rounded edge curve as the
-	# water surface. Its three vertical colour bands are vertex-blended instead
-	# of flat per-band strips, and the dry end meets the shared terrain corner
-	# heights used by collision and neighbouring chunks.
+	# Build a continuous, finely tessellated ribbon along the curved water edge.
+	# Its height samples the same piecewise-planar terrain surface as collision;
+	# only the narrow wet-silt/sand/grass palette changes across the ribbon.
 	if not groups.has("wet_silt"):
 		groups["wet_silt"] = {"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "colors": PackedColorArray(), "indices": PackedInt32Array()}
 	var group: Dictionary = groups["wet_silt"]
@@ -1197,8 +1216,8 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 	var land_corner_a := corner_a + landward_offset
 	var land_corner_b := corner_b + landward_offset
 	var land_step := 1
-	# The immediate dry cell can be a submerged gravel shelf. Extend only as
-	# far as needed to find the first real dry bank height.
+	# Find the first dry corner pair above the water plane. This determines a
+	# bounded ribbon width; it never expands into a broad beach.
 	for candidate_step in range(2, 7):
 		var candidate_a := corner_a + landward_offset * candidate_step
 		var candidate_b := corner_b + landward_offset * candidate_step
@@ -1212,41 +1231,35 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 	var edge_points := _water_surface_edge_points(shared_a, shared_b, landward_offset, WATER_EDGE_BULGE, WATER_EDGE_CURVE_SEGMENTS)
 	if edge_points.size() < 2:
 		return
-	var dry_height_a := float(terrain_corner_heights.get(land_corner_a, water_top - 0.16))
-	var dry_height_b := float(terrain_corner_heights.get(land_corner_b, water_top - 0.16))
-	var edge_row := PackedVector3Array()
-	var shelf_row := PackedVector3Array()
-	var upper_row := PackedVector3Array()
-	var land_row := PackedVector3Array()
-	var shelf_t := 0.22
-	var upper_t := 0.55
-	for point_index in range(edge_points.size()):
-		var along := float(point_index) / float(edge_points.size() - 1)
-		var edge_point: Vector3 = edge_points[point_index]
-		edge_point.y = water_top - 0.04
-		# Spread the bank rise over the real dry-bank run instead of compressing
-		# a one-to-three block height change into a 0.22-block pale lip. This is
-		# a muted vegetated/silt slope, not a wider sand beach.
-		var shoreline_width := clampf(float(land_step) * 0.28, 0.55, 1.55)
-		var land_point := edge_point + landward_vector * shoreline_width
-		land_point.y = clampf(lerpf(dry_height_a, dry_height_b, along) + 0.012, float(MIN_Y), water_top + 1.5)
-		var shelf_point := edge_point.lerp(land_point, shelf_t)
-		shelf_point.y = lerpf(edge_point.y, land_point.y, smoothstep(0.0, 1.0, shelf_t))
-		var upper_point := edge_point.lerp(land_point, upper_t)
-		upper_point.y = lerpf(edge_point.y, land_point.y, smoothstep(0.0, 1.0, upper_t))
-		edge_row.append(edge_point)
-		shelf_row.append(shelf_point)
-		upper_row.append(upper_point)
-		land_row.append(land_point)
-	var rows := [edge_row, shelf_row, upper_row, land_row]
-	var row_colors := [
-		Color("#7c9788"),
-		Color("#829e7e"),
-		Color("#91a975"),
-		Color("#78a15c")
-	]
-	for segment in range(edge_points.size() - 1):
-		for band in range(3):
+	var shoreline_width := clampf(float(land_step) * 0.20, 0.45, 1.10)
+	var cross_segments := WATER_BANK_CROSS_SEGMENTS
+	var rows: Array[PackedVector3Array] = []
+	var row_colors: Array[PackedColorArray] = []
+	var wet_color := Color("#7f9a89")
+	var sand_color := Color("#c7b47f")
+	var grass_color := Color("#8ba86c")
+	var meadow_color := Color("#78975f")
+	for cross_index in range(cross_segments + 1):
+		var across_t := float(cross_index) / float(cross_segments)
+		var row := PackedVector3Array()
+		var row_palette := PackedColorArray()
+		for edge_point_variant in edge_points:
+			var edge_point: Vector3 = edge_point_variant
+			var sample_point := edge_point + landward_vector * (shoreline_width * across_t)
+			sample_point.y = _terrain_collision_height_at(sample_point.x, sample_point.z) + 0.012
+			row.append(sample_point)
+			var palette_color := grass_color
+			if across_t < 0.10:
+				palette_color = wet_color.lerp(sand_color, smoothstep(0.0, 0.10, across_t))
+			elif across_t < 0.30:
+				palette_color = sand_color.lerp(grass_color, smoothstep(0.10, 0.30, across_t))
+			else:
+				palette_color = grass_color.lerp(meadow_color, smoothstep(0.30, 1.0, across_t) * 0.72)
+			row_palette.append(palette_color)
+		rows.append(row)
+		row_colors.append(row_palette)
+	for band in range(cross_segments):
+		for segment in range(edge_points.size() - 1):
 			var a: Vector3 = rows[band][segment]
 			var b: Vector3 = rows[band][segment + 1]
 			var c: Vector3 = rows[band + 1][segment + 1]
@@ -1255,20 +1268,31 @@ func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vec
 			var n2 := (d - a).cross(c - a)
 			if n1.length_squared() < 0.0001 or n2.length_squared() < 0.0001:
 				continue
+			if n1.y < 0.0:
+				n1 = -n1
+			if n2.y < 0.0:
+				n2 = -n2
 			var base := vertices.size()
 			vertices.append_array(PackedVector3Array([a, c, b, a, d, c]))
-			var outward_1 := -n1.normalized()
-			var outward_2 := -n2.normalized()
-			normals.append_array(PackedVector3Array([outward_1, outward_1, outward_1, outward_2, outward_2, outward_2]))
-			var inner_color: Color = row_colors[band]
-			var outer_color: Color = row_colors[band + 1]
-			colors.append_array(PackedColorArray([inner_color, outer_color, inner_color, inner_color, outer_color, outer_color]))
+			normals.append_array(PackedVector3Array([
+				n1.normalized(), n1.normalized(), n1.normalized(),
+				n2.normalized(), n2.normalized(), n2.normalized()
+			]))
+			var inner_color: Color = row_colors[band][segment]
+			var inner_next_color: Color = row_colors[band][segment + 1]
+			var outer_color: Color = row_colors[band + 1][segment]
+			var outer_next_color: Color = row_colors[band + 1][segment + 1]
+			colors.append_array(PackedColorArray([
+				inner_color, outer_next_color, inner_next_color,
+				inner_color, outer_color, outer_next_color
+			]))
 			indices.append_array(PackedInt32Array([base, base + 1, base + 2, base + 3, base + 4, base + 5]))
 	group["vertices"] = vertices
 	group["normals"] = normals
 	group["colors"] = colors
 	group["indices"] = indices
 	groups["wet_silt"] = group
+
 
 func _water_surface_corner(corner: Vector2i, water_y: int) -> Vector3:
 	# Shared topology-aware rounding: every adjacent water cell and every chunk
