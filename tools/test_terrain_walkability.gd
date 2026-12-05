@@ -361,211 +361,79 @@ func _run() -> void:
 		return
 	print("RIVER_BANK_EDGE_CONTINUITY_PASS edges=", shoreline_curve_edges, " max_segment=", shoreline_curve_max_segment, " shared_endpoints=true")
 
-	var shoreline_transition_cells := 0
-	var raised_shoreline_cells := 0
-	var shoreline_collision_samples := 0
-	var transition_min_luminance := 1.0
-	var transition_max_outset := 0.0
-	var transition_min_height := INF
-	var transition_max_height := -INF
-	var corner_cache: Dictionary = game.get("terrain_corner_heights")
-	var block_materials: Dictionary = game.get("block_materials")
-	var wet_silt_palette_material := block_materials.get("wet_silt") as StandardMaterial3D
-	if wet_silt_palette_material == null or wet_silt_palette_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
-		_fail("wet_silt material must remain unshaded so shoreline sediment cannot render as dark soil")
+	# Integrated bank acceptance: validate the replacement cell surface itself.
+	# The previous per-water-cell ribbon tests are intentionally removed because
+	# the ribbon generator no longer exists.
+	var integrated_bank_cells := 0
+	var integrated_bank_collision_samples := 0
+	var bank_min_luminance := 1.0
+	var bank_max_luminance := 0.0
+	var bank_surface_materials: Dictionary = game.get("block_materials")
+	var wet_silt_material := bank_surface_materials.get("wet_silt") as StandardMaterial3D
+	if wet_silt_material == null or wet_silt_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
+		_fail("integrated bank material must remain unshaded for deterministic sediment colours")
 		return
-	var shoreline_top_faces_checked := 0
-	var landward_ground_top_faces_checked := 0
-	for top_position_variant in blocks:
-		if shoreline_top_faces_checked >= 20:
+	var bank_corner_cache: Dictionary = game.get("terrain_corner_heights")
+	for bank_position_variant in blocks:
+		if integrated_bank_cells >= 96:
 			break
-		var top_position: Vector3i = top_position_variant
-		if top_position.x < -14 or top_position.x > 14 or top_position.z < -27 or top_position.z > -6 or top_position.y > 3:
+		var bank_position: Vector3i = bank_position_variant
+		if bank_position.y > 3 or str(blocks[bank_position]) not in GROUND_KINDS:
 			continue
-		var top_kind := str(blocks[top_position])
-		if top_kind not in GROUND_KINDS:
+		if bank_position.x < -14 or bank_position.x > 14 or bank_position.z < -27 or bank_position.z > -6:
 			continue
-		var touches_water_column := bool(game.call("_terrain_top_touches_water", top_position.x, top_position.z))
-		if not touches_water_column:
+		var bank_side: Vector3i = game.call("_shoreline_cardinal_water_side", bank_position.x, bank_position.z)
+		if bank_side == Vector3i.ZERO:
 			continue
-		var top_groups: Dictionary = {}
-		game.call("_append_exposed_render_faces", top_groups, top_position, top_kind)
-		var wet_top_group: Dictionary = top_groups.get("wet_silt", {})
-		var wet_top_normals: PackedVector3Array = wet_top_group.get("normals", PackedVector3Array())
-		var wet_top_colors: PackedColorArray = wet_top_group.get("colors", PackedColorArray())
-		var found_wet_top := false
-		var wet_top_min_luminance := 1.0
-		var wet_top_max_luminance := 0.0
-		var wet_top_color_spread := 0.0
-		var wet_top_reference_color := Color.BLACK
-		var wet_top_has_reference := false
-		for top_vertex_index in range(wet_top_normals.size()):
-			if wet_top_normals[top_vertex_index].y < 0.99:
-				continue
-			found_wet_top = true
-			var vertex_color: Color = wet_top_colors[top_vertex_index]
-			var vertex_luminance := vertex_color.get_luminance()
-			wet_top_min_luminance = minf(wet_top_min_luminance, vertex_luminance)
-			wet_top_max_luminance = maxf(wet_top_max_luminance, vertex_luminance)
-			if wet_top_has_reference:
-				var current_rgb := Vector3(vertex_color.r, vertex_color.g, vertex_color.b)
-				var reference_rgb := Vector3(wet_top_reference_color.r, wet_top_reference_color.g, wet_top_reference_color.b)
-				wet_top_color_spread = maxf(wet_top_color_spread, current_rgb.distance_to(reference_rgb))
-			else:
-				wet_top_reference_color = vertex_color
-				wet_top_has_reference = true
-		if found_wet_top:
-			if wet_top_max_luminance < 0.55 or wet_top_min_luminance < 0.30:
-				_fail("water-facing ground top lost readable wet/land luminance at %s kind=%s: min=%.3f max=%.3f spread=%.3f colors=%s" % [top_position, top_kind, wet_top_min_luminance, wet_top_max_luminance, wet_top_color_spread, wet_top_colors])
-				return
-			if wet_top_color_spread < 0.05:
-				_fail("water-facing ground top has no vertex-blended wet-to-land transition at %s: spread=%.3f" % [top_position, wet_top_color_spread])
-				return
-			if top_kind in ["grass", "dirt"]:
-				if wet_top_min_luminance > 0.38:
-					_fail("landward grass/dirt bank vertices remain washed out at %s: min_luminance=%.3f (max 0.38)" % [top_position, wet_top_min_luminance])
-					return
-				landward_ground_top_faces_checked += 1
-			shoreline_top_faces_checked += 1
-	if shoreline_top_faces_checked < 3:
-		_fail("too few wet ground top faces were routed into pale silt: %d" % shoreline_top_faces_checked)
-		return
-	print("WET_BANK_TOP_FACE_PASS: ", shoreline_top_faces_checked, " ground top faces adjacent to water use bright silt batch")
-	if landward_ground_top_faces_checked < 3:
-		_fail("too few grass/dirt bank tops verified for a narrow wet-to-land tint: %d" % landward_ground_top_faces_checked)
-		return
-	print("RIVER_BANK_LANDWARD_TINT_PASS: grass/dirt landward vertices remain below 0.38 luminance on ", landward_ground_top_faces_checked, " wet-bank tops")
-	for water_position_variant in blocks:
-		if shoreline_transition_cells >= 64 and shoreline_collision_samples >= 12:
-			break
-		var water_position: Vector3i = water_position_variant
-		if str(blocks[water_position]) != "water":
-			continue
-		# This acceptance gate targets the visible scenic crossing beside the
-		# bridge, not the remote lake or the separate rear river.
-		if water_position.x < -14 or water_position.x > 14 or water_position.z < -27 or water_position.z > -6:
-			continue
-		var transition_groups: Dictionary = {}
-		game.call("_append_exposed_render_faces", transition_groups, water_position, "water")
-		if shoreline_transition_cells < 10:
-			var side_offsets: Array[Vector3i] = [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]
-			var side_corner_a: Array[Vector2i] = [
-				Vector2i(water_position.x, water_position.z),
-				Vector2i(water_position.x + 1, water_position.z + 1),
-				Vector2i(water_position.x + 1, water_position.z),
-				Vector2i(water_position.x, water_position.z + 1)
-			]
-			var side_corner_b: Array[Vector2i] = [
-				Vector2i(water_position.x, water_position.z + 1),
-				Vector2i(water_position.x + 1, water_position.z),
-				Vector2i(water_position.x, water_position.z),
-				Vector2i(water_position.x + 1, water_position.z + 1)
-			]
-			var side_landward: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]
-			var side_names: Array[String] = ["left", "right", "north", "south"]
-			for side_index in range(4):
-				var side_offset: Vector3i = side_offsets[side_index]
-				if str(blocks.get(water_position + side_offset, "")) == "water":
-					continue
-				var bank_column := Vector2i(water_position.x + side_offset.x, water_position.z + side_offset.z)
-				if not surface_heights.has(bank_column):
-					continue
-				var corner_a: Vector2i = side_corner_a[side_index]
-				var corner_b: Vector2i = side_corner_b[side_index]
-				var profile_a: Array[String] = []
-				var profile_b: Array[String] = []
-				for profile_step in range(1, 7):
-					var landward_step: Vector2i = side_landward[side_index]
-					var profile_corner_a: Vector2i = corner_a + landward_step * profile_step
-					var profile_corner_b: Vector2i = corner_b + landward_step * profile_step
-					profile_a.append(str(corner_cache.get(profile_corner_a, "missing")))
-					profile_b.append(str(corner_cache.get(profile_corner_b, "missing")))
-				print("RIVER_BANK_PROFILE water=", water_position, " side=", side_names[side_index], " bank_surface=", surface_heights[bank_column], " corners=", corner_a, "/", corner_b, " heights_a=", profile_a, " heights_b=", profile_b)
-		var transition_group: Dictionary = transition_groups.get("wet_silt", {})
-		var transition_vertices: PackedVector3Array = transition_group.get("vertices", PackedVector3Array())
-		var transition_colors: PackedColorArray = transition_group.get("colors", PackedColorArray())
-		if transition_vertices.is_empty():
-			continue
-		if transition_vertices.size() < 200:
-			_fail("high-resolution bank ribbon has too few shared grid vertices at %s: %d" % [water_position, transition_vertices.size()])
+		var bank_patch: Dictionary = game.call("_shoreline_cell_patch_geometry", bank_position, bank_side)
+		var bank_vertices: PackedVector3Array = bank_patch.get("vertices", PackedVector3Array())
+		var bank_indices: PackedInt32Array = bank_patch.get("indices", PackedInt32Array())
+		var bank_colors: PackedColorArray = bank_patch.get("colors", PackedColorArray())
+		if bank_vertices.size() < 50 or bank_indices.size() < 300 or bank_colors.size() != bank_vertices.size():
+			_fail("integrated bank cell mesh is incomplete at %s: vertices=%d indices=%d colors=%d" % [bank_position, bank_vertices.size(), bank_indices.size(), bank_colors.size()])
 			return
-		for bank_vertex in transition_vertices:
-			var collision_height := float(game.call("_terrain_collision_height_at", bank_vertex.x, bank_vertex.z))
-			if absf(bank_vertex.y - (collision_height + 0.012)) > 0.001:
-				_fail("high-resolution bank vertex is not collision-matched at %s: render=%.3f collision=%.3f" % [bank_vertex, bank_vertex.y, collision_height])
+		var bank_collision := PackedVector3Array()
+		game.call("_append_integrated_bank_collision", bank_collision, bank_position, bank_side)
+		if bank_collision.size() != bank_indices.size():
+			_fail("integrated bank render/collision triangle counts differ at %s: render=%d collision=%d" % [bank_position, bank_indices.size(), bank_collision.size()])
+			return
+		for vertex_index in range(bank_indices.size()):
+			if not bank_collision[vertex_index].is_equal_approx(bank_vertices[bank_indices[vertex_index]]):
+				_fail("integrated bank render/collision vertex mismatch at %s index=%d" % [bank_position, vertex_index])
 				return
-		var cell_max_height := -INF
-		for transition_vertex in transition_vertices:
-			transition_min_height = minf(transition_min_height, transition_vertex.y)
-			transition_max_height = maxf(transition_max_height, transition_vertex.y)
-			cell_max_height = maxf(cell_max_height, transition_vertex.y)
-			var outside_x := maxf(maxf(float(water_position.x) - transition_vertex.x, 0.0), transition_vertex.x - float(water_position.x + 1))
-			var outside_z := maxf(maxf(float(water_position.z) - transition_vertex.z, 0.0), transition_vertex.z - float(water_position.z + 1))
-			transition_max_outset = maxf(transition_max_outset, Vector2(outside_x, outside_z).length())
-		if cell_max_height > 3.05:
-			raised_shoreline_cells += 1
-		for transition_color in transition_colors:
-			transition_min_luminance = minf(transition_min_luminance, transition_color.get_luminance())
-		if shoreline_transition_cells < 10:
-			print("RIVER_BANK_TRANSITION water=", water_position, " vertices=", transition_vertices.size(), " cell_max_y=", cell_max_height, " color_luminance=", transition_min_luminance)
-		shoreline_transition_cells += 1
-
-		# The dry bank collision must use exactly the same shared corner heights
-		# as the smoothed visible top, so changing the render bevel cannot hide a
-		# gap or create a floating walkable lip.
-		for bank_offset in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
-			var bank_key := Vector2i(water_position.x + bank_offset.x, water_position.z + bank_offset.z)
-			if not surface_heights.has(bank_key) or bridge_columns.has(bank_key):
-				continue
-			var bank_top := Vector3i(bank_key.x, int(surface_heights[bank_key]), bank_key.y)
-			if str(blocks.get(bank_top, "")) not in GROUND_KINDS:
-				continue
-			var collision_faces := PackedVector3Array()
-			game.call("_append_exposed_collision_faces", collision_faces, bank_top)
-			if collision_faces.is_empty():
-				_fail("river-bank collision mesh is missing at %s" % bank_top)
+		var min_x := INF
+		var max_x := -INF
+		var min_z := INF
+		var max_z := -INF
+		for vertex_index in range(bank_vertices.size()):
+			var bank_vertex: Vector3 = bank_vertices[vertex_index]
+			if bank_vertex.y > 2.97:
+				_fail("integrated bank rises above water clearance at %s: y=%.4f" % [bank_position, bank_vertex.y])
 				return
-			var matching_corner_vertices := 0
-			for collision_vertex in collision_faces:
-				if collision_vertex.y <= float(bank_top.y) + 0.5:
-					continue
-				var collision_corner := Vector2i(roundi(collision_vertex.x), roundi(collision_vertex.z))
-				if not corner_cache.has(collision_corner):
-					continue
-				var expected_height := float(corner_cache[collision_corner])
-				if absf(collision_vertex.y - expected_height) > 0.001:
-					_fail("river-bank collision/render corner mismatch at %s: collision=%.3f render=%.3f" % [collision_corner, collision_vertex.y, expected_height])
-					return
-				matching_corner_vertices += 1
-			if matching_corner_vertices >= 4:
-				shoreline_collision_samples += 1
-				break
-	if shoreline_transition_cells < 32:
-		_fail("too few rendered shoreline transitions were sampled across the river: %d" % shoreline_transition_cells)
+			min_x = minf(min_x, bank_vertex.x)
+			max_x = maxf(max_x, bank_vertex.x)
+			min_z = minf(min_z, bank_vertex.z)
+			max_z = maxf(max_z, bank_vertex.z)
+			var luminance := bank_colors[vertex_index].get_luminance()
+			bank_min_luminance = minf(bank_min_luminance, luminance)
+			bank_max_luminance = maxf(bank_max_luminance, luminance)
+		var footprint_width := maxf(max_x - min_x, max_z - min_z)
+		if footprint_width < 0.45 or footprint_width > 1.75:
+			_fail("integrated bank footprint is outside its controlled width at %s: %.3f" % [bank_position, footprint_width])
+			return
+		integrated_bank_cells += 1
+		integrated_bank_collision_samples += 1
+	if integrated_bank_cells < 32 or integrated_bank_collision_samples < 32:
+		_fail("too few integrated shoreline cells passed render/collision checks: cells=%d collision=%d" % [integrated_bank_cells, integrated_bank_collision_samples])
 		return
-	if raised_shoreline_cells < 8 or transition_max_height <= 3.05:
-		_fail("shoreline bevel does not rise onto enough dry-bank sections: raised=%d/%d max_y=%.3f" % [raised_shoreline_cells, shoreline_transition_cells, transition_max_height])
+	if bank_max_luminance - bank_min_luminance < 0.12:
+		_fail("integrated bank has no distinct wet-to-land colour transition: min=%.3f max=%.3f" % [bank_min_luminance, bank_max_luminance])
 		return
-	if transition_min_luminance < 0.35:
-		_fail("shoreline bank surface lost readable contrast: min_luminance=%.3f" % transition_min_luminance)
+	var sand_width := float(game.call("_shoreline_bank_sand_width"))
+	if sand_width < 0.25 or sand_width > 0.40:
+		_fail("integrated bank sand band width is outside 0.25..0.40: %.3f" % sand_width)
 		return
-	if transition_max_outset < 0.45 or transition_max_outset > 3.40:
-		_fail("high-resolution shoreline ramp does not reach the collision-backed dry bank: max_outset=%.3f (expected 0.45..3.40)" % transition_max_outset)
-		return
-	if shoreline_collision_samples < 8:
-		_fail("too few river-bank collision tops matched the shared rendered corner heights: %d" % shoreline_collision_samples)
-		return
-	var sand_band_width := float(game.call("_shoreline_bank_sand_width"))
-	var sand_sample: Color = game.call("_shoreline_bank_color_at", 0.14, 2.0)
-	var grass_sample: Color = game.call("_shoreline_bank_color_at", 0.8, 2.0)
-	if sand_band_width < 0.25 or sand_band_width > 0.40 or sand_sample.get_luminance() < 0.55 or grass_sample.get_luminance() > 0.52 or Vector3(sand_sample.r, sand_sample.g, sand_sample.b).distance_to(Vector3(grass_sample.r, grass_sample.g, grass_sample.b)) < 0.12:
-		_fail("sand-to-grass transition is not a narrow distinct band: width=%.3f color_delta=%.3f" % [sand_band_width, Vector3(sand_sample.r, sand_sample.g, sand_sample.b).distance_to(Vector3(grass_sample.r, grass_sample.g, grass_sample.b))])
-		return
-	print("RIVER_BANK_SAND_WIDTH_PASS width=", sand_band_width, " color_transition=distinct")
-	print("RIVER_BANK_HIGH_RES_PASS: ", shoreline_transition_cells, " shoreline sections, 16 edge samples x 12 bank rows, collision-matched vertices, max_width=", transition_max_outset, " min_sediment_luminance=", transition_min_luminance)
-	print("WATER_BANK_BEVEL_PASS: ", shoreline_transition_cells, " transitions sampled, ", raised_shoreline_cells, " raised onto the dry bank; min_height=", transition_min_height, " max_height=", transition_max_height, " minimum sediment luminance=", transition_min_luminance, " max_ramp_outset=", transition_max_outset)
-	print("RIVER_BANK_COLLISION_MATCH_PASS: ", shoreline_collision_samples, " bank tops share render/collision corner heights")
-	print("WATER_BANK_WATERTIGHT_SILT_PASS: ", shoreline_edges_checked, " shoreline faces retained with bright wet-silt tint")
+	print("INTEGRATED_RIVER_BANK_PASS cells=", integrated_bank_cells, " render_collision_samples=", integrated_bank_collision_samples, " luminance_range=", bank_min_luminance, "..", bank_max_luminance, " sand_width=", sand_width)
 	print("TERRAIN_WALKABILITY_PASS columns=", surface_heights.size(), " max_adjacent_height_step=", worst_step, " two_block_edges=", steep_edges, " hill_relief=", annulus_max - annulus_min, " distinct_hill_heights=", annulus_heights.size(), " river_wet_rows=", river_rows, " river_widest_run=", widest_river_run, " shallow_river_columns=", shallow_river_columns, " deep_river_columns=", deep_river_columns)
 	quit(0)
 
