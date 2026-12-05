@@ -752,7 +752,15 @@ func _run_checks() -> void:
                     # 1e-10 area-squared floor; keep the stricter voxel-face floor.
                     var minimum_triangle_area_squared := 0.0000000001 if child.name in ["Surface_water", "Surface_wet_silt"] else 0.0001
                     var normal_alignment := geometric_normal.normalized().dot(mesh_normals[ia]) if geometric_normal.length_squared() >= minimum_triangle_area_squared else 1.0
-                    if geometric_normal.length_squared() < minimum_triangle_area_squared or normal_alignment > -0.99:
+                    # Wet-silt is an intentionally sloped, unshaded ribbon. Its
+                    # shared vertices carry UP normals for the colour-only surface,
+                    # so demanding near-parallel geometric normals rejects valid
+                    # bank slopes. Keep strict alignment for flat voxel/water faces;
+                    # for wet-silt, require a non-degenerate downward-facing winding.
+                    var winding_invalid := normal_alignment > -0.99
+                    if child.name == "Surface_wet_silt":
+                        winding_invalid = geometric_normal.y >= -0.0001
+                    if geometric_normal.length_squared() < minimum_triangle_area_squared or winding_invalid:
                         _fail("chunk %s batch %s triangle %d is degenerate or has incorrect outward winding (dot=%.4f minimum_area_squared=%.10f)" % [str(key), child.name, index_offset / 3, normal_alignment, minimum_triangle_area_squared], 65)
                         return
                 var surface_material := child.material_override as StandardMaterial3D
