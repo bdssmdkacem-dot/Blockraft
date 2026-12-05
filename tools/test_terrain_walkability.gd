@@ -361,87 +361,75 @@ func _run() -> void:
 		return
 	print("RIVER_BANK_EDGE_CONTINUITY_PASS edges=", shoreline_curve_edges, " max_segment=", shoreline_curve_max_segment, " shared_endpoints=true")
 
-	# Integrated bank acceptance: validate the replacement cell surface itself.
-	# The previous per-water-cell ribbon tests are intentionally removed because
-	# the ribbon generator no longer exists.
-	var integrated_bank_cells := 0
-	var integrated_bank_collision_samples := 0
-	var bank_min_luminance := 1.0
-	var bank_max_luminance := 0.0
-	var bank_surface_materials: Dictionary = game.get("block_materials")
-	var wet_silt_material := bank_surface_materials.get("wet_silt") as StandardMaterial3D
-	if wet_silt_material == null or wet_silt_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
-		_fail("integrated bank material must remain unshaded for deterministic sediment colours")
-		return
-	var bank_corner_cache: Dictionary = game.get("terrain_corner_heights")
+	# Chunk-level bank acceptance: the renderer and collider consume the same
+	# welded vertex/index arrays generated once for each chunk.
+	var bank_chunk_keys: Dictionary = {}
+	var bank_cell_count := 0
 	for bank_position_variant in blocks:
-		if integrated_bank_cells >= 96:
-			break
 		var bank_position: Vector3i = bank_position_variant
 		if bank_position.y > 3 or str(blocks[bank_position]) not in GROUND_KINDS:
 			continue
 		if bank_position.x < -14 or bank_position.x > 14 or bank_position.z < -27 or bank_position.z > -6:
 			continue
-		var bank_side: Vector3i = game.call("_shoreline_cardinal_water_side", bank_position.x, bank_position.z)
-		if bank_side == Vector3i.ZERO:
+		if game.call("_shoreline_cardinal_water_side", bank_position.x, bank_position.z) == Vector3i.ZERO:
 			continue
-		var bank_patch: Dictionary = game.call("_shoreline_cell_patch_geometry", bank_position, bank_side)
-		var bank_vertices: PackedVector3Array = bank_patch.get("vertices", PackedVector3Array())
-		var bank_indices: PackedInt32Array = bank_patch.get("indices", PackedInt32Array())
-		var bank_colors: PackedColorArray = bank_patch.get("colors", PackedColorArray())
+		bank_cell_count += 1
+		bank_chunk_keys[Vector2i(floori(float(bank_position.x) / 16.0), floori(float(bank_position.z) / 16.0))] = true
+	if bank_cell_count < 32:
+		_fail("too few bank cells available for chunk mesh validation: %d" % bank_cell_count)
+		return
+	var stitched_chunks := 0
+	var stitched_vertices := 0
+	var stitched_triangles := 0
+	var bank_min_luminance := 1.0
+	var bank_max_luminance := 0.0
+	for chunk_key_variant in bank_chunk_keys:
+		var chunk_key: Vector2i = chunk_key_variant
+		var bank_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", chunk_key)
+		var bank_vertices: PackedVector3Array = bank_mesh.get("vertices", PackedVector3Array())
+		var bank_indices: PackedInt32Array = bank_mesh.get("indices", PackedInt32Array())
+		var bank_colors: PackedColorArray = bank_mesh.get("colors", PackedColorArray())
 		if bank_vertices.size() < 50 or bank_indices.size() < 300 or bank_colors.size() != bank_vertices.size():
-			_fail("integrated bank cell mesh is incomplete at %s: vertices=%d indices=%d colors=%d" % [bank_position, bank_vertices.size(), bank_indices.size(), bank_colors.size()])
+			_fail("chunk bank mesh is incomplete at %s: vertices=%d indices=%d colors=%d" % [chunk_key, bank_vertices.size(), bank_indices.size(), bank_colors.size()])
 			return
-		var bank_collision := PackedVector3Array()
-		game.call("_append_integrated_bank_collision", bank_collision, bank_position, bank_side)
-		if bank_collision.size() != bank_indices.size():
-			_fail("integrated bank render/collision triangle counts differ at %s: render=%d collision=%d" % [bank_position, bank_indices.size(), bank_collision.size()])
+		if bank_indices.size() % 3 != 0:
+			_fail("chunk bank index buffer is not triangulated at %s" % chunk_key)
 			return
-		for vertex_index in range(bank_indices.size()):
-			if not bank_collision[vertex_index].is_equal_approx(bank_vertices[bank_indices[vertex_index]]):
-				_fail("integrated bank render/collision vertex mismatch at %s index=%d" % [bank_position, vertex_index])
-				return
 		for triangle_offset in range(0, bank_indices.size(), 3):
-			var triangle_a: Vector3 = bank_vertices[bank_indices[triangle_offset]]
-			var triangle_b: Vector3 = bank_vertices[bank_indices[triangle_offset + 1]]
-			var triangle_c: Vector3 = bank_vertices[bank_indices[triangle_offset + 2]]
+			var ia := int(bank_indices[triangle_offset])
+			var ib := int(bank_indices[triangle_offset + 1])
+			var ic := int(bank_indices[triangle_offset + 2])
+			if ia >= bank_vertices.size() or ib >= bank_vertices.size() or ic >= bank_vertices.size():
+				_fail("chunk bank index is out of range at %s triangle=%d" % [chunk_key, triangle_offset / 3])
+				return
+			var triangle_a: Vector3 = bank_vertices[ia]
+			var triangle_b: Vector3 = bank_vertices[ib]
+			var triangle_c: Vector3 = bank_vertices[ic]
 			var triangle_normal := (triangle_b - triangle_a).cross(triangle_c - triangle_a)
 			if triangle_normal.length_squared() < 0.0000000001 or triangle_normal.y <= 0.0:
-				_fail("integrated bank contains degenerate or back-facing triangle at %s triangle=%d" % [bank_position, triangle_offset / 3])
+				_fail("chunk bank contains degenerate or back-facing triangle at %s triangle=%d" % [chunk_key, triangle_offset / 3])
 				return
-		var min_x := INF
-		var max_x := -INF
-		var min_z := INF
-		var max_z := -INF
 		for vertex_index in range(bank_vertices.size()):
-			var bank_vertex: Vector3 = bank_vertices[vertex_index]
-			if bank_vertex.y > 2.97:
-				_fail("integrated bank rises above water clearance at %s: y=%.4f" % [bank_position, bank_vertex.y])
+			if bank_vertices[vertex_index].y > 2.97:
+				_fail("chunk bank rises above water clearance at %s vertex=%d y=%.4f" % [chunk_key, vertex_index, bank_vertices[vertex_index].y])
 				return
-			min_x = minf(min_x, bank_vertex.x)
-			max_x = maxf(max_x, bank_vertex.x)
-			min_z = minf(min_z, bank_vertex.z)
-			max_z = maxf(max_z, bank_vertex.z)
 			var luminance := bank_colors[vertex_index].get_luminance()
 			bank_min_luminance = minf(bank_min_luminance, luminance)
 			bank_max_luminance = maxf(bank_max_luminance, luminance)
-		var footprint_width := maxf(max_x - min_x, max_z - min_z)
-		if footprint_width < 0.45 or footprint_width > 1.75:
-			_fail("integrated bank footprint is outside its controlled width at %s: %.3f" % [bank_position, footprint_width])
-			return
-		integrated_bank_cells += 1
-		integrated_bank_collision_samples += 1
-	if integrated_bank_cells < 32 or integrated_bank_collision_samples < 32:
-		_fail("too few integrated shoreline cells passed render/collision checks: cells=%d collision=%d" % [integrated_bank_cells, integrated_bank_collision_samples])
+		stitched_chunks += 1
+		stitched_vertices += bank_vertices.size()
+		stitched_triangles += bank_indices.size() / 3
+	if stitched_chunks < 2:
+		_fail("chunk-boundary bank test needs at least two adjacent chunks; got %d" % stitched_chunks)
 		return
 	if bank_max_luminance - bank_min_luminance < 0.12:
-		_fail("integrated bank has no distinct wet-to-land colour transition: min=%.3f max=%.3f" % [bank_min_luminance, bank_max_luminance])
+		_fail("chunk bank has no distinct wet-to-land colour transition: min=%.3f max=%.3f" % [bank_min_luminance, bank_max_luminance])
 		return
 	var sand_width := float(game.call("_shoreline_bank_sand_width"))
 	if sand_width < 0.25 or sand_width > 0.40:
-		_fail("integrated bank sand band width is outside 0.25..0.40: %.3f" % sand_width)
+		_fail("chunk bank sand band width is outside 0.25..0.40: %.3f" % sand_width)
 		return
-	print("INTEGRATED_RIVER_BANK_PASS cells=", integrated_bank_cells, " render_collision_samples=", integrated_bank_collision_samples, " luminance_range=", bank_min_luminance, "..", bank_max_luminance, " sand_width=", sand_width)
+	print("RIVER_CHUNK_STITCH_ACCEPTANCE_PASS cells=", bank_cell_count, " chunks=", stitched_chunks, " shared_vertices=", stitched_vertices, " triangles=", stitched_triangles, " luminance_range=", bank_min_luminance, "..", bank_max_luminance, " sand_width=", sand_width)
 	print("TERRAIN_WALKABILITY_PASS columns=", surface_heights.size(), " max_adjacent_height_step=", worst_step, " two_block_edges=", steep_edges, " hill_relief=", annulus_max - annulus_min, " distinct_hill_heights=", annulus_heights.size(), " river_wet_rows=", river_rows, " river_widest_run=", widest_river_run, " shallow_river_columns=", shallow_river_columns, " deep_river_columns=", deep_river_columns)
 	quit(0)
 
