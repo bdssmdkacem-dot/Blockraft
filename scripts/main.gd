@@ -1234,100 +1234,96 @@ func _shoreline_bank_sand_width() -> float:
 	return WATER_BANK_SAND_WIDTH
 
 
-func _append_shoreline_transition(groups: Dictionary, _start: Vector3, _end: Vector3, inward: Vector3, corner_a: Vector2i, corner_b: Vector2i, water_top: float) -> void:
-	# Build a continuous, finely tessellated ribbon along the curved water edge.
-	# Its height samples the same piecewise-planar terrain surface as collision;
-	# only the narrow wet-silt/sand/grass palette changes across the ribbon.
-	if not groups.has("wet_silt"):
-		groups["wet_silt"] = {"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "colors": PackedColorArray(), "indices": PackedInt32Array()}
-	var group: Dictionary = groups["wet_silt"]
-	var vertices: PackedVector3Array = group["vertices"]
-	var normals: PackedVector3Array = group["normals"]
-	var colors: PackedColorArray = group["colors"]
-	var indices: PackedInt32Array = group["indices"]
-	var water_y := roundi(water_top - 1.0)
-	var shared_a := _water_surface_corner(corner_a, water_y)
-	var shared_b := _water_surface_corner(corner_b, water_y)
-	var inward_direction := inward.normalized()
-	var landward_offset := Vector2i(-signi(roundi(inward_direction.x)), -signi(roundi(inward_direction.z)))
-	if landward_offset == Vector2i.ZERO:
-		return
-	var landward_vector := Vector3(float(landward_offset.x), 0.0, float(landward_offset.y))
-	var land_corner_a := corner_a + landward_offset
-	var land_corner_b := corner_b + landward_offset
-	var land_step := 1
-	# Find the first dry corner pair above the water plane. This determines a
-	# bounded ribbon width; it never expands into a broad beach.
-	for candidate_step in range(2, 7):
-		var candidate_a := corner_a + landward_offset * candidate_step
-		var candidate_b := corner_b + landward_offset * candidate_step
-		if terrain_corner_heights.has(candidate_a) and terrain_corner_heights.has(candidate_b):
-			land_corner_a = candidate_a
-			land_corner_b = candidate_b
-			land_step = candidate_step
-			var candidate_min_height := minf(float(terrain_corner_heights[candidate_a]), float(terrain_corner_heights[candidate_b]))
-			if candidate_min_height >= water_top + 0.08:
-				break
-	var edge_points := _water_surface_edge_points(shared_a, shared_b, landward_offset, WATER_EDGE_BULGE, WATER_EDGE_CURVE_SEGMENTS)
-	if edge_points.size() < 2:
-		return
-	var shoreline_width := clampf(float(land_step), 0.75, 3.25)
-	var cross_segments := WATER_BANK_CROSS_SEGMENTS
-	var rows: Array[PackedVector3Array] = []
-	var row_colors: Array[PackedColorArray] = []
-	for cross_index in range(cross_segments + 1):
-		var across_t := float(cross_index) / float(cross_segments)
-		var row := PackedVector3Array()
-		var row_palette := PackedColorArray()
+func _shoreline_cardinal_water_side(x: int, z: int) -> Vector3i:
+	for side in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
+		if _column_contains_water(x + side.x, z + side.z):
+			return side
+	return Vector3i.ZERO
+
+
+func _shoreline_cell_patch_geometry(pos: Vector3i, water_side: Vector3i) -> Dictionary:
+	# Replace the exposed voxel top with a single cell-owned bank surface.
+	# Its water edge is sampled from the same global contour as the water mesh;
+	# the inland edge terminates exactly on this cell's opposite grid boundary.
+	var water_y := 2
+	var corner_a := Vector2i(pos.x, pos.z)
+	var corner_b := Vector2i(pos.x, pos.z + 1)
+	if water_side == Vector3i.RIGHT:
+		corner_a = Vector2i(pos.x + 1, pos.z + 1)
+		corner_b = Vector2i(pos.x + 1, pos.z)
+	elif water_side == Vector3i.FORWARD:
+		corner_a = Vector2i(pos.x + 1, pos.z)
+		corner_b = Vector2i(pos.x, pos.z)
+	elif water_side == Vector3i.BACK:
+		corner_a = Vector2i(pos.x, pos.z + 1)
+		corner_b = Vector2i(pos.x + 1, pos.z + 1)
+	var inward := Vector2i(-water_side.x, -water_side.z)
+	var edge_start := _water_surface_corner(corner_a, water_y)
+	var edge_end := _water_surface_corner(corner_b, water_y)
+	var edge_points := _water_surface_edge_points(edge_start, edge_end, inward, WATER_EDGE_BULGE, WATER_EDGE_CURVE_SEGMENTS)
+	var across_segments := 4
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for across_index in range(across_segments + 1):
+		var across := float(across_index) / float(across_segments)
 		for edge_point_variant in edge_points:
 			var edge_point: Vector3 = edge_point_variant
-			var sample_point := edge_point + landward_vector * (shoreline_width * across_t)
-			sample_point.y = _terrain_collision_height_at(sample_point.x, sample_point.z) + 0.012
-			row.append(sample_point)
-			var across_distance := shoreline_width * across_t
-			row_palette.append(_shoreline_bank_color_at(across_distance, shoreline_width))
-		rows.append(row)
-		row_colors.append(row_palette)
-	# Reuse each grid vertex across its neighbouring triangles. The earlier
-	# per-triangle expansion multiplied vertex memory by six on every bank edge.
-	var patch_base := vertices.size()
-	for row_index in range(cross_segments + 1):
-		for segment_index in range(edge_points.size()):
-			vertices.append(rows[row_index][segment_index])
+			var point := edge_point + Vector3(float(inward.x), 0.0, float(inward.y)) * across
+			var land_height := maxf(edge_point.y - 0.035, _terrain_collision_height_at(point.x, point.z) + 0.012)
+			point.y = lerpf(edge_point.y - 0.035, land_height, across)
+			vertices.append(point)
 			normals.append(Vector3.UP)
-			colors.append(row_colors[row_index][segment_index])
-	for band in range(cross_segments):
-		for segment in range(edge_points.size() - 1):
-			var a_index := patch_base + band * edge_points.size() + segment
-			var b_index := a_index + 1
-			var d_index := a_index + edge_points.size()
-			var c_index := d_index + 1
-			# Shoreline edge orientation changes with the water-cell side. Build
-			# both triangles from the actual shared vertices and normalize their
-			# winding to the authored upward surface normal before they are sent
-			# to either the renderer or the shared concave collision mesh.
-			var a_vertex: Vector3 = vertices[a_index]
-			var b_vertex: Vector3 = vertices[b_index]
-			var c_vertex: Vector3 = vertices[c_index]
-			var d_vertex: Vector3 = vertices[d_index]
-			# Godot's indexed surface front-face convention requires the vertex
-			# cross product to oppose the authored UP normal in this mesh pipeline.
-			# Swap the second and third index whenever the geometric normal points
-			# upward; this keeps render normals and the collision triangle winding
-			# consistent with the terrain batches accepted by the gameplay gate.
-			if (b_vertex - a_vertex).cross(c_vertex - a_vertex).y < 0.0:
-				indices.append_array(PackedInt32Array([a_index, b_index, c_index]))
-			else:
-				indices.append_array(PackedInt32Array([a_index, c_index, b_index]))
-			if (c_vertex - a_vertex).cross(d_vertex - a_vertex).y < 0.0:
-				indices.append_array(PackedInt32Array([a_index, c_index, d_index]))
-			else:
-				indices.append_array(PackedInt32Array([a_index, d_index, c_index]))
-	group["vertices"] = vertices
-	group["normals"] = normals
-	group["colors"] = colors
-	group["indices"] = indices
+			colors.append(_shoreline_bank_color_at(across, 1.0))
+	var edge_count := edge_points.size()
+	for across_index in range(across_segments):
+		for edge_index in range(edge_count - 1):
+			var a := across_index * edge_count + edge_index
+			var b := a + 1
+			var d := a + edge_count
+			var c := d + 1
+			var first_normal := (vertices[b] - vertices[a]).cross(vertices[c] - vertices[a])
+			var second_normal := (vertices[c] - vertices[a]).cross(vertices[d] - vertices[a])
+			if first_normal.length_squared() > 0.0000000001:
+				if first_normal.y < 0.0:
+					indices.append_array(PackedInt32Array([a, b, c]))
+				else:
+					indices.append_array(PackedInt32Array([a, c, b]))
+			if second_normal.length_squared() > 0.0000000001:
+				if second_normal.y < 0.0:
+					indices.append_array(PackedInt32Array([a, c, d]))
+				else:
+					indices.append_array(PackedInt32Array([a, d, c]))
+	return {"vertices": vertices, "normals": normals, "colors": colors, "indices": indices}
+
+
+func _append_integrated_bank_render(groups: Dictionary, pos: Vector3i, water_side: Vector3i) -> void:
+	var patch := _shoreline_cell_patch_geometry(pos, water_side)
+	var vertices: PackedVector3Array = patch["vertices"]
+	var normals: PackedVector3Array = patch["normals"]
+	var colors: PackedColorArray = patch["colors"]
+	var indices: PackedInt32Array = patch["indices"]
+	if indices.is_empty():
+		return
+	var group: Dictionary = groups.get("wet_silt", {"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "colors": PackedColorArray(), "indices": PackedInt32Array()})
+	var base_index := (group["vertices"] as PackedVector3Array).size()
+	group["vertices"] = (group["vertices"] as PackedVector3Array) + vertices
+	group["normals"] = (group["normals"] as PackedVector3Array) + normals
+	group["colors"] = (group["colors"] as PackedColorArray) + colors
+	var rebased := PackedInt32Array()
+	for index in indices:
+		rebased.append(base_index + int(index))
+	group["indices"] = (group["indices"] as PackedInt32Array) + rebased
 	groups["wet_silt"] = group
+
+
+func _append_integrated_bank_collision(faces: PackedVector3Array, pos: Vector3i, water_side: Vector3i) -> void:
+	var patch := _shoreline_cell_patch_geometry(pos, water_side)
+	var vertices: PackedVector3Array = patch["vertices"]
+	var indices: PackedInt32Array = patch["indices"]
+	for triangle_offset in range(0, indices.size(), 3):
+		faces.append_array(PackedVector3Array([vertices[indices[triangle_offset]], vertices[indices[triangle_offset + 1]], vertices[indices[triangle_offset + 2]]]))
 
 
 func _water_surface_corner(corner: Vector2i, water_y: int) -> Vector3:
@@ -1547,18 +1543,6 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		group["indices"] = indices + water_indices
 		groups[kind] = group
 		var water_top := y + 1.0
-		var left_land := Vector2i(pos.x - 1, pos.z)
-		if str(blocks.get(pos + Vector3i(-1, 0, 0), "")) != "water" and terrain_surface_heights.has(left_land):
-			_append_shoreline_transition(groups, Vector3(x, 0.0, z), Vector3(x, 0.0, z + 1.0), Vector3(0.65, 0.0, 0.0), Vector2i(pos.x, pos.z), Vector2i(pos.x, pos.z + 1), water_top)
-		var right_land := Vector2i(pos.x + 1, pos.z)
-		if str(blocks.get(pos + Vector3i(1, 0, 0), "")) != "water" and terrain_surface_heights.has(right_land):
-			_append_shoreline_transition(groups, Vector3(x + 1.0, 0.0, z + 1.0), Vector3(x + 1.0, 0.0, z), Vector3(-0.65, 0.0, 0.0), Vector2i(pos.x + 1, pos.z + 1), Vector2i(pos.x + 1, pos.z), water_top)
-		var north_land := Vector2i(pos.x, pos.z - 1)
-		if str(blocks.get(pos + Vector3i(0, 0, -1), "")) != "water" and terrain_surface_heights.has(north_land):
-			_append_shoreline_transition(groups, Vector3(x + 1.0, 0.0, z), Vector3(x, 0.0, z), Vector3(0.0, 0.0, 0.65), Vector2i(pos.x + 1, pos.z), Vector2i(pos.x, pos.z), water_top)
-		var south_land := Vector2i(pos.x, pos.z + 1)
-		if str(blocks.get(pos + Vector3i(0, 0, 1), "")) != "water" and terrain_surface_heights.has(south_land):
-			_append_shoreline_transition(groups, Vector3(x, 0.0, z + 1.0), Vector3(x + 1.0, 0.0, z + 1.0), Vector3(0.0, 0.0, -0.65), Vector2i(pos.x, pos.z + 1), Vector2i(pos.x + 1, pos.z + 1), water_top)
 		return
 	var terrain_column := Vector2i(pos.x, pos.z)
 	var smooth_surface := kind in TERRAIN_SURFACE_KINDS and terrain_surface_heights.has(terrain_column) and is_equal_approx(float(terrain_surface_heights[terrain_column]), y + 1.0)
@@ -1699,28 +1683,10 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		# The wet edge stays silt-coloured while the landward edge returns toward
 		# the original grass/sand tint, avoiding a uniform pale one-cell shelf.
 		if wet_shore_face and normal.y > 0.5:
-			# Keep the landward side grounded in a deep meadow tone, while the
-			# water-facing vertices move to a lighter olive silt. This prevents
-			# the native brown dirt top from showing through as a tan shoreline.
-			var land_tint := Color("#506746")
-			var edge_tint := land_tint.lerp(tint, 0.92)
-			var inner_tint := land_tint
-			color_a = inner_tint
-			color_b = inner_tint
-			color_c = inner_tint
-			color_d = inner_tint
-			if wet_shore_offset == Vector3i.LEFT:
-				color_a = edge_tint
-				color_b = edge_tint
-			elif wet_shore_offset == Vector3i.RIGHT:
-				color_c = edge_tint
-				color_d = edge_tint
-			elif wet_shore_offset == Vector3i.FORWARD:
-				color_a = edge_tint
-				color_d = edge_tint
-			elif wet_shore_offset == Vector3i.BACK:
-				color_b = edge_tint
-				color_c = edge_tint
+			# The old top quad is removed and replaced by the integrated bank cell
+			# patch. No overlay ribbon remains above the block surface.
+			_append_integrated_bank_render(groups, pos, wet_shore_offset)
+			continue
 		if kind == "water" and normal.y > 0.5:
 			var shore_tint := Color("#668c83")
 			if str(blocks.get(pos + Vector3i(-1, 0, 0), "")) != "water":
@@ -1862,6 +1828,10 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	var kind := str(blocks.get(pos, ""))
 	var terrain_column := Vector2i(pos.x, pos.z)
 	var smooth_surface := kind in TERRAIN_SURFACE_KINDS and terrain_surface_heights.has(terrain_column) and is_equal_approx(float(terrain_surface_heights[terrain_column]), y + 1.0)
+	var bank_side := _shoreline_cardinal_water_side(pos.x, pos.z) if smooth_surface and pos.y <= 3 else Vector3i.ZERO
+	var integrated_bank := bank_side != Vector3i.ZERO
+	if integrated_bank:
+		_append_integrated_bank_collision(faces, pos, bank_side)
 	# Build only boundary faces. The smoothed render top and collision top use
 	# the same shared corner heights, so the player does not float or sink.
 	# Water-facing vertical collision walls are intentionally omitted. Their
@@ -1873,7 +1843,7 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	if not blocks.has(pos + Vector3i(-1, 0, 0)) and not (kind in TERRAIN_SURFACE_KINDS and _bank_face_has_direct_water_neighbor(pos.x, pos.z, Vector3i.LEFT)):
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y, z + 1), Vector3(x, y + 1, z + 1), Vector3(x, y + 1, z), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(0, 1, 0)) or str(blocks.get(pos + Vector3i(0, 1, 0), "")) == "water":
+	if not integrated_bank and (not blocks.has(pos + Vector3i(0, 1, 0)) or str(blocks.get(pos + Vector3i(0, 1, 0), "")) == "water"):
 		_append_surface_aware_collision_quad(faces, Vector3(x, y + 1, z), Vector3(x, y + 1, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y + 1, z), smooth_surface, y)
 		count += 1
 	if not blocks.has(pos + Vector3i(0, -1, 0)) or str(blocks.get(pos + Vector3i(0, -1, 0), "")) == "water":
