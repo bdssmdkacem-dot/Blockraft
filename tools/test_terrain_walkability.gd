@@ -401,6 +401,14 @@ func _run() -> void:
 			if not bank_collision[vertex_index].is_equal_approx(bank_vertices[bank_indices[vertex_index]]):
 				_fail("integrated bank render/collision vertex mismatch at %s index=%d" % [bank_position, vertex_index])
 				return
+		for triangle_offset in range(0, bank_indices.size(), 3):
+			var triangle_a: Vector3 = bank_vertices[bank_indices[triangle_offset]]
+			var triangle_b: Vector3 = bank_vertices[bank_indices[triangle_offset + 1]]
+			var triangle_c: Vector3 = bank_vertices[bank_indices[triangle_offset + 2]]
+			var triangle_normal := (triangle_b - triangle_a).cross(triangle_c - triangle_a)
+			if triangle_normal.length_squared() < 0.0000000001 or triangle_normal.y <= 0.0:
+				_fail("integrated bank contains degenerate or back-facing triangle at %s triangle=%d" % [bank_position, triangle_offset / 3])
+				return
 		var min_x := INF
 		var max_x := -INF
 		var min_z := INF
