@@ -1271,7 +1271,7 @@ func _shoreline_cell_patch_geometry(pos: Vector3i, water_side: Vector3i) -> Dict
 		for edge_point_variant in edge_points:
 			var edge_point: Vector3 = edge_point_variant
 			var point := edge_point + Vector3(float(inward.x), 0.0, float(inward.y)) * across
-			var land_height := maxf(edge_point.y - 0.035, _terrain_collision_height_at(point.x, point.z) + 0.012)
+			var land_height := _terrain_collision_height_at(point.x, point.z) + 0.012
 			point.y = lerpf(edge_point.y - 0.035, land_height, across)
 			vertices.append(point)
 			normals.append(Vector3.UP)
@@ -1647,7 +1647,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		# column into the dedicated unshaded silt batch.
 		var wet_shore_face := false
 		var wet_shore_offset := Vector3i.ZERO
-		if kind in TERRAIN_SURFACE_KINDS and normal.y > 0.5 and pos.y <= 3 and _terrain_top_touches_water(pos.x, pos.z):
+		if kind in TERRAIN_SURFACE_KINDS and normal.y > 0.5 and pos.y <= 3 and _shoreline_cardinal_water_side(pos.x, pos.z) != Vector3i.ZERO:
 			wet_shore_face = true
 			# Prefer a cardinal wet edge for the vertex gradient. If the only
 			# contact is diagonal, choose its dominant axis consistently.
