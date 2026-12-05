@@ -357,48 +357,63 @@ func _run_checks() -> void:
         return
     print("WATER_LOCAL_CONTINUITY_PASS: primary river centreline is continuous outside the protected dry spawn pad")
 
-    # Shoreline sediment must never be drawn above the water plane: opaque
-    # bevel triangles above y=3.0 masked water cells and appeared as blue gaps.
-    var bevel_groups: Dictionary = {}
-    scene.call("_append_shoreline_transition", bevel_groups, Vector3(100.0, 0.0, 100.0), Vector3(100.0, 0.0, 101.0), Vector3(0.65, 0.0, 0.0), Vector2i(100, 100), Vector2i(100, 101), 3.0)
-    var bevel_vertices: PackedVector3Array = bevel_groups.get("wet_silt", {}).get("vertices", PackedVector3Array())
-    var bevel_indices: PackedInt32Array = bevel_groups.get("wet_silt", {}).get("indices", PackedInt32Array())
-    var bevel_colors: PackedColorArray = bevel_groups.get("wet_silt", {}).get("colors", PackedColorArray())
-    if bevel_vertices.size() < 200 or bevel_indices.size() < 1000 or bevel_colors.size() != bevel_vertices.size():
-        _fail("high-resolution shoreline grid is incomplete: vertices=%d indices=%d colors=%d" % [bevel_vertices.size(), bevel_indices.size(), bevel_colors.size()], 89)
+    # The shoreline is now an integrated replacement for the terrain top,
+    # not a ribbon overlaid on voxel faces. Exercise one real cardinal bank cell
+    # and require render and collision to consume the exact same indexed triangles.
+    var bank_water_fixture := Vector3i(99, 2, 100)
+    var bank_land_fixture := Vector3i(100, 2, 100)
+    scene.blocks[bank_water_fixture] = "water"
+    scene.blocks[bank_land_fixture] = "grass"
+    for corner in [Vector2i(100, 100), Vector2i(100, 101), Vector2i(101, 100), Vector2i(101, 101)]:
+        scene.terrain_corner_heights[corner] = 2.84
+    var bank_groups: Dictionary = {}
+    scene.call("_append_integrated_bank_render", bank_groups, bank_land_fixture, Vector3i.LEFT)
+    var bank_group: Dictionary = bank_groups.get("wet_silt", {})
+    var bank_vertices: PackedVector3Array = bank_group.get("vertices", PackedVector3Array())
+    var bank_indices: PackedInt32Array = bank_group.get("indices", PackedInt32Array())
+    var bank_colors: PackedColorArray = bank_group.get("colors", PackedColorArray())
+    var bank_collision_faces := PackedVector3Array()
+    scene.call("_append_integrated_bank_collision", bank_collision_faces, bank_land_fixture, Vector3i.LEFT)
+    if bank_vertices.size() < 50 or bank_indices.size() < 300 or bank_colors.size() != bank_vertices.size():
+        _fail("integrated shoreline cell surface is incomplete: vertices=%d indices=%d colors=%d" % [bank_vertices.size(), bank_indices.size(), bank_colors.size()], 89)
         return
+    if bank_collision_faces.size() != bank_indices.size():
+        _fail("integrated shoreline render/collision triangle counts differ: render=%d collision=%d" % [bank_indices.size(), bank_collision_faces.size()], 90)
+        return
+    for face_index in range(bank_indices.size()):
+        if not bank_collision_faces[face_index].is_equal_approx(bank_vertices[bank_indices[face_index]]):
+            _fail("integrated shoreline collision diverges from rendered bank vertex %d" % face_index, 91)
+            return
     var has_wet_band := false
     var has_sand_band := false
     var has_grass_band := false
-    for bevel_color in bevel_colors:
-        if bevel_color.r > 0.45 and bevel_color.r < 0.65:
-            has_wet_band = true
-        if bevel_color.r > 0.65 and bevel_color.g > 0.55:
-            has_sand_band = true
-        if bevel_color.r < 0.45 and bevel_color.g > 0.35:
-            has_grass_band = true
-    if not has_wet_band or not has_sand_band or not has_grass_band:
-        _fail("shoreline grid is missing a wet/sand/grass colour band: wet=%s sand=%s grass=%s" % [has_wet_band, has_sand_band, has_grass_band], 89)
-        return
-    print("WATER_SHORELINE_BANDS_PASS: shared high-res grid carries wet/sand/grass bands; vertices=", bevel_vertices.size(), " triangles=", bevel_indices.size() / 3)
-    for bevel_vertex in bevel_vertices:
-        if bevel_vertex.y > 2.97:
-            _fail("shoreline bevel overlaps the visible water plane: y=%f" % bevel_vertex.y, 90)
-            return
-    print("WATER_SHORELINE_CLEARANCE_PASS: opaque sediment bevel remains below the y=3 water plane")
-    # The shoreline transition must remain a narrow wet-to-grass ribbon rather
-    # than a broad pale shelf. The fixture has a one-cell dry step and should
-    # never extend more than 0.45 world units from the water contour.
     var shoreline_min_x := INF
     var shoreline_max_x := -INF
-    for shoreline_vertex in bevel_vertices:
-        shoreline_min_x = minf(shoreline_min_x, shoreline_vertex.x)
-        shoreline_max_x = maxf(shoreline_max_x, shoreline_vertex.x)
+    for bank_color in bank_colors:
+        if bank_color.r > 0.45 and bank_color.r < 0.65:
+            has_wet_band = true
+        if bank_color.r > 0.65 and bank_color.g > 0.55:
+            has_sand_band = true
+        if bank_color.r < 0.45 and bank_color.g > 0.35:
+            has_grass_band = true
+    for bank_vertex in bank_vertices:
+        if bank_vertex.y > 2.97:
+            _fail("integrated bank surface overlaps the visible water plane: y=%f" % bank_vertex.y, 92)
+            return
+        shoreline_min_x = minf(shoreline_min_x, bank_vertex.x)
+        shoreline_max_x = maxf(shoreline_max_x, bank_vertex.x)
+    if not has_wet_band or not has_sand_band or not has_grass_band:
+        _fail("integrated bank is missing wet/sand/grass bands: wet=%s sand=%s grass=%s" % [has_wet_band, has_sand_band, has_grass_band], 93)
+        return
     var shoreline_ramp_width := shoreline_max_x - shoreline_min_x
     if shoreline_ramp_width < 0.45 or shoreline_ramp_width > 1.70:
-        _fail("shoreline bank ramp is outside the controlled gradual width (0.45..1.70): width=%.4f" % shoreline_ramp_width, 100)
+        _fail("integrated bank cell width is outside the controlled range (0.45..1.70): width=%.4f" % shoreline_ramp_width, 94)
         return
-    print("WATER_SHORELINE_WIDTH_PASS: gradual wet-to-grass bank ramp width=%.3f (0.45..1.70)" % shoreline_ramp_width)
+    scene.blocks.erase(bank_water_fixture)
+    scene.blocks.erase(bank_land_fixture)
+    for corner in [Vector2i(100, 100), Vector2i(100, 101), Vector2i(101, 100), Vector2i(101, 101)]:
+        scene.terrain_corner_heights.erase(corner)
+    print("INTEGRATED_BANK_SURFACE_PASS: render/collision share ", bank_indices.size() / 3, " triangles; wet/sand/grass bands and water clearance verified")
 
     # The smoothed dry-bank mesh must never rise above the fixed water
     # surface at any corner shared with an actual generated water column.
