@@ -364,25 +364,24 @@ func _run_checks() -> void:
     var bank_land_fixture := Vector3i(100, 2, 100)
     scene.blocks[bank_water_fixture] = "water"
     scene.blocks[bank_land_fixture] = "grass"
+    scene.terrain_surface_heights[Vector2i(100, 100)] = 3.0
     for corner in [Vector2i(100, 100), Vector2i(100, 101), Vector2i(101, 100), Vector2i(101, 101)]:
         scene.terrain_corner_heights[corner] = 2.84
-    var bank_groups: Dictionary = {}
-    scene.call("_append_integrated_bank_render", bank_groups, bank_land_fixture, Vector3i.LEFT)
-    var bank_group: Dictionary = bank_groups.get("wet_silt", {})
-    var bank_vertices: PackedVector3Array = bank_group.get("vertices", PackedVector3Array())
-    var bank_indices: PackedInt32Array = bank_group.get("indices", PackedInt32Array())
-    var bank_colors: PackedColorArray = bank_group.get("colors", PackedColorArray())
+    var bank_mesh: Dictionary = scene.call("_build_chunk_integrated_bank_surface", Vector2i(6, 6))
+    var bank_vertices: PackedVector3Array = bank_mesh.get("vertices", PackedVector3Array())
+    var bank_indices: PackedInt32Array = bank_mesh.get("indices", PackedInt32Array())
+    var bank_colors: PackedColorArray = bank_mesh.get("colors", PackedColorArray())
     var bank_collision_faces := PackedVector3Array()
-    scene.call("_append_integrated_bank_collision", bank_collision_faces, bank_land_fixture, Vector3i.LEFT)
+    var bank_collision_triangles: int = scene.call("_append_chunk_bank_collision", bank_collision_faces, bank_mesh)
     if bank_vertices.size() < 50 or bank_indices.size() < 300 or bank_colors.size() != bank_vertices.size():
-        _fail("integrated shoreline cell surface is incomplete: vertices=%d indices=%d colors=%d" % [bank_vertices.size(), bank_indices.size(), bank_colors.size()], 89)
+        _fail("stitched chunk shoreline mesh is incomplete: vertices=%d indices=%d colors=%d" % [bank_vertices.size(), bank_indices.size(), bank_colors.size()], 89)
         return
-    if bank_collision_faces.size() != bank_indices.size():
-        _fail("integrated shoreline render/collision triangle counts differ: render=%d collision=%d" % [bank_indices.size(), bank_collision_faces.size()], 90)
+    if bank_collision_triangles * 3 != bank_indices.size() or bank_collision_faces.size() != bank_indices.size():
+        _fail("stitched shoreline render/collision triangle counts differ: render=%d collision=%d" % [bank_indices.size(), bank_collision_faces.size()], 90)
         return
     for face_index in range(bank_indices.size()):
         if not bank_collision_faces[face_index].is_equal_approx(bank_vertices[bank_indices[face_index]]):
-            _fail("integrated shoreline collision diverges from rendered bank vertex %d" % face_index, 91)
+            _fail("stitched shoreline collision diverges from rendered bank vertex %d" % face_index, 91)
             return
     var has_wet_band := false
     var has_sand_band := false
@@ -398,25 +397,24 @@ func _run_checks() -> void:
             has_grass_band = true
     for bank_vertex in bank_vertices:
         if bank_vertex.y > 2.97:
-            _fail("integrated bank surface overlaps the visible water plane: y=%f" % bank_vertex.y, 92)
+            _fail("stitched bank surface overlaps the visible water plane: y=%f" % bank_vertex.y, 92)
             return
         shoreline_min_x = minf(shoreline_min_x, bank_vertex.x)
         shoreline_max_x = maxf(shoreline_max_x, bank_vertex.x)
     if not has_wet_band or not has_sand_band or not has_grass_band:
-        _fail("integrated bank is missing wet/sand/grass bands: wet=%s sand=%s grass=%s" % [has_wet_band, has_sand_band, has_grass_band], 93)
+        _fail("stitched bank is missing wet/sand/grass bands: wet=%s sand=%s grass=%s" % [has_wet_band, has_sand_band, has_grass_band], 93)
         return
     var shoreline_ramp_width := shoreline_max_x - shoreline_min_x
     if shoreline_ramp_width < 0.45 or shoreline_ramp_width > 1.70:
-        _fail("integrated bank cell width is outside the controlled range (0.45..1.70): width=%.4f" % shoreline_ramp_width, 94)
+        _fail("stitched bank fixture width is outside the controlled range (0.45..1.70): width=%.4f" % shoreline_ramp_width, 94)
         return
     scene.blocks.erase(bank_water_fixture)
     scene.blocks.erase(bank_land_fixture)
+    scene.terrain_surface_heights.erase(Vector2i(100, 100))
     for corner in [Vector2i(100, 100), Vector2i(100, 101), Vector2i(101, 100), Vector2i(101, 101)]:
         scene.terrain_corner_heights.erase(corner)
-    print("INTEGRATED_BANK_SURFACE_PASS: render/collision share ", bank_indices.size() / 3, " triangles; wet/sand/grass bands and water clearance verified")
+    print("CHUNK_BANK_SURFACE_PASS: render/collision share ", bank_indices.size() / 3, " triangles; wet/sand/grass bands and water clearance verified")
 
-    # The smoothed dry-bank mesh must never rise above the fixed water
-    # surface at any corner shared with an actual generated water column.
     var checked_river_edge_corners := 0
     for water_variant in scene.blocks.keys():
         var water_cell: Vector3i = water_variant
