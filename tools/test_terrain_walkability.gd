@@ -429,8 +429,35 @@ func _run() -> void:
 		stitched_chunks += 1
 		stitched_vertices += bank_vertices.size()
 		stitched_triangles += bank_indices.size() / 3
+	var shared_chunk_boundary_vertices := 0
+	for chunk_key_variant in bank_chunk_keys:
+		var chunk_key: Vector2i = chunk_key_variant
+		for neighbour_offset in [Vector2i(1, 0), Vector2i(0, 1)]:
+			var neighbour_key := chunk_key + neighbour_offset
+			if not bank_chunk_keys.has(neighbour_key):
+				continue
+			var first_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", chunk_key)
+			var second_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", neighbour_key)
+			var first_vertices: PackedVector3Array = first_mesh["vertices"]
+			var second_vertices: PackedVector3Array = second_mesh["vertices"]
+			var boundary_coordinate := float((chunk_key.x + 1) * 16) if neighbour_offset.x != 0 else float((chunk_key.y + 1) * 16)
+			var first_boundary: Dictionary = {}
+			for point in first_vertices:
+				var on_boundary := is_equal_approx(point.x, boundary_coordinate) if neighbour_offset.x != 0 else is_equal_approx(point.z, boundary_coordinate)
+				if on_boundary:
+					first_boundary[Vector3i(roundi(point.x * 10000.0), roundi(point.y * 10000.0), roundi(point.z * 10000.0))] = true
+			for point in second_vertices:
+				var on_boundary := is_equal_approx(point.x, boundary_coordinate) if neighbour_offset.x != 0 else is_equal_approx(point.z, boundary_coordinate)
+				if not on_boundary:
+					continue
+				var point_key := Vector3i(roundi(point.x * 10000.0), roundi(point.y * 10000.0), roundi(point.z * 10000.0))
+				if first_boundary.has(point_key):
+					shared_chunk_boundary_vertices += 1
 	if stitched_chunks < 2:
 		_fail("chunk-boundary bank test needs at least two adjacent chunks; got %d" % stitched_chunks)
+		return
+	if shared_chunk_boundary_vertices < 2:
+		_fail("adjacent chunk bank meshes do not share enough exact boundary vertices: %d" % shared_chunk_boundary_vertices)
 		return
 	if bank_max_luminance - bank_min_luminance < 0.12:
 		_fail("chunk bank has no distinct wet-to-land colour transition: min=%.3f max=%.3f" % [bank_min_luminance, bank_max_luminance])
