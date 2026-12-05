@@ -1068,12 +1068,24 @@ func _load_chunk(ck: Vector2i) -> void:
 	# receives the mesh, so internal cell seams share indexed vertices.
 	var bank_surface := _build_chunk_integrated_bank_surface(ck)
 	if not (bank_surface["indices"] as PackedInt32Array).is_empty():
-		var bank_group := {
-			"vertices": bank_surface["vertices"],
-			"normals": bank_surface["normals"],
-			"colors": bank_surface["colors"],
-			"indices": bank_surface["indices"]
-		}
+		var bank_group: Dictionary = render_groups.get("wet_silt", {
+			"vertices": PackedVector3Array(),
+			"normals": PackedVector3Array(),
+			"colors": PackedColorArray(),
+			"indices": PackedInt32Array()
+		})
+		var existing_bank_vertices: PackedVector3Array = bank_group["vertices"]
+		var existing_bank_normals: PackedVector3Array = bank_group["normals"]
+		var existing_bank_colors: PackedColorArray = bank_group["colors"]
+		var existing_bank_indices: PackedInt32Array = bank_group["indices"]
+		var bank_base_index := existing_bank_vertices.size()
+		var rebased_bank_indices := PackedInt32Array()
+		for bank_index in bank_surface["indices"]:
+			rebased_bank_indices.append(bank_base_index + int(bank_index))
+		bank_group["vertices"] = existing_bank_vertices + (bank_surface["vertices"] as PackedVector3Array)
+		bank_group["normals"] = existing_bank_normals + (bank_surface["normals"] as PackedVector3Array)
+		bank_group["colors"] = existing_bank_colors + (bank_surface["colors"] as PackedColorArray)
+		bank_group["indices"] = existing_bank_indices + rebased_bank_indices
 		render_groups["wet_silt"] = bank_group
 		var bank_vertices: PackedVector3Array = bank_surface["vertices"]
 		var bank_indices: PackedInt32Array = bank_surface["indices"]
