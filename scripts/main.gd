@@ -1660,7 +1660,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		# column into the dedicated unshaded silt batch.
 		var wet_shore_face := false
 		var wet_shore_offset := Vector3i.ZERO
-		if kind in TERRAIN_SURFACE_KINDS and normal.y > 0.5 and pos.y <= 3 and _shoreline_cardinal_water_side(pos.x, pos.z) != Vector3i.ZERO:
+		if smooth_surface and kind in TERRAIN_SURFACE_KINDS and normal.y > 0.5 and pos.y <= 3 and _shoreline_cardinal_water_side(pos.x, pos.z) != Vector3i.ZERO:
 			wet_shore_face = true
 			# Prefer a cardinal wet edge for the vertex gradient. If the only
 			# contact is diagonal, choose its dominant axis consistently.
