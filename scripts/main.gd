@@ -1077,18 +1077,7 @@ func _load_chunk(ck: Vector2i) -> void:
 		render_groups["wet_silt"] = bank_group
 		var bank_vertices: PackedVector3Array = bank_surface["vertices"]
 		var bank_indices: PackedInt32Array = bank_surface["indices"]
-		var bank_triangle_count := 0
-		for triangle_offset in range(0, bank_indices.size(), 3):
-			var ia := int(bank_indices[triangle_offset])
-			var ib := int(bank_indices[triangle_offset + 1])
-			var ic := int(bank_indices[triangle_offset + 2])
-			var va: Vector3 = bank_vertices[ia]
-			var vb: Vector3 = bank_vertices[ib]
-			var vc: Vector3 = bank_vertices[ic]
-			if (vb - va).cross(vc - va).length_squared() < 0.0000000001:
-				continue
-			collision_faces.append_array(PackedVector3Array([va, vb, vc]))
-			bank_triangle_count += 1
+		var bank_triangle_count := _append_chunk_bank_collision(collision_faces, bank_surface)
 		print("RIVER_CHUNK_BANK_STITCH_PASS chunk=", root.name, " shared_vertices=", bank_vertices.size(), " triangles=", bank_triangle_count)
 	var render_triangles := 0
 	var render_vertex_bytes := 0
@@ -1358,6 +1347,23 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 			for patch_index in patch_indices:
 				indices.append(remap[int(patch_index)])
 	return {"vertices": vertices, "normals": normals, "colors": colors, "indices": indices}
+
+
+func _append_chunk_bank_collision(faces: PackedVector3Array, bank_surface: Dictionary) -> int:
+	# Collision is emitted from the exact indexed mesh arrays assigned to the
+	# chunk renderer; there is no second surface reconstruction path.
+	var vertices: PackedVector3Array = bank_surface.get("vertices", PackedVector3Array())
+	var indices: PackedInt32Array = bank_surface.get("indices", PackedInt32Array())
+	var triangle_count := 0
+	for triangle_offset in range(0, indices.size(), 3):
+		var a: Vector3 = vertices[indices[triangle_offset]]
+		var b: Vector3 = vertices[indices[triangle_offset + 1]]
+		var c: Vector3 = vertices[indices[triangle_offset + 2]]
+		if (b - a).cross(c - a).length_squared() < 0.0000000001:
+			continue
+		faces.append_array(PackedVector3Array([a, b, c]))
+		triangle_count += 1
+	return triangle_count
 
 
 func _water_surface_corner(corner: Vector2i, water_y: int) -> Vector3:
