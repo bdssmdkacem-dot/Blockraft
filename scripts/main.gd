@@ -1063,19 +1063,25 @@ func _load_chunk(ck: Vector2i) -> void:
 					collision_face_count += _append_exposed_collision_faces(collision_faces, pos)
 				_append_exposed_render_faces(render_groups, pos, kind, x0, x0 + CHUNK_SIZE)
 				block_count += 1
-	# Append the exact high-resolution shoreline triangles to this chunk's
-	# single concave collider. The visible ramp and physical ramp are identical.
-	if render_groups.has("wet_silt"):
-		var bank_group: Dictionary = render_groups["wet_silt"]
-		var bank_vertices: PackedVector3Array = bank_group["vertices"]
-		var bank_indices: PackedInt32Array = bank_group["indices"]
+	# Build one chunk-owned bank surface. Adjacent cell patches are welded by
+	# exact quantized world-space position before either renderer or collider
+	# receives the mesh, so internal cell seams share indexed vertices.
+	var bank_surface := _build_chunk_integrated_bank_surface(ck)
+	if not (bank_surface["indices"] as PackedInt32Array).is_empty():
+		var bank_group := {
+			"vertices": bank_surface["vertices"],
+			"normals": bank_surface["normals"],
+			"colors": bank_surface["colors"],
+			"indices": bank_surface["indices"]
+		}
+		render_groups["wet_silt"] = bank_group
+		var bank_vertices: PackedVector3Array = bank_surface["vertices"]
+		var bank_indices: PackedInt32Array = bank_surface["indices"]
 		var bank_triangle_count := 0
 		for triangle_offset in range(0, bank_indices.size(), 3):
 			var ia := int(bank_indices[triangle_offset])
 			var ib := int(bank_indices[triangle_offset + 1])
 			var ic := int(bank_indices[triangle_offset + 2])
-			if ia >= bank_vertices.size() or ib >= bank_vertices.size() or ic >= bank_vertices.size():
-				continue
 			var va: Vector3 = bank_vertices[ia]
 			var vb: Vector3 = bank_vertices[ib]
 			var vc: Vector3 = bank_vertices[ic]
@@ -1083,8 +1089,7 @@ func _load_chunk(ck: Vector2i) -> void:
 				continue
 			collision_faces.append_array(PackedVector3Array([va, vb, vc]))
 			bank_triangle_count += 1
-		if bank_triangle_count > 0:
-			print("RIVER_BANK_RENDER_COLLISION_SHARED_PASS chunk=", root.name, " triangles=", bank_triangle_count)
+		print("RIVER_CHUNK_BANK_STITCH_PASS chunk=", root.name, " shared_vertices=", bank_vertices.size(), " triangles=", bank_triangle_count)
 	var render_triangles := 0
 	var render_vertex_bytes := 0
 	var render_face_quads := 0
@@ -1311,32 +1316,48 @@ func _shoreline_cell_patch_geometry(pos: Vector3i, water_side: Vector3i) -> Dict
 	return {"vertices": vertices, "normals": normals, "colors": colors, "indices": indices}
 
 
-func _append_integrated_bank_render(groups: Dictionary, pos: Vector3i, water_side: Vector3i) -> void:
-	var patch := _shoreline_cell_patch_geometry(pos, water_side)
-	var vertices: PackedVector3Array = patch["vertices"]
-	var normals: PackedVector3Array = patch["normals"]
-	var colors: PackedColorArray = patch["colors"]
-	var indices: PackedInt32Array = patch["indices"]
-	if indices.is_empty():
-		return
-	var group: Dictionary = groups.get("wet_silt", {"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "colors": PackedColorArray(), "indices": PackedInt32Array()})
-	var base_index := (group["vertices"] as PackedVector3Array).size()
-	group["vertices"] = (group["vertices"] as PackedVector3Array) + vertices
-	group["normals"] = (group["normals"] as PackedVector3Array) + normals
-	group["colors"] = (group["colors"] as PackedColorArray) + colors
-	var rebased := PackedInt32Array()
-	for index in indices:
-		rebased.append(base_index + int(index))
-	group["indices"] = (group["indices"] as PackedInt32Array) + rebased
-	groups["wet_silt"] = group
-
-
-func _append_integrated_bank_collision(faces: PackedVector3Array, pos: Vector3i, water_side: Vector3i) -> void:
-	var patch := _shoreline_cell_patch_geometry(pos, water_side)
-	var vertices: PackedVector3Array = patch["vertices"]
-	var indices: PackedInt32Array = patch["indices"]
-	for triangle_offset in range(0, indices.size(), 3):
-		faces.append_array(PackedVector3Array([vertices[indices[triangle_offset]], vertices[indices[triangle_offset + 1]], vertices[indices[triangle_offset + 2]]]))
+func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
+	# Collect the shoreline patches owned by this chunk, then weld every
+	# coincident world-space vertex into one indexed surface. A neighbouring
+	# chunk evaluates the same boundary samples from the global water/height
+	# fields, giving bit-identical seam coordinates without cross-chunk ownership.
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var vertex_lookup: Dictionary = {}
+	var x0 := chunk_key.x * CHUNK_SIZE
+	var z0 := chunk_key.y * CHUNK_SIZE
+	for x in range(x0, x0 + CHUNK_SIZE):
+		for z in range(z0, z0 + CHUNK_SIZE):
+			var column := Vector2i(x, z)
+			if not terrain_surface_heights.has(column):
+				continue
+			var top_y := int(floor(float(terrain_surface_heights[column]) - 0.001))
+			var pos := Vector3i(x, top_y, z)
+			var kind := str(blocks.get(pos, ""))
+			if kind not in TERRAIN_SURFACE_KINDS or pos.y > 3:
+				continue
+			var water_side := _shoreline_cardinal_water_side(x, z)
+			if water_side == Vector3i.ZERO:
+				continue
+			var patch := _shoreline_cell_patch_geometry(pos, water_side)
+			var patch_vertices: PackedVector3Array = patch["vertices"]
+			var patch_colors: PackedColorArray = patch["colors"]
+			var patch_indices: PackedInt32Array = patch["indices"]
+			var remap := PackedInt32Array()
+			for vertex_index in range(patch_vertices.size()):
+				var point: Vector3 = patch_vertices[vertex_index]
+				var key := Vector3i(roundi(point.x * 10000.0), roundi(point.y * 10000.0), roundi(point.z * 10000.0))
+				if not vertex_lookup.has(key):
+					vertex_lookup[key] = vertices.size()
+					vertices.append(point)
+					normals.append(Vector3.UP)
+					colors.append(patch_colors[vertex_index])
+				remap.append(int(vertex_lookup[key]))
+			for patch_index in patch_indices:
+				indices.append(remap[int(patch_index)])
+	return {"vertices": vertices, "normals": normals, "colors": colors, "indices": indices}
 
 
 func _water_surface_corner(corner: Vector2i, water_y: int) -> Vector3:
@@ -1696,9 +1717,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		# The wet edge stays silt-coloured while the landward edge returns toward
 		# the original grass/sand tint, avoiding a uniform pale one-cell shelf.
 		if wet_shore_face and normal.y > 0.5:
-			# The old top quad is removed and replaced by the integrated bank cell
-			# patch. No overlay ribbon remains above the block surface.
-			_append_integrated_bank_render(groups, pos, wet_shore_offset)
+			# The chunk-level stitched bank mesh replaces this voxel top face.
 			continue
 		if kind == "water" and normal.y > 0.5:
 			var shore_tint := Color("#668c83")
@@ -1843,8 +1862,8 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	var smooth_surface := kind in TERRAIN_SURFACE_KINDS and terrain_surface_heights.has(terrain_column) and is_equal_approx(float(terrain_surface_heights[terrain_column]), y + 1.0)
 	var bank_side := _shoreline_cardinal_water_side(pos.x, pos.z) if smooth_surface and pos.y <= 3 else Vector3i.ZERO
 	var integrated_bank := bank_side != Vector3i.ZERO
-	if integrated_bank:
-		_append_integrated_bank_collision(faces, pos, bank_side)
+	# The chunk-level stitched bank mesh is appended once by _load_chunk.
+	# Suppress this voxel top face so render and collision share that mesh.
 	# Build only boundary faces. The smoothed render top and collision top use
 	# the same shared corner heights, so the player does not float or sink.
 	# Water-facing vertical collision walls are intentionally omitted. Their
