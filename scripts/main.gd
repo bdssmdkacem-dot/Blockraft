@@ -1261,6 +1261,17 @@ func _shoreline_cell_patch_geometry(pos: Vector3i, water_side: Vector3i) -> Dict
 	var edge_start := _water_surface_corner(corner_a, water_y)
 	var edge_end := _water_surface_corner(corner_b, water_y)
 	var edge_points := _water_surface_edge_points(edge_start, edge_end, inward, WATER_EDGE_BULGE, WATER_EDGE_CURVE_SEGMENTS)
+	var far_start := Vector3(float(pos.x + 1), 0.0, float(pos.z))
+	var far_end := Vector3(float(pos.x + 1), 0.0, float(pos.z + 1))
+	if water_side == Vector3i.RIGHT:
+		far_start = Vector3(float(pos.x), 0.0, float(pos.z + 1))
+		far_end = Vector3(float(pos.x), 0.0, float(pos.z))
+	elif water_side == Vector3i.FORWARD:
+		far_start = Vector3(float(pos.x + 1), 0.0, float(pos.z + 1))
+		far_end = Vector3(float(pos.x), 0.0, float(pos.z + 1))
+	elif water_side == Vector3i.BACK:
+		far_start = Vector3(float(pos.x), 0.0, float(pos.z))
+		far_end = Vector3(float(pos.x + 1), 0.0, float(pos.z))
 	var across_segments := 4
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -1268,9 +1279,11 @@ func _shoreline_cell_patch_geometry(pos: Vector3i, water_side: Vector3i) -> Dict
 	var indices := PackedInt32Array()
 	for across_index in range(across_segments + 1):
 		var across := float(across_index) / float(across_segments)
-		for edge_point_variant in edge_points:
-			var edge_point: Vector3 = edge_point_variant
-			var point := edge_point + Vector3(float(inward.x), 0.0, float(inward.y)) * across
+		for edge_index in range(edge_points.size()):
+			var edge_point: Vector3 = edge_points[edge_index]
+			var edge_t := float(edge_index) / float(maxi(edge_points.size() - 1, 1))
+			var far_point := far_start.lerp(far_end, edge_t)
+			var point := edge_point.lerp(far_point, across)
 			var land_height := _terrain_collision_height_at(point.x, point.z) + 0.012
 			point.y = lerpf(edge_point.y - 0.035, land_height, across)
 			vertices.append(point)
