@@ -1299,12 +1299,12 @@ func _shoreline_cell_patch_geometry(pos: Vector3i, water_side: Vector3i) -> Dict
 			var first_normal := (vertices[b] - vertices[a]).cross(vertices[c] - vertices[a])
 			var second_normal := (vertices[c] - vertices[a]).cross(vertices[d] - vertices[a])
 			if first_normal.length_squared() > 0.0000000001:
-				if first_normal.y < 0.0:
+				if first_normal.y > 0.0:
 					indices.append_array(PackedInt32Array([a, b, c]))
 				else:
 					indices.append_array(PackedInt32Array([a, c, b]))
 			if second_normal.length_squared() > 0.0000000001:
-				if second_normal.y < 0.0:
+				if second_normal.y > 0.0:
 					indices.append_array(PackedInt32Array([a, c, d]))
 				else:
 					indices.append_array(PackedInt32Array([a, d, c]))
