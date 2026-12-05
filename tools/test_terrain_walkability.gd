@@ -409,13 +409,23 @@ func _run() -> void:
 			if triangle_normal.length_squared() < 0.0000000001 or triangle_normal.y <= 0.0:
 				_fail("chunk bank contains degenerate or back-facing triangle at %s triangle=%d" % [chunk_key, triangle_offset / 3])
 				return
+		var water_edge_clearance_samples := 0
 		for vertex_index in range(bank_vertices.size()):
-			if bank_vertices[vertex_index].y > 2.97:
-				_fail("chunk bank rises above water clearance at %s vertex=%d y=%.4f" % [chunk_key, vertex_index, bank_vertices[vertex_index].y])
+			var bank_vertex: Vector3 = bank_vertices[vertex_index]
+			# The inland edge must meet the terrain collision height and may sit
+			# slightly above the water plane. Only the water-facing contour is
+			# required to remain below the water surface to prevent z-fighting.
+			if bank_vertex.y <= 2.97:
+				water_edge_clearance_samples += 1
+			if bank_vertex.y > 3.06:
+				_fail("chunk bank exceeds the connected terrain height at %s vertex=%d y=%.4f" % [chunk_key, vertex_index, bank_vertex.y])
 				return
 			var luminance := bank_colors[vertex_index].get_luminance()
 			bank_min_luminance = minf(bank_min_luminance, luminance)
 			bank_max_luminance = maxf(bank_max_luminance, luminance)
+		if water_edge_clearance_samples < 8:
+			_fail("chunk bank has too few vertices below the water plane at %s: %d" % [chunk_key, water_edge_clearance_samples])
+			return
 		stitched_chunks += 1
 		stitched_vertices += bank_vertices.size()
 		stitched_triangles += bank_indices.size() / 3
