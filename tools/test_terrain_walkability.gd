@@ -20,6 +20,11 @@ func _run() -> void:
 	# container. Remove any snapshot written by an earlier test so this check
 	# measures the current procedural generator, not an older saved world.
 	game.call("_clear_old_save")
+	# _clear_old_save removes the primary snapshot; remove its recovery backup too
+	# so this acceptance run cannot silently load an older generated world.
+	var backup_path := "user://world_blocks.json.bak"
+	if FileAccess.file_exists(backup_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(backup_path))
 	root.add_child(game)
 	var ready := false
 	for _frame in range(900):
@@ -30,23 +35,156 @@ func _run() -> void:
 	if not ready:
 		_fail("World did not initialize")
 		return
+	if float(game.get("world_generation_ms")) <= 0.0:
+		_fail("Terrain test did not run a fresh procedural generation pass")
+		return
+
+	# Wet-silt vertex colours define the shoreline palette. A tinted base
+	# material multiplies those colours and washes the bank into pale beige.
+	var material_table: Dictionary = game.get("block_materials")
+	var wet_silt_base_material := material_table.get("wet_silt") as StandardMaterial3D
+	if wet_silt_base_material == null or not wet_silt_base_material.albedo_color.is_equal_approx(Color.WHITE) or wet_silt_base_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED or wet_silt_base_material.cull_mode != BaseMaterial3D.CULL_DISABLED:
+		_fail("Wet-silt material must preserve its authored vertex colours without a pale base tint")
+		return
+	print("RIVER_SHORELINE_VERTEX_COLOR_PASS: neutral unshaded wet-silt material preserves the bank transition palette")
 
 	var blocks: Dictionary = game.get("blocks")
+	# Verify the generator's actual deterministic tree placements, not
+	# hard-coded coordinates that can drift off the generated terrain.
+	var starter_tree_bases: Array = game.get("starter_forest_tree_bases")
+	var visible_tree_sides: Dictionary = {}
+	for base_variant in starter_tree_bases:
+		var tree_base: Vector3i = base_variant
+		var ground_kind := str(blocks.get(tree_base - Vector3i.UP, ""))
+		if str(blocks.get(tree_base, "")) != "wood" or not GROUND_KINDS.has(ground_kind):
+			_fail("Starter flank tree is not grounded at %s: trunk=%s ground=%s" % [tree_base, str(blocks.get(tree_base, "")), ground_kind])
+			return
+		if tree_base.x <= -7:
+			visible_tree_sides[-1] = true
+		elif tree_base.x >= 7:
+			visible_tree_sides[1] = true
+		else:
+			_fail("Starter flank tree intrudes into the central camera corridor at %s" % tree_base)
+			return
+		if tree_base.z < -40 or tree_base.z > -20:
+			_fail("Starter flank tree is outside the river review view at %s" % tree_base)
+			return
+		var radial_distance := Vector2(float(tree_base.x), float(tree_base.z)).length()
+		var river_clearance := absf(float(tree_base.z) - float(game.call("_primary_river_centerline", float(tree_base.x))))
+		if radial_distance > 12.0 and radial_distance < 48.0:
+			river_clearance = minf(river_clearance, absf(float(tree_base.z) - float(game.call("_scenic_river_centerline", float(tree_base.x)))))
+		if river_clearance < 5.8:
+			_fail("Starter flank tree crowds the river-bank transition at %s: clearance=%.2f" % [tree_base, river_clearance])
+			return
+	if starter_tree_bases.size() < 2 or not visible_tree_sides.has(-1) or not visible_tree_sides.has(1):
+		_fail("Starter river view needs grounded trees on both visible banks; count=%d west=%s east=%s" % [starter_tree_bases.size(), visible_tree_sides.has(-1), visible_tree_sides.has(1)])
+		return
+	print("STARTER_RIVER_VISIBLE_FOREST_PASS grounded_flank_trees=", starter_tree_bases.size(), " west=", visible_tree_sides.has(-1), " east=", visible_tree_sides.has(1))
+
 	var surface_heights: Dictionary = {}
 	var water_columns: Dictionary = {}
+	# The replacement bridge is an independent static structure, not voxel
+	# terrain. Keep this map empty; its deck and bank contacts are checked by
+	# test_bridge_acceptance.gd against the actual physics collider.
+	var bridge_columns: Dictionary = {}
+	# Exclude the cleared bridge opening and its one-cell edge halo from
+	# natural slope continuity. The dedicated bridge test verifies both bank
+	# transitions and the actual deck collision across this engineered cut.
+	for bridge_x in range(-3, 4):
+		for bridge_z in range(-24, -10):
+			bridge_columns[Vector2i(bridge_x, bridge_z)] = true
 	for position in blocks:
 		var kind := str(blocks[position])
 		var p: Vector3i = position
 		if kind == "water":
-			water_columns[Vector2i(p.x, p.z)] = true
+			var water_key := Vector2i(p.x, p.z)
+			water_columns[water_key] = int(water_columns.get(water_key, 0)) + 1
+		var key := Vector2i(p.x, p.z)
+		if bridge_columns.has(key):
+			continue
+		# Bridge timber is a separate elevated structure with its own collision
+		# and traversal acceptance test. Do not mix its deck/approach tops into
+		# the procedural dry-ground slope field: lateral wood-to-bank adjacency
+		# is not a terrain slope. The dedicated bridge test raycasts every lane.
 		if kind not in GROUND_KINDS:
 			continue
-		var key := Vector2i(p.x, p.z)
 		if not surface_heights.has(key) or p.y > int(surface_heights[key]):
 			surface_heights[key] = p.y
 	if surface_heights.size() < 10000:
 		_fail("Too few terrain columns were generated: %d" % surface_heights.size())
 		return
+
+	# The forward river must be a real, modestly varied channel rather than a
+	# one-cell slit or an oversized flooded plain. Sample its visible approach.
+	var river_rows := 0
+	var widest_river_run := 0
+	for z in range(-22, -10):
+		var current_run := 0
+		var row_widest := 0
+		for x in range(-12, 13):
+			if water_columns.has(Vector2i(x, z)):
+				current_run += 1
+				row_widest = maxi(row_widest, current_run)
+			else:
+				current_run = 0
+		if row_widest > 0:
+			river_rows += 1
+			widest_river_run = maxi(widest_river_run, row_widest)
+	if river_rows < 5 or widest_river_run < 3 or widest_river_run > 12:
+		_fail("Forward river channel is not a traversable, varied-width stream: wet_rows=%d widest_run=%d" % [river_rows, widest_river_run])
+		return
+	var shallow_river_columns := 0
+	var deep_river_columns := 0
+	for water_key_variant in water_columns:
+		var water_key: Vector2i = water_key_variant
+		if water_key.x < -12 or water_key.x > 12 or water_key.y < -22 or water_key.y > -10:
+			continue
+		var water_depth := int(water_columns[water_key])
+		if water_depth == 1:
+			shallow_river_columns += 1
+		elif water_depth >= 2:
+			deep_river_columns += 1
+	if shallow_river_columns < 8 or deep_river_columns < 8:
+		_fail("River needs both shallow shoreline shelves and a deeper centre: shallow=%d deep=%d" % [shallow_river_columns, deep_river_columns])
+		return
+
+	# The scenic crossing must have a broad, smoothly varying meander. This
+	# prevents a visually straight channel or a one-cell side-to-side jump.
+	var scenic_min := INF
+	var scenic_max := -INF
+	var previous_center := 0.0
+	var previous_delta := 0.0
+	var centerline_turns := 0
+	var max_centerline_step := 0.0
+	for sample_x in range(-24, 25):
+		var center_x := float(game.call("_scenic_river_centerline", float(sample_x)))
+		scenic_min = minf(scenic_min, center_x)
+		scenic_max = maxf(scenic_max, center_x)
+		if sample_x > -24:
+			var delta := center_x - previous_center
+			max_centerline_step = maxf(max_centerline_step, absf(delta))
+			if previous_delta != 0.0 and delta * previous_delta < 0.0:
+				centerline_turns += 1
+			previous_delta = delta
+		previous_center = center_x
+	if scenic_max - scenic_min < 8.0 or max_centerline_step > 0.7 or centerline_turns < 1:
+		_fail("Scenic river meander is too straight or abrupt: range=%.2f max_step=%.2f turns=%d" % [scenic_max - scenic_min, max_centerline_step, centerline_turns])
+		return
+
+	var bridge_replacement := game.get_node_or_null("GeneratedWorld/RiverBridge") as Node3D
+	if bridge_replacement == null or str(bridge_replacement.get_meta("design", "")) != "timber_truss_replacement":
+		_fail("Complete timber-truss bridge replacement is missing from generated world")
+		return
+	if bridge_replacement.find_children("*", "MeshInstance3D", true, false).size() != 5 or int(bridge_replacement.get_meta("mesh_batch_count", 0)) != 5:
+		_fail("Replacement bridge does not contain five optimized material batches for its deck and paired trusses")
+		return
+	for pad_x in range(-3, 4):
+		for pad_z in range(-3, 4):
+			var pad_distance := maxi(absi(pad_x), absi(pad_z))
+			var expected_pad_height := 3 if pad_distance == 3 else 4
+			if int(surface_heights.get(Vector2i(pad_x, pad_z), -999)) != expected_pad_height:
+				_fail("Spawn landing pad is not level at (%d,%d)" % [pad_x, pad_z])
+				return
 
 	var annulus_min := 999
 	var annulus_max := -999
@@ -59,8 +197,8 @@ func _run() -> void:
 			annulus_min = mini(annulus_min, h)
 			annulus_max = maxi(annulus_max, h)
 			annulus_heights[h] = true
-	if annulus_max - annulus_min < 3 or annulus_heights.size() < 4:
-		_fail("surrounding hills lack gradual but visible relief: range=%d unique_heights=%d" % [annulus_max - annulus_min, annulus_heights.size()])
+	if annulus_max - annulus_min < 8 or annulus_heights.size() < 8:
+		_fail("surrounding hills lack gradual but visible relief: min=%d max=%d range=%d unique_heights=%d" % [annulus_min, annulus_max, annulus_max - annulus_min, annulus_heights.size()])
 		return
 
 	var worst_step := 0
@@ -89,10 +227,247 @@ func _run() -> void:
 	# After the 0.45-block slope relaxation, adjacent dry ground must round to
 	# at most one voxel step; any two-block edge is a real traversal defect.
 	if worst_step > 1 or steep_edges > 0:
+		var diagnostic_rows: Array[String] = []
+		for debug_z in range(24, 35):
+			var row: Array[String] = []
+			for debug_x in range(-33, -27):
+				var debug_key := Vector2i(debug_x, debug_z)
+				var debug_height := int(surface_heights.get(debug_key, -999))
+				var wet_marker := "W" if water_columns.has(debug_key) else "-"
+				row.append("%d%s" % [debug_height, wet_marker])
+			diagnostic_rows.append("%d: %s" % [debug_z, " ".join(row)])
+		push_error("TERRAIN_WALKABILITY_GRID x=-33..-28 z=24..34: " + " | ".join(diagnostic_rows))
 		push_error("Terrain edge samples: " + str(samples))
 		_fail("Generated terrain still contains %d abrupt edges; worst adjacent height difference is %d blocks at %s" % [steep_edges, worst_step, worst_edge])
 		return
-	print("TERRAIN_WALKABILITY_PASS columns=", surface_heights.size(), " max_adjacent_height_step=", worst_step, " two_block_edges=", steep_edges, " hill_relief=", annulus_max - annulus_min, " distinct_hill_heights=", annulus_heights.size())
+	# Cardinal water occupancy may replace only the face directly looking
+	# into that water column. Diagonal water rounds the top contour but must
+	# leave the cardinal wall and its collision intact.
+	var shoreline_edges_checked := 0
+	var diagonal_edges_checked := 0
+	for position_variant in blocks:
+		if shoreline_edges_checked >= 64 and diagonal_edges_checked >= 24:
+			break
+		var position: Vector3i = position_variant
+		if position.x < -14 or position.x > 14 or position.z < -27 or position.z > -6:
+			continue
+		var kind := str(blocks[position])
+		if kind not in GROUND_KINDS:
+			continue
+		for offset in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
+			var same_level_neighbor := str(blocks.get(position + offset, ""))
+			if same_level_neighbor != "" and same_level_neighbor != "water":
+				continue
+			var direct_water := bool(game.call("_bank_face_has_direct_water_neighbor", position.x, position.z, offset))
+			var diagonal_water := bool(game.call("_bank_face_has_diagonal_water_neighbor", position.x, position.z, offset))
+			if not direct_water and not diagonal_water:
+				continue
+			var render_groups: Dictionary = {}
+			game.call("_append_exposed_render_faces", render_groups, position, kind)
+			var rendered_normals: PackedVector3Array = PackedVector3Array()
+			for batch_name in render_groups:
+				var rendered_group: Dictionary = render_groups[batch_name]
+				for normal_variant in rendered_group.get("normals", PackedVector3Array()):
+					rendered_normals.append(normal_variant)
+			var face_found := false
+			for normal in rendered_normals:
+				if normal.dot(Vector3(offset)) > 0.99:
+					face_found = true
+					break
+			if direct_water:
+				if face_found:
+					_fail("direct water-facing terrain wall remains rendered at %s toward %s" % [position, offset])
+					return
+				var collision_faces := PackedVector3Array()
+				game.call("_append_exposed_collision_faces", collision_faces, position)
+				for triangle_index in range(0, collision_faces.size(), 3):
+					var ca: Vector3 = collision_faces[triangle_index]
+					var cb: Vector3 = collision_faces[triangle_index + 1]
+					var cc: Vector3 = collision_faces[triangle_index + 2]
+					var collision_normal := (cb - ca).cross(cc - ca).normalized()
+					if collision_normal.dot(Vector3(offset)) > 0.99:
+						_fail("direct water-facing terrain wall remains in collision at %s toward %s" % [position, offset])
+						return
+				shoreline_edges_checked += 1
+			elif diagonal_water:
+				if not face_found:
+					_fail("diagonal-only water incorrectly removed cardinal terrain wall at %s toward %s" % [position, offset])
+					return
+				diagonal_edges_checked += 1
+	if shoreline_edges_checked < 16 or diagonal_edges_checked < 8:
+		_fail("insufficient direct/diagonal shoreline samples: direct=%d diagonal=%d" % [shoreline_edges_checked, diagonal_edges_checked])
+		return
+	print("RIVER_DIRECT_DIAGONAL_FACE_PASS direct_replaced=", shoreline_edges_checked, " diagonal_preserved=", diagonal_edges_checked)
+	var buffer_groups: Dictionary = {}
+	for render_position_variant in blocks:
+		var render_position: Vector3i = render_position_variant
+		if render_position.x < -14 or render_position.x > 14 or render_position.z < -27 or render_position.z > -6:
+			continue
+		var render_kind := str(blocks[render_position])
+		if render_kind not in GROUND_KINDS and render_kind != "water":
+			continue
+		game.call("_append_exposed_render_faces", buffer_groups, render_position, render_kind)
+	for batch_name_variant in buffer_groups:
+		var batch_name := str(batch_name_variant)
+		var batch_group: Dictionary = buffer_groups[batch_name]
+		var batch_vertices: PackedVector3Array = batch_group.get("vertices", PackedVector3Array())
+		var batch_normals: PackedVector3Array = batch_group.get("normals", PackedVector3Array())
+		var batch_colors: PackedColorArray = batch_group.get("colors", PackedColorArray())
+		var batch_indices: PackedInt32Array = batch_group.get("indices", PackedInt32Array())
+		if batch_vertices.size() != batch_normals.size() or batch_vertices.size() != batch_colors.size():
+			_fail("render batch %s has mismatched vertex/normal/color buffers: %d/%d/%d" % [batch_name, batch_vertices.size(), batch_normals.size(), batch_colors.size()])
+			return
+		if batch_indices.size() % 3 != 0:
+			_fail("render batch %s has a non-triangle index buffer: %d" % [batch_name, batch_indices.size()])
+			return
+		for index_value in batch_indices:
+			if index_value < 0 or index_value >= batch_vertices.size():
+				_fail("render batch %s contains an out-of-range index %d of %d" % [batch_name, index_value, batch_vertices.size()])
+				return
+
+	# Measure the actual exposed water contour at sub-cell resolution.
+	# Every shoreline edge must retain its shared endpoints and dense, bounded
+	# Bezier sampling so the river edge cannot regress into visible grid steps.
+	var shoreline_curve_edges := 0
+	var shoreline_curve_max_segment := 0.0
+	var curve_corner_a: Array[Vector2i] = [
+		Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0)
+	]
+	var curve_corner_b: Array[Vector2i] = [
+		Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0)
+	]
+	var curve_sides: Array[Vector3i] = [Vector3i.LEFT, Vector3i.BACK, Vector3i.RIGHT, Vector3i.FORWARD]
+	var curve_landward: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1)]
+	for curve_position_variant in blocks:
+		var curve_water_position: Vector3i = curve_position_variant
+		if str(blocks[curve_water_position]) != "water" or curve_water_position.x < -14 or curve_water_position.x > 14 or curve_water_position.z < -27 or curve_water_position.z > -6:
+			continue
+		for curve_side_index in range(4):
+			if str(blocks.get(curve_water_position + curve_sides[curve_side_index], "")) == "water":
+				continue
+			var curve_a_corner: Vector2i = Vector2i(curve_water_position.x + curve_corner_a[curve_side_index].x, curve_water_position.z + curve_corner_a[curve_side_index].y)
+			var curve_b_corner: Vector2i = Vector2i(curve_water_position.x + curve_corner_b[curve_side_index].x, curve_water_position.z + curve_corner_b[curve_side_index].y)
+			var curve_a: Vector3 = game.call("_water_surface_corner", curve_a_corner, 2)
+			var curve_b: Vector3 = game.call("_water_surface_corner", curve_b_corner, 2)
+			var curve_points: PackedVector3Array = game.call("_water_surface_edge_points", curve_a, curve_b, curve_landward[curve_side_index], 0.07, 16)
+			if curve_points.size() != 17 or curve_points[0].distance_to(curve_a) > 0.0001 or curve_points[16].distance_to(curve_b) > 0.0001:
+				_fail("shoreline curve lost shared endpoints or 16-segment tessellation at %s side=%d" % [curve_water_position, curve_side_index])
+				return
+			for curve_index in range(1, curve_points.size()):
+				shoreline_curve_max_segment = maxf(shoreline_curve_max_segment, curve_points[curve_index - 1].distance_to(curve_points[curve_index]))
+			shoreline_curve_edges += 1
+	if shoreline_curve_edges < 32 or shoreline_curve_max_segment > 0.09:
+		_fail("shoreline edge continuity/tessellation failed: edges=%d max_segment=%.3f" % [shoreline_curve_edges, shoreline_curve_max_segment])
+		return
+	print("RIVER_BANK_EDGE_CONTINUITY_PASS edges=", shoreline_curve_edges, " max_segment=", shoreline_curve_max_segment, " shared_endpoints=true")
+
+	# Chunk-level bank acceptance: the renderer and collider consume the same
+	# welded vertex/index arrays generated once for each chunk.
+	var bank_chunk_keys: Dictionary = {}
+	var bank_cell_count := 0
+	for bank_position_variant in blocks:
+		var bank_position: Vector3i = bank_position_variant
+		if bank_position.y > 3 or str(blocks[bank_position]) not in GROUND_KINDS:
+			continue
+		if bank_position.x < -14 or bank_position.x > 14 or bank_position.z < -27 or bank_position.z > -6:
+			continue
+		if game.call("_shoreline_cardinal_water_side", bank_position.x, bank_position.z) == Vector3i.ZERO:
+			continue
+		bank_cell_count += 1
+		bank_chunk_keys[Vector2i(floori(float(bank_position.x) / 16.0), floori(float(bank_position.z) / 16.0))] = true
+	if bank_cell_count < 32:
+		_fail("too few bank cells available for chunk mesh validation: %d" % bank_cell_count)
+		return
+	var stitched_chunks := 0
+	var stitched_vertices := 0
+	var stitched_triangles := 0
+	var bank_min_luminance := 1.0
+	var bank_max_luminance := 0.0
+	for chunk_key_variant in bank_chunk_keys:
+		var chunk_key: Vector2i = chunk_key_variant
+		var bank_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", chunk_key)
+		var bank_vertices: PackedVector3Array = bank_mesh.get("vertices", PackedVector3Array())
+		var bank_indices: PackedInt32Array = bank_mesh.get("indices", PackedInt32Array())
+		var bank_colors: PackedColorArray = bank_mesh.get("colors", PackedColorArray())
+		if bank_vertices.size() < 50 or bank_indices.size() < 300 or bank_colors.size() != bank_vertices.size():
+			_fail("chunk bank mesh is incomplete at %s: vertices=%d indices=%d colors=%d" % [chunk_key, bank_vertices.size(), bank_indices.size(), bank_colors.size()])
+			return
+		if bank_indices.size() % 3 != 0:
+			_fail("chunk bank index buffer is not triangulated at %s" % chunk_key)
+			return
+		for triangle_offset in range(0, bank_indices.size(), 3):
+			var ia := int(bank_indices[triangle_offset])
+			var ib := int(bank_indices[triangle_offset + 1])
+			var ic := int(bank_indices[triangle_offset + 2])
+			if ia >= bank_vertices.size() or ib >= bank_vertices.size() or ic >= bank_vertices.size():
+				_fail("chunk bank index is out of range at %s triangle=%d" % [chunk_key, triangle_offset / 3])
+				return
+			var triangle_a: Vector3 = bank_vertices[ia]
+			var triangle_b: Vector3 = bank_vertices[ib]
+			var triangle_c: Vector3 = bank_vertices[ic]
+			var triangle_normal := (triangle_b - triangle_a).cross(triangle_c - triangle_a)
+			if triangle_normal.length_squared() < 0.0000000001 or triangle_normal.y <= 0.0:
+				_fail("chunk bank contains degenerate or back-facing triangle at %s triangle=%d" % [chunk_key, triangle_offset / 3])
+				return
+		var water_edge_clearance_samples := 0
+		for vertex_index in range(bank_vertices.size()):
+			var bank_vertex: Vector3 = bank_vertices[vertex_index]
+			# The inland edge must meet the terrain collision height and may sit
+			# slightly above the water plane. Only the water-facing contour is
+			# required to remain below the water surface to prevent z-fighting.
+			if bank_vertex.y <= 2.97:
+				water_edge_clearance_samples += 1
+			if bank_vertex.y > 3.06:
+				_fail("chunk bank exceeds the connected terrain height at %s vertex=%d y=%.4f" % [chunk_key, vertex_index, bank_vertex.y])
+				return
+			var luminance := bank_colors[vertex_index].get_luminance()
+			bank_min_luminance = minf(bank_min_luminance, luminance)
+			bank_max_luminance = maxf(bank_max_luminance, luminance)
+		if water_edge_clearance_samples < 8:
+			_fail("chunk bank has too few vertices below the water plane at %s: %d" % [chunk_key, water_edge_clearance_samples])
+			return
+		stitched_chunks += 1
+		stitched_vertices += bank_vertices.size()
+		stitched_triangles += bank_indices.size() / 3
+	var shared_chunk_boundary_vertices := 0
+	for chunk_key_variant in bank_chunk_keys:
+		var chunk_key: Vector2i = chunk_key_variant
+		for neighbour_offset in [Vector2i(1, 0), Vector2i(0, 1)]:
+			var neighbour_key: Vector2i = chunk_key + (neighbour_offset as Vector2i)
+			if not bank_chunk_keys.has(neighbour_key):
+				continue
+			var first_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", chunk_key)
+			var second_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", neighbour_key)
+			var first_vertices: PackedVector3Array = first_mesh["vertices"]
+			var second_vertices: PackedVector3Array = second_mesh["vertices"]
+			var boundary_coordinate := float((chunk_key.x + 1) * 16) if neighbour_offset.x != 0 else float((chunk_key.y + 1) * 16)
+			var first_boundary: Dictionary = {}
+			for point in first_vertices:
+				var on_boundary := is_equal_approx(point.x, boundary_coordinate) if neighbour_offset.x != 0 else is_equal_approx(point.z, boundary_coordinate)
+				if on_boundary:
+					first_boundary[Vector3i(roundi(point.x * 10000.0), roundi(point.y * 10000.0), roundi(point.z * 10000.0))] = true
+			for point in second_vertices:
+				var on_boundary := is_equal_approx(point.x, boundary_coordinate) if neighbour_offset.x != 0 else is_equal_approx(point.z, boundary_coordinate)
+				if not on_boundary:
+					continue
+				var point_key := Vector3i(roundi(point.x * 10000.0), roundi(point.y * 10000.0), roundi(point.z * 10000.0))
+				if first_boundary.has(point_key):
+					shared_chunk_boundary_vertices += 1
+	if stitched_chunks < 2:
+		_fail("chunk-boundary bank test needs at least two adjacent chunks; got %d" % stitched_chunks)
+		return
+	if shared_chunk_boundary_vertices < 2:
+		_fail("adjacent chunk bank meshes do not share enough exact boundary vertices: %d" % shared_chunk_boundary_vertices)
+		return
+	if bank_max_luminance - bank_min_luminance < 0.12:
+		_fail("chunk bank has no distinct wet-to-land colour transition: min=%.3f max=%.3f" % [bank_min_luminance, bank_max_luminance])
+		return
+	var sand_width := float(game.call("_shoreline_bank_sand_width"))
+	if sand_width < 0.25 or sand_width > 0.40:
+		_fail("chunk bank sand band width is outside 0.25..0.40: %.3f" % sand_width)
+		return
+	print("RIVER_CHUNK_STITCH_ACCEPTANCE_PASS cells=", bank_cell_count, " chunks=", stitched_chunks, " shared_vertices=", stitched_vertices, " triangles=", stitched_triangles, " luminance_range=", bank_min_luminance, "..", bank_max_luminance, " sand_width=", sand_width)
+	print("TERRAIN_WALKABILITY_PASS columns=", surface_heights.size(), " max_adjacent_height_step=", worst_step, " two_block_edges=", steep_edges, " hill_relief=", annulus_max - annulus_min, " distinct_hill_heights=", annulus_heights.size(), " river_wet_rows=", river_rows, " river_widest_run=", widest_river_run, " shallow_river_columns=", shallow_river_columns, " deep_river_columns=", deep_river_columns)
 	quit(0)
 
 func _fail(message: String) -> void:
