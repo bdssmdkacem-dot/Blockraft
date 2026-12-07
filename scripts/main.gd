@@ -1691,10 +1691,12 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		var wet_bank_side := Vector3i(roundi(normal.x), 0, roundi(normal.z))
 		var wet_bank_wall := kind in TERRAIN_SURFACE_KINDS and absf(normal.y) < 0.5 and _bank_face_has_direct_water_neighbor(pos.x, pos.z, wet_bank_side)
 		if wet_bank_wall:
-			# Keep the watertight submerged wall beneath the stitched top bank.
-			# The chunk mesh replaces the exposed top, not the supporting riverbed
-			# wall; omitting this face exposed sky-blue gaps along the waterline.
-			tint = Color("#80958a")
+			# The stitched bank surface owns the complete water-facing shoreline
+			# transition. Omit the voxel wall here just as collision does, so the
+			# renderer cannot retain a submerged vertical face absent from physics.
+			# The water surface covers the submerged volume; the bank ribbon seals
+			# the visible top contour with the shared collision-backed heights.
+			continue
 		# The reddish band was often the *top* of a low dirt/sand bank block,
 		# not its vertical wall. Route every ground top that touches a water
 		# column into the dedicated unshaded silt batch.
