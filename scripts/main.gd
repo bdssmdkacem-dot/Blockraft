@@ -1354,6 +1354,12 @@ func _shoreline_cell_patch_geometry(pos: Vector3i) -> Dictionary:
 					indices.append_array(PackedInt32Array([a, d, c]))
 				else:
 					indices.append_array(PackedInt32Array([a, c, d]))
+	var footprint_twice_area := 0.0
+	for point_index in range(perimeter_count):
+		var current_point: Vector3 = boundary_points[point_index]
+		var next_boundary_point: Vector3 = boundary_points[(point_index + 1) % perimeter_count]
+		footprint_twice_area += current_point.x * next_boundary_point.z - next_boundary_point.x * current_point.z
+	var footprint_area := absf(footprint_twice_area) * 0.5
 	var inner_ring_start := (across_samples.size() - 1) * perimeter_count
 	var hub_index := vertices.size()
 	vertices.append(hub)
@@ -1370,7 +1376,7 @@ func _shoreline_cell_patch_geometry(pos: Vector3i) -> Dictionary:
 			indices.append_array(PackedInt32Array([a, hub_index, b]))
 		else:
 			indices.append_array(PackedInt32Array([a, b, hub_index]))
-	return {"vertices": vertices, "normals": normals, "colors": colors, "indices": indices}
+	return {"vertices": vertices, "normals": normals, "colors": colors, "indices": indices, "footprint_area": footprint_area}
 
 func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 	# Collect the shoreline patches owned by this chunk, then weld every
@@ -1382,6 +1388,8 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
 	var vertex_lookup: Dictionary = {}
+	var expected_footprint_area := 0.0
+	var emitted_projected_area := 0.0
 	var x0 := chunk_key.x * CHUNK_SIZE
 	var z0 := chunk_key.y * CHUNK_SIZE
 	for x in range(x0, x0 + CHUNK_SIZE):
@@ -1403,6 +1411,12 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 			var patch_vertices: PackedVector3Array = patch["vertices"]
 			var patch_colors: PackedColorArray = patch["colors"]
 			var patch_indices: PackedInt32Array = patch["indices"]
+			expected_footprint_area += float(patch.get("footprint_area", 0.0))
+			for triangle_offset in range(0, patch_indices.size(), 3):
+				var pa: Vector3 = patch_vertices[int(patch_indices[triangle_offset])]
+				var pb: Vector3 = patch_vertices[int(patch_indices[triangle_offset + 1])]
+				var pc: Vector3 = patch_vertices[int(patch_indices[triangle_offset + 2])]
+				emitted_projected_area += absf((pb - pa).cross(pc - pa).y) * 0.5
 			var remap := PackedInt32Array()
 			for vertex_index in range(patch_vertices.size()):
 				var point: Vector3 = patch_vertices[vertex_index]
@@ -1415,7 +1429,7 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 				remap.append(int(vertex_lookup[key]))
 			for patch_index in patch_indices:
 				indices.append(remap[int(patch_index)])
-	return {"vertices": vertices, "normals": normals, "colors": colors, "indices": indices}
+	return {"vertices": vertices, "normals": normals, "colors": colors, "indices": indices, "footprint_area": expected_footprint_area, "surface_area_xz": emitted_projected_area}
 
 
 func _append_chunk_bank_collision(faces: PackedVector3Array, bank_surface: Dictionary) -> int:
