@@ -1292,7 +1292,9 @@ func _shoreline_cell_patch_geometry(pos: Vector3i) -> Dictionary:
 			var dry_end := Vector3(float(end_corner.x), 0.0, float(end_corner.y))
 			dry_start.y = _terrain_collision_height_at(dry_start.x, dry_start.z) + 0.012
 			dry_end.y = _terrain_collision_height_at(dry_end.x, dry_end.z) + 0.012
-			var segment_count := maxi(WATER_EDGE_CURVE_SEGMENTS, 1)
+			# Dry perimeter edges need only their endpoints; subdivision is
+			# reserved for the curved water contour to control chunk mesh cost.
+			var segment_count := 1
 			for segment_index in range(segment_count + 1):
 				edge_points.append(dry_start.lerp(dry_end, float(segment_index) / float(segment_count)))
 		# Omit the last point: the next perimeter edge contributes that corner.
@@ -1328,7 +1330,11 @@ func _shoreline_cell_patch_geometry(pos: Vector3i) -> Dictionary:
 		for point_index in range(perimeter_count):
 			var boundary_point: Vector3 = boundary_points[point_index]
 			var point := boundary_point.lerp(hub, across)
-			point.y = lerpf(boundary_point.y, _terrain_collision_height_at(point.x, point.z) + 0.012, across)
+			var collision_height := _terrain_collision_height_at(point.x, point.z)
+			# The bank must never float above the terrain collision field. A
+			# linear cross-bank interpolation can overshoot its piecewise terrain
+			# plane on diagonal slopes, so clamp every interior sample to it.
+			point.y = minf(lerpf(boundary_point.y, collision_height + 0.012, across), collision_height + 0.012)
 			vertices.append(point)
 			normals.append(Vector3.UP)
 			if boundary_is_water[point_index]:
