@@ -1278,13 +1278,19 @@ func _shoreline_cell_patch_geometry(pos: Vector3i, water_side: Vector3i) -> Dict
 	elif water_side == Vector3i.BACK:
 		far_start = Vector3(float(pos.x), 0.0, float(pos.z))
 		far_end = Vector3(float(pos.x + 1), 0.0, float(pos.z))
-	var across_segments := 4
+	# Keep the same five cross-bank rows, but place vertices exactly at
+	# the wet-to-sand and sand-to-grass transitions. Uniform quarter-cell
+	# sampling skipped the narrow sand band entirely, so vertex colours
+	# interpolated from wet directly to grass despite a configured sand width.
+	# These non-uniform samples preserve the triangle budget and make both
+	# material transitions explicit in the shared render/collision surface.
+	var across_samples := PackedFloat32Array([0.0, 0.08, 0.08 + WATER_BANK_SAND_WIDTH, 0.70, 1.0])
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	for across_index in range(across_segments + 1):
-		var across := float(across_index) / float(across_segments)
+	for across_index in range(across_samples.size()):
+		var across := across_samples[across_index]
 		for edge_index in range(edge_points.size()):
 			var edge_point: Vector3 = edge_points[edge_index]
 			var edge_t := float(edge_index) / float(maxi(edge_points.size() - 1, 1))
@@ -1296,7 +1302,7 @@ func _shoreline_cell_patch_geometry(pos: Vector3i, water_side: Vector3i) -> Dict
 			normals.append(Vector3.UP)
 			colors.append(_shoreline_bank_color_at(across, 1.0))
 	var edge_count := edge_points.size()
-	for across_index in range(across_segments):
+	for across_index in range(across_samples.size() - 1):
 		for edge_index in range(edge_count - 1):
 			var a := across_index * edge_count + edge_index
 			var b := a + 1
