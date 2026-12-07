@@ -1247,74 +1247,103 @@ func _shoreline_cardinal_water_side(x: int, z: int) -> Vector3i:
 	return Vector3i.ZERO
 
 
-func _shoreline_cell_patch_geometry(pos: Vector3i, water_side: Vector3i) -> Dictionary:
-	# Replace the exposed voxel top with a single cell-owned bank surface.
-	# Its water edge is sampled from the same global contour as the water mesh;
-	# the inland edge terminates exactly on this cell's opposite grid boundary.
+func _shoreline_cell_has_water_neighbor(x: int, z: int) -> bool:
+	for offset in [Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1)]:
+		if _column_contains_water(x + offset.x, z + offset.y):
+			return true
+	return false
+
+
+func _shoreline_cell_patch_geometry(pos: Vector3i) -> Dictionary:
+	# Construct the complete land polygon for this cell in perimeter order:
+	# west -> south -> east -> north. Every water-facing edge is sampled from
+	# the same shared contour as the water mesh; dry edges remain on the cell
+	# boundary. This handles one, two, three, or four wet neighbours without
+	# overlapping independent full-cell ribbons.
 	var water_y := 2
-	var corner_a := Vector2i(pos.x, pos.z)
-	var corner_b := Vector2i(pos.x, pos.z + 1)
-	if water_side == Vector3i.RIGHT:
-		corner_a = Vector2i(pos.x + 1, pos.z + 1)
-		corner_b = Vector2i(pos.x + 1, pos.z)
-	elif water_side == Vector3i.FORWARD:
-		corner_a = Vector2i(pos.x + 1, pos.z)
-		corner_b = Vector2i(pos.x, pos.z)
-	elif water_side == Vector3i.BACK:
-		corner_a = Vector2i(pos.x, pos.z + 1)
-		corner_b = Vector2i(pos.x + 1, pos.z + 1)
-	var inward := Vector2i(-water_side.x, -water_side.z)
-	var edge_start := _water_surface_corner(corner_a, water_y)
-	var edge_end := _water_surface_corner(corner_b, water_y)
-	var edge_points := _water_surface_edge_points(edge_start, edge_end, inward, WATER_EDGE_BULGE, WATER_EDGE_CURVE_SEGMENTS)
-	var far_start := Vector3(float(pos.x + 1), 0.0, float(pos.z))
-	var far_end := Vector3(float(pos.x + 1), 0.0, float(pos.z + 1))
-	if water_side == Vector3i.RIGHT:
-		far_start = Vector3(float(pos.x), 0.0, float(pos.z + 1))
-		far_end = Vector3(float(pos.x), 0.0, float(pos.z))
-	elif water_side == Vector3i.FORWARD:
-		far_start = Vector3(float(pos.x + 1), 0.0, float(pos.z + 1))
-		far_end = Vector3(float(pos.x), 0.0, float(pos.z + 1))
-	elif water_side == Vector3i.BACK:
-		far_start = Vector3(float(pos.x), 0.0, float(pos.z))
-		far_end = Vector3(float(pos.x + 1), 0.0, float(pos.z))
-	# Keep the same five cross-bank rows, but place vertices exactly at
-	# the wet-to-sand and sand-to-grass transitions. Uniform quarter-cell
-	# sampling skipped the narrow sand band entirely, so vertex colours
-	# interpolated from wet directly to grass despite a configured sand width.
-	# These non-uniform samples preserve the triangle budget and make both
-	# material transitions explicit in the shared render/collision surface.
-	var across_samples := PackedFloat32Array([0.0, 0.08, 0.08 + WATER_BANK_SAND_WIDTH, 0.70, 1.0])
+	var corners := [
+		Vector2i(pos.x, pos.z),
+		Vector2i(pos.x, pos.z + 1),
+		Vector2i(pos.x + 1, pos.z + 1),
+		Vector2i(pos.x + 1, pos.z)
+	]
+	var neighbour_offsets := [
+		Vector2i(-1, 0),
+		Vector2i(0, 1),
+		Vector2i(1, 0),
+		Vector2i(0, -1)
+	]
+	var boundary_points := PackedVector3Array()
+	var boundary_is_water: Array[bool] = []
+	for edge_index in range(4):
+		var next_index := (edge_index + 1) % 4
+		var offset: Vector2i = neighbour_offsets[edge_index]
+		var wet_edge := _column_contains_water(pos.x + offset.x, pos.z + offset.y)
+		var start_corner: Vector2i = corners[edge_index]
+		var end_corner: Vector2i = corners[next_index]
+		var edge_points := PackedVector3Array()
+		if wet_edge:
+			var edge_start := _water_surface_corner(start_corner, water_y)
+			var edge_end := _water_surface_corner(end_corner, water_y)
+			var landward := Vector2i(-offset.x, -offset.y)
+			edge_points = _water_surface_edge_points(edge_start, edge_end, landward, WATER_EDGE_BULGE, WATER_EDGE_CURVE_SEGMENTS)
+		else:
+			var dry_start := Vector3(float(start_corner.x), 0.0, float(start_corner.y))
+			var dry_end := Vector3(float(end_corner.x), 0.0, float(end_corner.y))
+			dry_start.y = _terrain_collision_height_at(dry_start.x, dry_start.z) + 0.012
+			dry_end.y = _terrain_collision_height_at(dry_end.x, dry_end.z) + 0.012
+			var segment_count := maxi(WATER_EDGE_CURVE_SEGMENTS, 1)
+			for segment_index in range(segment_count + 1):
+				edge_points.append(dry_start.lerp(dry_end, float(segment_index) / float(segment_count)))
+		# Omit the last point: the next perimeter edge contributes that corner.
+		for point_index in range(edge_points.size() - 1):
+			var boundary_point: Vector3 = edge_points[point_index]
+			if wet_edge:
+				boundary_point.y = float(water_y + 1) - 0.035
+			else:
+				boundary_point.y = _terrain_collision_height_at(boundary_point.x, boundary_point.z) + 0.012
+			boundary_points.append(boundary_point)
+			boundary_is_water.append(wet_edge)
+	if boundary_points.size() < 8:
+		return {"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "colors": PackedColorArray(), "indices": PackedInt32Array()}
+
+	# A shared interior hub turns the perimeter into one non-overlapping cell
+	# surface. Four explicit rings preserve the wet, narrow sand, and grass
+	# transitions while keeping render and collision topology identical.
+	var hub_x := 0.0
+	var hub_z := 0.0
+	for boundary_point in boundary_points:
+		hub_x += boundary_point.x
+		hub_z += boundary_point.z
+	hub_x /= float(boundary_points.size())
+	hub_z /= float(boundary_points.size())
+	var hub := Vector3(hub_x, _terrain_collision_height_at(hub_x, hub_z) + 0.012, hub_z)
+	var across_samples := PackedFloat32Array([0.0, 0.08, 0.08 + WATER_BANK_SAND_WIDTH, 0.70])
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	for across_index in range(across_samples.size()):
-		var across := across_samples[across_index]
-		for edge_index in range(edge_points.size()):
-			var edge_point: Vector3 = edge_points[edge_index]
-			var edge_t := float(edge_index) / float(maxi(edge_points.size() - 1, 1))
-			var far_point := far_start.lerp(far_end, edge_t)
-			var point := edge_point.lerp(far_point, across)
-			var land_height := _terrain_collision_height_at(point.x, point.z) + 0.012
-			point.y = lerpf(edge_point.y - 0.035, land_height, across)
+	var perimeter_count := boundary_points.size()
+	for across in across_samples:
+		for point_index in range(perimeter_count):
+			var boundary_point: Vector3 = boundary_points[point_index]
+			var point := boundary_point.lerp(hub, across)
+			point.y = lerpf(boundary_point.y, _terrain_collision_height_at(point.x, point.z) + 0.012, across)
 			vertices.append(point)
 			normals.append(Vector3.UP)
-			colors.append(_shoreline_bank_color_at(across, 1.0))
-	var edge_count := edge_points.size()
-	for across_index in range(across_samples.size() - 1):
-		for edge_index in range(edge_count - 1):
-			var a := across_index * edge_count + edge_index
-			var b := a + 1
-			var d := a + edge_count
-			var c := d + 1
+			if boundary_is_water[point_index]:
+				colors.append(_shoreline_bank_color_at(across, 1.0))
+			else:
+				colors.append(_shoreline_bank_color_at(1.0, 1.0))
+	for ring_index in range(across_samples.size() - 1):
+		for point_index in range(perimeter_count):
+			var next_point := (point_index + 1) % perimeter_count
+			var a := ring_index * perimeter_count + point_index
+			var b := ring_index * perimeter_count + next_point
+			var d := (ring_index + 1) * perimeter_count + point_index
+			var c := (ring_index + 1) * perimeter_count + next_point
 			var first_normal := (vertices[b] - vertices[a]).cross(vertices[c] - vertices[a])
 			var second_normal := (vertices[c] - vertices[a]).cross(vertices[d] - vertices[a])
-			# Match the clockwise front-face convention used by the voxel
-			# surface batches: the geometric cross product points opposite the
-			# authored outward normal. The previous ordering emitted these bank
-			# triangles counter-clockwise, so back-face culling removed the
-			# shoreline ribbon and exposed water through the missing bank.
 			if first_normal.length_squared() > 0.0000000001:
 				if first_normal.y > 0.0:
 					indices.append_array(PackedInt32Array([a, c, b]))
@@ -1325,8 +1354,23 @@ func _shoreline_cell_patch_geometry(pos: Vector3i, water_side: Vector3i) -> Dict
 					indices.append_array(PackedInt32Array([a, d, c]))
 				else:
 					indices.append_array(PackedInt32Array([a, c, d]))
+	var inner_ring_start := (across_samples.size() - 1) * perimeter_count
+	var hub_index := vertices.size()
+	vertices.append(hub)
+	normals.append(Vector3.UP)
+	colors.append(_shoreline_bank_color_at(1.0, 1.0))
+	for point_index in range(perimeter_count):
+		var next_point := (point_index + 1) % perimeter_count
+		var a := inner_ring_start + point_index
+		var b := inner_ring_start + next_point
+		var fan_normal := (vertices[b] - vertices[a]).cross(hub - vertices[a])
+		if fan_normal.length_squared() < 0.0000000001:
+			continue
+		if fan_normal.y > 0.0:
+			indices.append_array(PackedInt32Array([a, hub_index, b]))
+		else:
+			indices.append_array(PackedInt32Array([a, b, hub_index]))
 	return {"vertices": vertices, "normals": normals, "colors": colors, "indices": indices}
-
 
 func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 	# Collect the shoreline patches owned by this chunk, then weld every
@@ -1350,10 +1394,12 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 			var kind := str(blocks.get(pos, ""))
 			if kind not in TERRAIN_SURFACE_KINDS:
 				continue
-			var water_side := _shoreline_cardinal_water_side(x, z)
-			if water_side == Vector3i.ZERO:
+			if not _shoreline_cell_has_water_neighbor(x, z):
 				continue
-			var patch := _shoreline_cell_patch_geometry(pos, water_side)
+			# Build one cell-owned polygon from every exposed water edge. The
+			# polygon is triangulated as a single radial surface, so corner cells
+			# cannot receive overlapping full-width strips from two sides.
+			var patch := _shoreline_cell_patch_geometry(pos)
 			var patch_vertices: PackedVector3Array = patch["vertices"]
 			var patch_colors: PackedColorArray = patch["colors"]
 			var patch_indices: PackedInt32Array = patch["indices"]
