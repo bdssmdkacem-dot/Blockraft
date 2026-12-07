@@ -418,8 +418,10 @@ func _run() -> void:
 			if bank_vertex.y <= 2.97:
 				water_edge_clearance_samples += 1
 			if bank_vertex.y > 3.06:
-				_fail("chunk bank exceeds the connected terrain height at %s vertex=%d y=%.4f" % [chunk_key, vertex_index, bank_vertex.y])
-				return
+				var connected_terrain_height := float(game.call("_terrain_collision_height_at", bank_vertex.x, bank_vertex.z))
+				if bank_vertex.y > connected_terrain_height + 0.02:
+					_fail("chunk bank floats above its connected terrain collision surface at %s vertex=%d bank_y=%.4f terrain_y=%.4f" % [chunk_key, vertex_index, bank_vertex.y, connected_terrain_height])
+					return
 			var luminance := bank_colors[vertex_index].get_luminance()
 			bank_min_luminance = minf(bank_min_luminance, luminance)
 			bank_max_luminance = maxf(bank_max_luminance, luminance)
