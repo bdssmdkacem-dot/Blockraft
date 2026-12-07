@@ -22,6 +22,7 @@ const TERRAIN_SURFACE_KINDS := ["grass", "dirt", "stone", "rock", "sand", "grave
 const WATER_EDGE_BULGE := 0.07
 const WATER_EDGE_CURVE_SEGMENTS := 16
 const WATER_BANK_CROSS_SEGMENTS := 12
+const WATER_BANK_GRID_SUBDIVISIONS := 8
 const WATER_BANK_SAND_WIDTH := 0.32
 const WATER_INTERIOR_EDGE_SEGMENTS := 2
 
@@ -1254,162 +1255,100 @@ func _shoreline_cell_has_water_neighbor(x: int, z: int) -> bool:
 	return false
 
 
-func _shoreline_cell_patch_geometry(pos: Vector3i) -> Dictionary:
-	# Construct the complete land polygon for this cell in perimeter order:
-	# west -> south -> east -> north. Every water-facing edge is sampled from
-	# the same shared contour as the water mesh; dry edges remain on the cell
-	# boundary. This handles one, two, three, or four wet neighbours without
-	# overlapping independent full-cell ribbons.
-	var water_y := 2
-	var corners := [
-		Vector2i(pos.x, pos.z),
-		Vector2i(pos.x, pos.z + 1),
-		Vector2i(pos.x + 1, pos.z + 1),
-		Vector2i(pos.x + 1, pos.z)
-	]
-	var neighbour_offsets := [
-		Vector2i(-1, 0),
-		Vector2i(0, 1),
-		Vector2i(1, 0),
-		Vector2i(0, -1)
-	]
-	var boundary_points := PackedVector3Array()
-	var boundary_is_water: Array[bool] = []
-	for edge_index in range(4):
-		var next_index := (edge_index + 1) % 4
-		var offset: Vector2i = neighbour_offsets[edge_index]
-		var wet_edge := _column_contains_water(pos.x + offset.x, pos.z + offset.y)
-		var start_corner: Vector2i = corners[edge_index]
-		var end_corner: Vector2i = corners[next_index]
-		var edge_points := PackedVector3Array()
-		if wet_edge:
-			var edge_start := _water_surface_corner(start_corner, water_y)
-			var edge_end := _water_surface_corner(end_corner, water_y)
-			var landward := Vector2i(-offset.x, -offset.y)
-			edge_points = _water_surface_edge_points(edge_start, edge_end, landward, WATER_EDGE_BULGE, WATER_EDGE_CURVE_SEGMENTS)
-		else:
-			var dry_start := Vector3(float(start_corner.x), 0.0, float(start_corner.y))
-			var dry_end := Vector3(float(end_corner.x), 0.0, float(end_corner.y))
-			dry_start.y = _terrain_collision_height_at(dry_start.x, dry_start.z) + 0.012
-			dry_end.y = _terrain_collision_height_at(dry_end.x, dry_end.z) + 0.012
-			# Dry perimeter edges need only their endpoints; subdivision is
-			# reserved for the curved water contour to control chunk mesh cost.
-			var segment_count := 1
-			for segment_index in range(segment_count + 1):
-				edge_points.append(dry_start.lerp(dry_end, float(segment_index) / float(segment_count)))
-		# Omit the last point: the next perimeter edge contributes that corner.
-		for point_index in range(edge_points.size() - 1):
-			var boundary_point: Vector3 = edge_points[point_index]
-			if wet_edge:
-				boundary_point.y = float(water_y + 1) - 0.035
-			else:
-				boundary_point.y = _terrain_collision_height_at(boundary_point.x, boundary_point.z) + 0.012
-			boundary_points.append(boundary_point)
-			boundary_is_water.append(wet_edge)
-	if boundary_points.size() < 8:
-		return {"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "colors": PackedColorArray(), "indices": PackedInt32Array()}
+func _shoreline_distance_to_segments(point: Vector2, shoreline_segments: Array) -> float:
+	var nearest_distance := INF
+	for segment_variant in shoreline_segments:
+		var segment: PackedVector2Array = segment_variant
+		if segment.size() < 2:
+			continue
+		var start_point: Vector2 = segment[0]
+		var end_point: Vector2 = segment[1]
+		var direction := end_point - start_point
+		var length_squared := direction.length_squared()
+		if length_squared < 0.0000001:
+			continue
+		var t := clampf((point - start_point).dot(direction) / length_squared, 0.0, 1.0)
+		var closest := start_point + direction * t
+		nearest_distance = minf(nearest_distance, point.distance_to(closest))
+	return nearest_distance
 
-	# A shared interior hub turns the perimeter into one non-overlapping cell
-	# surface. Four explicit rings preserve the wet, narrow sand, and grass
-	# transitions while keeping render and collision topology identical.
-	var footprint_twice_area := 0.0
-	var centroid_x_sum := 0.0
-	var centroid_z_sum := 0.0
-	var boundary_polygon := PackedVector2Array()
-	for point_index in range(boundary_points.size()):
-		var current_point: Vector3 = boundary_points[point_index]
-		var next_boundary_point: Vector3 = boundary_points[(point_index + 1) % boundary_points.size()]
-		var cross_term := current_point.x * next_boundary_point.z - next_boundary_point.x * current_point.z
-		footprint_twice_area += cross_term
-		centroid_x_sum += (current_point.x + next_boundary_point.x) * cross_term
-		centroid_z_sum += (current_point.z + next_boundary_point.z) * cross_term
-		boundary_polygon.append(Vector2(current_point.x, current_point.z))
-	var footprint_area := absf(footprint_twice_area) * 0.5
-	var hub_x := 0.0
-	var hub_z := 0.0
-	if absf(footprint_twice_area) > 0.000001:
-		hub_x = centroid_x_sum / (3.0 * footprint_twice_area)
-		hub_z = centroid_z_sum / (3.0 * footprint_twice_area)
-	if not Geometry2D.is_point_in_polygon(Vector2(hub_x, hub_z), boundary_polygon):
-		# A concave shoreline polygon can place its area centroid outside the
-		# footprint. Fall back to the centroid of its largest valid triangle,
-		# which is guaranteed to remain inside the triangulated polygon.
-		var footprint_triangles := Geometry2D.triangulate_polygon(boundary_polygon)
-		var largest_triangle_area := -1.0
-		for triangle_offset in range(0, footprint_triangles.size(), 3):
-			var ta: Vector2 = boundary_polygon[int(footprint_triangles[triangle_offset])]
-			var tb: Vector2 = boundary_polygon[int(footprint_triangles[triangle_offset + 1])]
-			var tc: Vector2 = boundary_polygon[int(footprint_triangles[triangle_offset + 2])]
-			var triangle_area := absf((tb - ta).cross(tc - ta)) * 0.5
-			if triangle_area > largest_triangle_area:
-				largest_triangle_area = triangle_area
-				var triangle_center := (ta + tb + tc) / 3.0
-				hub_x = triangle_center.x
-				hub_z = triangle_center.y
-	var hub := Vector3(hub_x, _terrain_collision_height_at(hub_x, hub_z) + 0.012, hub_z)
-	var across_samples := PackedFloat32Array([0.0, 0.08, 0.08 + WATER_BANK_SAND_WIDTH, 0.70])
+
+func _shoreline_cell_patch_geometry(pos: Vector3i, shoreline_segments: Array) -> Dictionary:
+	# Use a regular high-resolution grid, not a radial fan per cell. Adjacent
+	# cells share the same global sample coordinates and distance field, so the
+	# chunk builder can weld them into one continuous surface without visible
+	# spokes, overlaps, or cell-specific corner triangulation.
+	var subdivisions := WATER_BANK_GRID_SUBDIVISIONS
+	var row_size := subdivisions + 1
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	var perimeter_count := boundary_points.size()
-	for across in across_samples:
-		for point_index in range(perimeter_count):
-			var boundary_point: Vector3 = boundary_points[point_index]
-			var point := boundary_point.lerp(hub, across)
-			var collision_height := _terrain_collision_height_at(point.x, point.z)
-			# The bank must never float above the terrain collision field. A
-			# linear cross-bank interpolation can overshoot its piecewise terrain
-			# plane on diagonal slopes, so clamp every interior sample to it.
-			point.y = minf(lerpf(boundary_point.y, collision_height + 0.012, across), collision_height + 0.012)
+	for grid_z in range(row_size):
+		for grid_x in range(row_size):
+			var world_x := float(pos.x) + float(grid_x) / float(subdivisions)
+			var world_z := float(pos.z) + float(grid_z) / float(subdivisions)
+			var terrain_height := _terrain_collision_height_at(world_x, world_z)
+			var point := Vector3(world_x, terrain_height + 0.012, world_z)
 			vertices.append(point)
 			normals.append(Vector3.UP)
-			if boundary_is_water[point_index]:
-				colors.append(_shoreline_bank_color_at(across, 1.0))
-			else:
-				colors.append(_shoreline_bank_color_at(1.0, 1.0))
-	for ring_index in range(across_samples.size() - 1):
-		for point_index in range(perimeter_count):
-			var next_point := (point_index + 1) % perimeter_count
-			var a := ring_index * perimeter_count + point_index
-			var b := ring_index * perimeter_count + next_point
-			var d := (ring_index + 1) * perimeter_count + point_index
-			var c := (ring_index + 1) * perimeter_count + next_point
-			var first_normal := (vertices[b] - vertices[a]).cross(vertices[c] - vertices[a])
-			var second_normal := (vertices[c] - vertices[a]).cross(vertices[d] - vertices[a])
-			if first_normal.length_squared() > 0.0000000001:
-				if first_normal.y > 0.0:
-					indices.append_array(PackedInt32Array([a, c, b]))
-				else:
-					indices.append_array(PackedInt32Array([a, b, c]))
-			if second_normal.length_squared() > 0.0000000001:
-				if second_normal.y > 0.0:
-					indices.append_array(PackedInt32Array([a, d, c]))
-				else:
-					indices.append_array(PackedInt32Array([a, c, d]))
-	var inner_ring_start := (across_samples.size() - 1) * perimeter_count
-	var hub_index := vertices.size()
-	vertices.append(hub)
-	normals.append(Vector3.UP)
-	colors.append(_shoreline_bank_color_at(1.0, 1.0))
-	for point_index in range(perimeter_count):
-		var next_point := (point_index + 1) % perimeter_count
-		var a := inner_ring_start + point_index
-		var b := inner_ring_start + next_point
-		var fan_normal := (vertices[b] - vertices[a]).cross(hub - vertices[a])
-		if fan_normal.length_squared() < 0.0000000001:
-			continue
-		if fan_normal.y > 0.0:
-			indices.append_array(PackedInt32Array([a, hub_index, b]))
-		else:
-			indices.append_array(PackedInt32Array([a, b, hub_index]))
-	return {"vertices": vertices, "normals": normals, "colors": colors, "indices": indices, "footprint_area": footprint_area}
+			var shore_distance := _shoreline_distance_to_segments(Vector2(world_x, world_z), shoreline_segments)
+			colors.append(_shoreline_bank_color_at(shore_distance, 1.0))
+	for grid_z in range(subdivisions):
+		for grid_x in range(subdivisions):
+			var a := grid_z * row_size + grid_x
+			var b := a + 1
+			var d := a + row_size
+			var c := d + 1
+			# Grid order (+X then +Z) produces the clockwise front-face winding
+			# required by Godot for an UP-facing surface.
+			indices.append_array(PackedInt32Array([a, b, c, a, c, d]))
+	return {
+		"vertices": vertices,
+		"normals": normals,
+		"colors": colors,
+		"indices": indices,
+		"footprint_area": 1.0
+	}
 
 func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
-	# Collect the shoreline patches owned by this chunk, then weld every
-	# coincident world-space vertex into one indexed surface. A neighbouring
-	# chunk evaluates the same boundary samples from the global water/height
-	# fields, giving bit-identical seam coordinates without cross-chunk ownership.
+	# Build the exposed shoreline contour once for this chunk plus a two-cell
+	# halo. The halo makes distance samples identical on neighbouring chunks.
+	var shoreline_segments: Array = []
+	var x0 := chunk_key.x * CHUNK_SIZE
+	var z0 := chunk_key.y * CHUNK_SIZE
+	var edge_neighbours := [Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1)]
+	for water_x in range(x0 - 2, x0 + CHUNK_SIZE + 2):
+		for water_z in range(z0 - 2, z0 + CHUNK_SIZE + 2):
+			if not _column_contains_water(water_x, water_z):
+				continue
+			var water_pos := Vector3i(water_x, 2, water_z)
+			var water_corners := [
+				_water_surface_corner(Vector2i(water_x, water_z), water_pos.y),
+				_water_surface_corner(Vector2i(water_x, water_z + 1), water_pos.y),
+				_water_surface_corner(Vector2i(water_x + 1, water_z + 1), water_pos.y),
+				_water_surface_corner(Vector2i(water_x + 1, water_z), water_pos.y)
+			]
+			for edge_index in range(4):
+				var offset: Vector2i = edge_neighbours[edge_index]
+				if _column_contains_water(water_x + offset.x, water_z + offset.y):
+					continue
+				var next_index := (edge_index + 1) % 4
+				var edge_points := _water_surface_edge_points(
+					water_corners[edge_index],
+					water_corners[next_index],
+					offset,
+					WATER_EDGE_BULGE,
+					WATER_EDGE_CURVE_SEGMENTS
+				)
+				for edge_point_index in range(edge_points.size() - 1):
+					var edge_a: Vector3 = edge_points[edge_point_index]
+					var edge_b: Vector3 = edge_points[edge_point_index + 1]
+					shoreline_segments.append(PackedVector2Array([
+						Vector2(edge_a.x, edge_a.z),
+						Vector2(edge_b.x, edge_b.z)
+					]))
+
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
@@ -1417,8 +1356,6 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 	var vertex_lookup: Dictionary = {}
 	var expected_footprint_area := 0.0
 	var emitted_projected_area := 0.0
-	var x0 := chunk_key.x * CHUNK_SIZE
-	var z0 := chunk_key.y * CHUNK_SIZE
 	for x in range(x0, x0 + CHUNK_SIZE):
 		for z in range(z0, z0 + CHUNK_SIZE):
 			var column := Vector2i(x, z)
@@ -1427,14 +1364,9 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 			var top_y := int(floor(float(terrain_surface_heights[column]) - 0.001))
 			var pos := Vector3i(x, top_y, z)
 			var kind := str(blocks.get(pos, ""))
-			if kind not in TERRAIN_SURFACE_KINDS:
+			if kind not in TERRAIN_SURFACE_KINDS or not _shoreline_cell_has_water_neighbor(x, z):
 				continue
-			if not _shoreline_cell_has_water_neighbor(x, z):
-				continue
-			# Build one cell-owned polygon from every exposed water edge. The
-			# polygon is triangulated as a single radial surface, so corner cells
-			# cannot receive overlapping full-width strips from two sides.
-			var patch := _shoreline_cell_patch_geometry(pos)
+			var patch := _shoreline_cell_patch_geometry(pos, shoreline_segments)
 			var patch_vertices: PackedVector3Array = patch["vertices"]
 			var patch_colors: PackedColorArray = patch["colors"]
 			var patch_indices: PackedInt32Array = patch["indices"]
@@ -1456,8 +1388,14 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 				remap.append(int(vertex_lookup[key]))
 			for patch_index in patch_indices:
 				indices.append(remap[int(patch_index)])
-	return {"vertices": vertices, "normals": normals, "colors": colors, "indices": indices, "footprint_area": expected_footprint_area, "surface_area_xz": emitted_projected_area}
-
+	return {
+		"vertices": vertices,
+		"normals": normals,
+		"colors": colors,
+		"indices": indices,
+		"footprint_area": expected_footprint_area,
+		"surface_area_xz": emitted_projected_area
+	}
 
 func _append_chunk_bank_collision(faces: PackedVector3Array, bank_surface: Dictionary) -> int:
 	# Collision is emitted from the exact indexed mesh arrays assigned to the
