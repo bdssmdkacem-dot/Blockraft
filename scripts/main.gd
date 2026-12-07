@@ -1343,7 +1343,7 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 			var top_y := int(floor(float(terrain_surface_heights[column]) - 0.001))
 			var pos := Vector3i(x, top_y, z)
 			var kind := str(blocks.get(pos, ""))
-			if kind not in TERRAIN_SURFACE_KINDS or pos.y > 3:
+			if kind not in TERRAIN_SURFACE_KINDS:
 				continue
 			var water_side := _shoreline_cardinal_water_side(x, z)
 			if water_side == Vector3i.ZERO:
