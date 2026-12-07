@@ -361,8 +361,12 @@ func _run_checks() -> void:
     # not a ribbon overlaid on voxel faces. Exercise one real cardinal bank cell
     # and require render and collision to consume the exact same indexed triangles.
     var bank_water_fixture := Vector3i(99, 2, 100)
+    var bank_second_water_fixture := Vector3i(100, 2, 99)
     var bank_land_fixture := Vector3i(100, 2, 100)
+    # The fixture intentionally wets two perpendicular sides of one land cell.
+    # A one-side selector leaves the second shoreline corner uncovered.
     scene.blocks[bank_water_fixture] = "water"
+    scene.blocks[bank_second_water_fixture] = "water"
     scene.blocks[bank_land_fixture] = "grass"
     scene.terrain_surface_heights[Vector2i(100, 100)] = 3.0
     # The two water-edge corners stay below the water plane; inland
@@ -383,6 +387,11 @@ func _run_checks() -> void:
         return
     if bank_collision_triangles * 3 != bank_indices.size() or bank_collision_faces.size() != bank_indices.size():
         _fail("stitched shoreline render/collision triangle counts differ: render=%d collision=%d" % [bank_indices.size(), bank_collision_faces.size()], 90)
+        return
+    var expected_bank_footprint := float(bank_mesh.get("footprint_area", 0.0))
+    var emitted_bank_area := float(bank_mesh.get("surface_area_xz", 0.0))
+    if expected_bank_footprint < 0.35 or absf(emitted_bank_area - expected_bank_footprint) > 0.002:
+        _fail("multi-edge bank surface has a coverage gap or overlap: footprint=%.5f emitted=%.5f" % [expected_bank_footprint, emitted_bank_area], 96)
         return
     for face_index in range(bank_indices.size()):
         if not bank_collision_faces[face_index].is_equal_approx(bank_vertices[bank_indices[face_index]]):
@@ -426,6 +435,7 @@ func _run_checks() -> void:
         _fail("stitched bank fixture width is outside the controlled range (0.45..1.70): width=%.4f" % shoreline_ramp_width, 94)
         return
     scene.blocks.erase(bank_water_fixture)
+    scene.blocks.erase(bank_second_water_fixture)
     scene.blocks.erase(bank_land_fixture)
     scene.terrain_surface_heights.erase(Vector2i(100, 100))
     for corner in [Vector2i(100, 100), Vector2i(100, 101), Vector2i(101, 100), Vector2i(101, 101)]:
