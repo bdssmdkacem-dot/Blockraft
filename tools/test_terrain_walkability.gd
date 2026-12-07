@@ -406,8 +406,12 @@ func _run() -> void:
 			var triangle_b: Vector3 = bank_vertices[ib]
 			var triangle_c: Vector3 = bank_vertices[ic]
 			var triangle_normal := (triangle_b - triangle_a).cross(triangle_c - triangle_a)
-			if triangle_normal.length_squared() < 0.0000000001 or triangle_normal.y <= 0.0:
-				_fail("chunk bank contains degenerate or back-facing triangle at %s triangle=%d" % [chunk_key, triangle_offset / 3])
+			# Chunk surfaces use Godot's clockwise front-face convention:
+			# their geometric cross product points opposite the authored UP
+			# vertex normal. Require a non-degenerate triangle with negative Y;
+			# a positive-Y cross product is back-facing and will be culled.
+			if triangle_normal.length_squared() < 0.0000000001 or triangle_normal.y >= -0.0000001:
+				_fail("chunk bank contains degenerate or back-facing triangle at %s triangle=%d area2=%.8f normal_y=%.8f" % [chunk_key, triangle_offset / 3, triangle_normal.length_squared(), triangle_normal.y])
 				return
 		var water_edge_clearance_samples := 0
 		for vertex_index in range(bank_vertices.size()):
