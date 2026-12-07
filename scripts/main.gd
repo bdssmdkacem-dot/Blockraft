@@ -1310,16 +1310,21 @@ func _shoreline_cell_patch_geometry(pos: Vector3i, water_side: Vector3i) -> Dict
 			var c := d + 1
 			var first_normal := (vertices[b] - vertices[a]).cross(vertices[c] - vertices[a])
 			var second_normal := (vertices[c] - vertices[a]).cross(vertices[d] - vertices[a])
+			# Match the clockwise front-face convention used by the voxel
+			# surface batches: the geometric cross product points opposite the
+			# authored outward normal. The previous ordering emitted these bank
+			# triangles counter-clockwise, so back-face culling removed the
+			# shoreline ribbon and exposed water through the missing bank.
 			if first_normal.length_squared() > 0.0000000001:
 				if first_normal.y > 0.0:
-					indices.append_array(PackedInt32Array([a, b, c]))
-				else:
 					indices.append_array(PackedInt32Array([a, c, b]))
+				else:
+					indices.append_array(PackedInt32Array([a, b, c]))
 			if second_normal.length_squared() > 0.0000000001:
 				if second_normal.y > 0.0:
-					indices.append_array(PackedInt32Array([a, c, d]))
-				else:
 					indices.append_array(PackedInt32Array([a, d, c]))
+				else:
+					indices.append_array(PackedInt32Array([a, c, d]))
 	return {"vertices": vertices, "normals": normals, "colors": colors, "indices": indices}
 
 
