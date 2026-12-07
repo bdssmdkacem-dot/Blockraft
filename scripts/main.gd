@@ -1312,13 +1312,40 @@ func _shoreline_cell_patch_geometry(pos: Vector3i) -> Dictionary:
 	# A shared interior hub turns the perimeter into one non-overlapping cell
 	# surface. Four explicit rings preserve the wet, narrow sand, and grass
 	# transitions while keeping render and collision topology identical.
+	var footprint_twice_area := 0.0
+	var centroid_x_sum := 0.0
+	var centroid_z_sum := 0.0
+	var boundary_polygon := PackedVector2Array()
+	for point_index in range(boundary_points.size()):
+		var current_point: Vector3 = boundary_points[point_index]
+		var next_boundary_point: Vector3 = boundary_points[(point_index + 1) % boundary_points.size()]
+		var cross_term := current_point.x * next_boundary_point.z - next_boundary_point.x * current_point.z
+		footprint_twice_area += cross_term
+		centroid_x_sum += (current_point.x + next_boundary_point.x) * cross_term
+		centroid_z_sum += (current_point.z + next_boundary_point.z) * cross_term
+		boundary_polygon.append(Vector2(current_point.x, current_point.z))
+	var footprint_area := absf(footprint_twice_area) * 0.5
 	var hub_x := 0.0
 	var hub_z := 0.0
-	for boundary_point in boundary_points:
-		hub_x += boundary_point.x
-		hub_z += boundary_point.z
-	hub_x /= float(boundary_points.size())
-	hub_z /= float(boundary_points.size())
+	if absf(footprint_twice_area) > 0.000001:
+		hub_x = centroid_x_sum / (3.0 * footprint_twice_area)
+		hub_z = centroid_z_sum / (3.0 * footprint_twice_area)
+	if not Geometry2D.is_point_in_polygon(Vector2(hub_x, hub_z), boundary_polygon):
+		# A concave shoreline polygon can place its area centroid outside the
+		# footprint. Fall back to the centroid of its largest valid triangle,
+		# which is guaranteed to remain inside the triangulated polygon.
+		var footprint_triangles := Geometry2D.triangulate_polygon(boundary_polygon)
+		var largest_triangle_area := -1.0
+		for triangle_offset in range(0, footprint_triangles.size(), 3):
+			var ta: Vector2 = boundary_polygon[int(footprint_triangles[triangle_offset])]
+			var tb: Vector2 = boundary_polygon[int(footprint_triangles[triangle_offset + 1])]
+			var tc: Vector2 = boundary_polygon[int(footprint_triangles[triangle_offset + 2])]
+			var triangle_area := absf((tb - ta).cross(tc - ta)) * 0.5
+			if triangle_area > largest_triangle_area:
+				largest_triangle_area = triangle_area
+				var triangle_center := (ta + tb + tc) / 3.0
+				hub_x = triangle_center.x
+				hub_z = triangle_center.y
 	var hub := Vector3(hub_x, _terrain_collision_height_at(hub_x, hub_z) + 0.012, hub_z)
 	var across_samples := PackedFloat32Array([0.0, 0.08, 0.08 + WATER_BANK_SAND_WIDTH, 0.70])
 	var vertices := PackedVector3Array()
@@ -1360,12 +1387,6 @@ func _shoreline_cell_patch_geometry(pos: Vector3i) -> Dictionary:
 					indices.append_array(PackedInt32Array([a, d, c]))
 				else:
 					indices.append_array(PackedInt32Array([a, c, d]))
-	var footprint_twice_area := 0.0
-	for point_index in range(perimeter_count):
-		var current_point: Vector3 = boundary_points[point_index]
-		var next_boundary_point: Vector3 = boundary_points[(point_index + 1) % perimeter_count]
-		footprint_twice_area += current_point.x * next_boundary_point.z - next_boundary_point.x * current_point.z
-	var footprint_area := absf(footprint_twice_area) * 0.5
 	var inner_ring_start := (across_samples.size() - 1) * perimeter_count
 	var hub_index := vertices.size()
 	vertices.append(hub)
