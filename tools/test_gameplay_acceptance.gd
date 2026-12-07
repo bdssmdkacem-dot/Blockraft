@@ -787,7 +787,13 @@ func _run_checks() -> void:
                     # oppose the authored outward vertex normal. This includes the
                     # stitched wet-silt bank; a positive dot means the triangle is
                     # reversed and will be removed by back-face culling.
+                    # Sloped wet-silt bank triangles have authored UP
+                    # vertex normals while their geometric normals are tilted.
+                    # Require correct front-face sign, not near-perfect angular
+                    # alignment; vertical voxel faces retain the strict threshold.
                     var winding_invalid := normal_alignment > -0.99
+                    if child.name == "Surface_wet_silt":
+                        winding_invalid = normal_alignment >= 0.0
                     if geometric_normal.length_squared() < minimum_triangle_area_squared or winding_invalid:
                         _fail("chunk %s batch %s triangle %d is degenerate or has incorrect outward winding (dot=%.4f minimum_area_squared=%.10f)" % [str(key), child.name, index_offset / 3, normal_alignment, minimum_triangle_area_squared], 65)
                         return
