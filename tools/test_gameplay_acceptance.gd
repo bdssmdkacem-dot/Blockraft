@@ -782,12 +782,14 @@ func _run_checks() -> void:
                     # 1e-10 area-squared floor; keep the stricter voxel-face floor.
                     var minimum_triangle_area_squared := 0.0000000001 if child.name in ["Surface_water", "Surface_wet_silt"] else 0.0001
                     var normal_alignment := geometric_normal.normalized().dot(mesh_normals[ia]) if geometric_normal.length_squared() >= minimum_triangle_area_squared else 1.0
-                    # Wet-silt batches contain both the sloped bank surface
-                    # (UP vertex normals) and genuine vertical terrain walls
-                    # (cardinal vertex normals). Validate winding against each
-                    # triangle's authored normal instead of imposing one global
-                    # Y direction; a downward-only rule rejects valid bank ramps.
-                    var winding_invalid := normal_alignment < 0.99
+                    # Godot's mesh front-face convention uses clockwise
+                    # triangle indices. For the voxel face batches, the geometric
+                    # cross product therefore points opposite the authored outward
+                    # vertex normal. Validate that convention explicitly rather
+                    # than treating a correct culled face as inverted.
+                    # The stitched wet-silt bank is built with upward-facing
+                    # triangle order and is validated against its authored normals.
+                    var winding_invalid := normal_alignment > -0.99
                     if child.name == "Surface_wet_silt":
                         winding_invalid = normal_alignment <= 0.0
                     if geometric_normal.length_squared() < minimum_triangle_area_squared or winding_invalid:
