@@ -365,8 +365,13 @@ func _run_checks() -> void:
     scene.blocks[bank_water_fixture] = "water"
     scene.blocks[bank_land_fixture] = "grass"
     scene.terrain_surface_heights[Vector2i(100, 100)] = 3.0
-    for corner in [Vector2i(100, 100), Vector2i(100, 101), Vector2i(101, 100), Vector2i(101, 101)]:
-        scene.terrain_corner_heights[corner] = 2.84
+    # The two water-edge corners stay below the water plane; inland
+    # corners rise to the actual dry terrain height so this fixture proves
+    # the bank is a sloped transition rather than a flat submerged ribbon.
+    scene.terrain_corner_heights[Vector2i(100, 100)] = 2.84
+    scene.terrain_corner_heights[Vector2i(100, 101)] = 2.84
+    scene.terrain_corner_heights[Vector2i(101, 100)] = 4.0
+    scene.terrain_corner_heights[Vector2i(101, 101)] = 4.0
     var bank_mesh: Dictionary = scene.call("_build_chunk_integrated_bank_surface", Vector2i(6, 6))
     var bank_vertices: PackedVector3Array = bank_mesh.get("vertices", PackedVector3Array())
     var bank_indices: PackedInt32Array = bank_mesh.get("indices", PackedInt32Array())
@@ -395,14 +400,26 @@ func _run_checks() -> void:
             has_sand_band = true
         if bank_color.r < 0.45 and bank_color.g > 0.35:
             has_grass_band = true
-    for bank_vertex in bank_vertices:
-        if bank_vertex.y > 2.97:
-            _fail("stitched bank surface overlaps the visible water plane: y=%f" % bank_vertex.y, 92)
+    var highest_bank_vertex := -INF
+    var inland_ramp_vertices := 0
+    for bank_vertex_index in range(bank_vertices.size()):
+        var bank_vertex: Vector3 = bank_vertices[bank_vertex_index]
+        var bank_color: Color = bank_colors[bank_vertex_index]
+        # Only the wet edge must remain below the water plane. Inland sand and
+        # grass vertices must rise with the same terrain collision height.
+        if bank_color.r > 0.45 and bank_color.r < 0.65 and bank_vertex.y > 2.97:
+            _fail("wet shoreline edge overlaps the visible water plane: y=%f" % bank_vertex.y, 92)
             return
+        if bank_vertex.x > 100.75 and bank_vertex.y > 3.2:
+            inland_ramp_vertices += 1
+        highest_bank_vertex = maxf(highest_bank_vertex, bank_vertex.y)
         shoreline_min_x = minf(shoreline_min_x, bank_vertex.x)
         shoreline_max_x = maxf(shoreline_max_x, bank_vertex.x)
     if not has_wet_band or not has_sand_band or not has_grass_band:
         _fail("stitched bank is missing wet/sand/grass bands: wet=%s sand=%s grass=%s" % [has_wet_band, has_sand_band, has_grass_band], 93)
+        return
+    if highest_bank_vertex < 3.8 or inland_ramp_vertices < 10:
+        _fail("integrated bank does not rise into the dry terrain: max_y=%.3f inland_vertices=%d" % [highest_bank_vertex, inland_ramp_vertices], 95)
         return
     var shoreline_ramp_width := shoreline_max_x - shoreline_min_x
     if shoreline_ramp_width < 0.45 or shoreline_ramp_width > 1.70:
