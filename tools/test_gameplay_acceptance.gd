@@ -390,8 +390,8 @@ func _run_checks() -> void:
         return
     var expected_bank_footprint := float(bank_mesh.get("footprint_area", 0.0))
     var emitted_bank_area := float(bank_mesh.get("surface_area_xz", 0.0))
-    if expected_bank_footprint < 0.35 or absf(emitted_bank_area - expected_bank_footprint) > 0.002:
-        _fail("multi-edge bank surface has a coverage gap or overlap: footprint=%.5f emitted=%.5f" % [expected_bank_footprint, emitted_bank_area], 96)
+    if expected_bank_footprint < 0.35 or expected_bank_footprint > 0.90 or absf(emitted_bank_area - expected_bank_footprint) > 0.002:
+        _fail("clipped shoreline strip has a coverage gap, overlap, or excessive width: footprint=%.5f emitted=%.5f" % [expected_bank_footprint, emitted_bank_area], 96)
         return
     for face_index in range(bank_indices.size()):
         if not bank_collision_faces[face_index].is_equal_approx(bank_vertices[bank_indices[face_index]]):
@@ -420,7 +420,11 @@ func _run_checks() -> void:
         if bank_color.r > 0.45 and bank_color.r < 0.65 and bank_vertex.y > 3.10:
             _fail("wet shoreline transition jumps too far above the water plane: y=%f" % bank_vertex.y, 92)
             return
-        if bank_vertex.x > 100.75 and bank_vertex.y > 3.2:
+        var distance_to_fixture_shore := minf(absf(bank_vertex.x - 100.0), absf(bank_vertex.z - 100.0))
+        if distance_to_fixture_shore > 0.60:
+            _fail("shoreline strip extends beyond its designed width: distance=%.3f" % distance_to_fixture_shore, 97)
+            return
+        if bank_color.r < 0.45 and bank_vertex.y > 3.8:
             inland_ramp_vertices += 1
         highest_bank_vertex = maxf(highest_bank_vertex, bank_vertex.y)
         shoreline_min_x = minf(shoreline_min_x, bank_vertex.x)
