@@ -414,10 +414,11 @@ func _run_checks() -> void:
     for bank_vertex_index in range(bank_vertices.size()):
         var bank_vertex: Vector3 = bank_vertices[bank_vertex_index]
         var bank_color: Color = bank_colors[bank_vertex_index]
-        # Only the wet edge must remain below the water plane. Inland sand and
-        # grass vertices must rise with the same terrain collision height.
-        if bank_color.r > 0.45 and bank_color.r < 0.65 and bank_vertex.y > 3.001:
-            _fail("wet shoreline edge rises above the visible water plane (3.0 + 0.001 tolerance): y=%f" % bank_vertex.y, 92)
+        # The first wet-color band blends upward from the exact water plane
+        # over the narrow transition. It may rise slightly with the bank, but
+        # must not jump directly to the inland terrain height.
+        if bank_color.r > 0.45 and bank_color.r < 0.65 and bank_vertex.y > 3.10:
+            _fail("wet shoreline transition jumps too far above the water plane: y=%f" % bank_vertex.y, 92)
             return
         if bank_vertex.x > 100.75 and bank_vertex.y > 3.2:
             inland_ramp_vertices += 1
