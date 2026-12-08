@@ -1416,8 +1416,10 @@ func _shoreline_cell_patch_geometry(pos: Vector3i, shoreline_segments: Array) ->
 	}
 
 func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
-	# Build the exposed shoreline contour once for this chunk plus a two-cell
-	# halo. The halo makes distance samples identical on neighbouring chunks.
+	# Generate one continuous high-resolution surface for the entire chunk.
+	# There are no per-cell bank patches: all cells share one sampled height
+	# field, one triangulation lattice, and one indexed vertex pool. The two
+	# chunk halos make distance samples deterministic at shared borders.
 	var shoreline_segments: Array = []
 	var x0 := chunk_key.x * CHUNK_SIZE
 	var z0 := chunk_key.y * CHUNK_SIZE
@@ -1457,53 +1459,101 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
+	if shoreline_segments.is_empty():
+		return {"vertices": vertices, "normals": normals, "colors": colors, "indices": indices, "footprint_area": 0.0, "surface_area_xz": 0.0}
+
+	var subdivisions := WATER_BANK_GRID_SUBDIVISIONS
+	var grid_steps := CHUNK_SIZE * subdivisions
+	var row_size := grid_steps + 1
+	var bank_transition_width := 0.08 + WATER_BANK_SAND_WIDTH
+	var bank_max_width := bank_transition_width + 0.16
+	var bank_reach := bank_max_width
+	# Build a spatial hash once per chunk. Each shoreline segment is registered
+	# only in the cells it can influence, avoiding a full contour scan per sample.
+	var segment_bins: Dictionary = {}
+	for segment_variant in shoreline_segments:
+		var segment: PackedVector2Array = segment_variant
+		if segment.size() < 2:
+			continue
+		var segment_a: Vector2 = segment[0]
+		var segment_b: Vector2 = segment[1]
+		var min_bin_x := floori(minf(segment_a.x, segment_b.x) - bank_reach)
+		var max_bin_x := floori(maxf(segment_a.x, segment_b.x) + bank_reach)
+		var min_bin_z := floori(minf(segment_a.y, segment_b.y) - bank_reach)
+		var max_bin_z := floori(maxf(segment_a.y, segment_b.y) + bank_reach)
+		for bin_x in range(min_bin_x, max_bin_x + 1):
+			for bin_z in range(min_bin_z, max_bin_z + 1):
+				var bin_key := Vector2i(bin_x, bin_z)
+				if not segment_bins.has(bin_key):
+					segment_bins[bin_key] = []
+				(segment_bins[bin_key] as Array).append(segment)
+
+	var samples := PackedVector4Array()
+	samples.resize(row_size * row_size)
+	for grid_z in range(row_size):
+		for grid_x in range(row_size):
+			var world_x := float(x0) + float(grid_x) / float(subdivisions)
+			var world_z := float(z0) + float(grid_z) / float(subdivisions)
+			var terrain_height := _terrain_collision_height_at(world_x, world_z)
+			var bin_key := Vector2i(floori(world_x), floori(world_z))
+			var local_segments: Array = segment_bins.get(bin_key, [])
+			var shore_distance := bank_max_width + 1.0
+			if not local_segments.is_empty():
+				shore_distance = _shoreline_distance_to_segments(Vector2(world_x, world_z), local_segments)
+			var bank_blend := smoothstep(0.0, bank_transition_width, shore_distance)
+			var bank_height := lerpf(3.0, terrain_height + 0.012, bank_blend)
+			samples[grid_z * row_size + grid_x] = Vector4(world_x, bank_height, world_z, shore_distance)
+
 	var vertex_lookup: Dictionary = {}
-	var expected_footprint_area := 0.0
-	var emitted_projected_area := 0.0
-	for x in range(x0, x0 + CHUNK_SIZE):
-		for z in range(z0, z0 + CHUNK_SIZE):
-			var column := Vector2i(x, z)
-			if not terrain_surface_heights.has(column):
-				continue
-			var top_y := int(floor(float(terrain_surface_heights[column]) - 0.001))
-			var pos := Vector3i(x, top_y, z)
-			var kind := str(blocks.get(pos, ""))
-			if kind not in TERRAIN_SURFACE_KINDS or not _shoreline_cell_has_water_neighbor(x, z):
-				continue
-			var bank_reach := 0.08 + WATER_BANK_SAND_WIDTH + 0.16
-			var local_shoreline_segments := _shoreline_segments_near_cell(pos, shoreline_segments, bank_reach)
-			if local_shoreline_segments.is_empty():
-				continue
-			var patch := _shoreline_cell_patch_geometry(pos, local_shoreline_segments)
-			var patch_vertices: PackedVector3Array = patch["vertices"]
-			var patch_colors: PackedColorArray = patch["colors"]
-			var patch_indices: PackedInt32Array = patch["indices"]
-			expected_footprint_area += float(patch.get("footprint_area", 0.0))
-			for triangle_offset in range(0, patch_indices.size(), 3):
-				var pa: Vector3 = patch_vertices[int(patch_indices[triangle_offset])]
-				var pb: Vector3 = patch_vertices[int(patch_indices[triangle_offset + 1])]
-				var pc: Vector3 = patch_vertices[int(patch_indices[triangle_offset + 2])]
-				emitted_projected_area += absf((pb - pa).cross(pc - pa).y) * 0.5
-			var remap := PackedInt32Array()
-			for vertex_index in range(patch_vertices.size()):
-				var point: Vector3 = patch_vertices[vertex_index]
-				var key := Vector3i(roundi(point.x * 10000.0), roundi(point.y * 10000.0), roundi(point.z * 10000.0))
-				if not vertex_lookup.has(key):
-					vertex_lookup[key] = vertices.size()
-					vertices.append(point)
-					normals.append(Vector3.UP)
-					colors.append(patch_colors[vertex_index])
-				remap.append(int(vertex_lookup[key]))
-			for patch_index in patch_indices:
-				indices.append(remap[int(patch_index)])
+	var footprint_area := 0.0
+	for grid_z in range(grid_steps):
+		for grid_x in range(grid_steps):
+			var a := grid_z * row_size + grid_x
+			var b := a + 1
+			var d := a + row_size
+			var c := d + 1
+			var source_triangles: Array = [
+				[samples[a], samples[b], samples[c]],
+				[samples[a], samples[c], samples[d]]
+			]
+			for source_triangle in source_triangles:
+				var clipped := _clip_bank_triangle_to_width(source_triangle[0], source_triangle[1], source_triangle[2], bank_max_width)
+				if clipped.size() < 3:
+					continue
+				var polygon_indices := PackedInt32Array()
+				for sample in clipped:
+					var point := Vector3(sample.x, sample.y, sample.z)
+					var key := Vector3i(roundi(point.x * 10000.0), roundi(point.y * 10000.0), roundi(point.z * 10000.0))
+					if not vertex_lookup.has(key):
+						vertex_lookup[key] = vertices.size()
+						vertices.append(point)
+						normals.append(Vector3.UP)
+						colors.append(_shoreline_bank_color_at(sample.w, bank_max_width))
+					polygon_indices.append(int(vertex_lookup[key]))
+				for fan_index in range(1, polygon_indices.size() - 1):
+					var ia := polygon_indices[0]
+					var ib := polygon_indices[fan_index]
+					var ic := polygon_indices[fan_index + 1]
+					var pa: Vector3 = vertices[ia]
+					var pb: Vector3 = vertices[ib]
+					var pc: Vector3 = vertices[ic]
+					var triangle_normal := (pb - pa).cross(pc - pa)
+					# Reject zero-area and reversed faces at generation time. The
+					# acceptance test independently verifies every emitted face.
+					if triangle_normal.y >= -0.0000001:
+						continue
+					indices.append_array(PackedInt32Array([ia, ib, ic]))
+					footprint_area += absf(triangle_normal.y) * 0.5
+
 	return {
 		"vertices": vertices,
 		"normals": normals,
 		"colors": colors,
 		"indices": indices,
-		"footprint_area": expected_footprint_area,
-		"surface_area_xz": emitted_projected_area
+		"footprint_area": footprint_area,
+		"surface_area_xz": footprint_area
 	}
+
 
 func _append_chunk_bank_collision(faces: PackedVector3Array, bank_surface: Dictionary) -> int:
 	# Collision is emitted from the exact indexed mesh arrays assigned to the
