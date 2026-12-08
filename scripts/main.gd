@@ -1289,10 +1289,17 @@ func _shoreline_cell_patch_geometry(pos: Vector3i, shoreline_segments: Array) ->
 			var world_x := float(pos.x) + float(grid_x) / float(subdivisions)
 			var world_z := float(pos.z) + float(grid_z) / float(subdivisions)
 			var terrain_height := _terrain_collision_height_at(world_x, world_z)
-			var point := Vector3(world_x, terrain_height + 0.012, world_z)
+			var shore_distance := _shoreline_distance_to_segments(Vector2(world_x, world_z), shoreline_segments)
+			# The terrain can sit substantially above the water plane right at a
+			# shoreline cell. Blend from the actual waterline into the collision
+			# height over the narrow bank width instead of lifting the entire bank
+			# to the inland height and leaving a visible water/shore gap.
+			var bank_transition_width := 0.08 + WATER_BANK_SAND_WIDTH
+			var bank_blend := smoothstep(0.0, bank_transition_width, shore_distance)
+			var bank_height := lerpf(3.0, terrain_height + 0.012, bank_blend)
+			var point := Vector3(world_x, bank_height, world_z)
 			vertices.append(point)
 			normals.append(Vector3.UP)
-			var shore_distance := _shoreline_distance_to_segments(Vector2(world_x, world_z), shoreline_segments)
 			colors.append(_shoreline_bank_color_at(shore_distance, 1.0))
 	for grid_z in range(subdivisions):
 		for grid_x in range(subdivisions):
