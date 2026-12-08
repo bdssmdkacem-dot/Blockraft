@@ -1359,8 +1359,33 @@ func _shoreline_cell_patch_geometry(pos: Vector3i, shoreline_segments: Array) ->
 				var clipped := _clip_bank_triangle_to_width(source_triangle[0], source_triangle[1], source_triangle[2], bank_max_width)
 				if clipped.size() < 3:
 					continue
-				var polygon_indices := PackedInt32Array()
+				# Remove coincident and collinear clip intersections before fan
+				# triangulation. Clipping can otherwise leave zero-area fan faces
+				# at shoreline tangencies; these are invalid for back-face culling
+				# and static collision even though the source triangle was valid.
+				var clean_polygon: Array[Vector4] = []
 				for sample in clipped:
+					if clean_polygon.is_empty() or Vector2(sample.x, sample.z).distance_to(Vector2(clean_polygon[clean_polygon.size() - 1].x, clean_polygon[clean_polygon.size() - 1].z)) > 0.00001:
+						clean_polygon.append(sample)
+				if clean_polygon.size() > 2 and Vector2(clean_polygon[0].x, clean_polygon[0].z).distance_to(Vector2(clean_polygon[clean_polygon.size() - 1].x, clean_polygon[clean_polygon.size() - 1].z)) <= 0.00001:
+					clean_polygon.pop_back()
+			var removed_collinear := true
+			while removed_collinear and clean_polygon.size() > 3:
+				removed_collinear = false
+				for clean_index in range(clean_polygon.size()):
+					var previous_sample: Vector4 = clean_polygon[(clean_index - 1 + clean_polygon.size()) % clean_polygon.size()]
+					var current_sample: Vector4 = clean_polygon[clean_index]
+					var next_sample: Vector4 = clean_polygon[(clean_index + 1) % clean_polygon.size()]
+					var edge_a := Vector2(current_sample.x - previous_sample.x, current_sample.z - previous_sample.z)
+					var edge_b := Vector2(next_sample.x - current_sample.x, next_sample.z - current_sample.z)
+					if absf(edge_a.cross(edge_b)) <= 0.0000001 and edge_a.dot(edge_b) >= 0.0:
+						clean_polygon.remove_at(clean_index)
+						removed_collinear = true
+						break
+			if clean_polygon.size() < 3:
+					continue
+				var polygon_indices := PackedInt32Array()
+				for sample in clean_polygon:
 					var point := Vector3(sample.x, sample.y, sample.z)
 					var key := Vector3i(roundi(point.x * 10000.0), roundi(point.y * 10000.0), roundi(point.z * 10000.0))
 					if not vertex_lookup.has(key):
@@ -1373,11 +1398,14 @@ func _shoreline_cell_patch_geometry(pos: Vector3i, shoreline_segments: Array) ->
 					var ia := polygon_indices[0]
 					var ib := polygon_indices[fan_index]
 					var ic := polygon_indices[fan_index + 1]
-					indices.append_array(PackedInt32Array([ia, ib, ic]))
 					var pa: Vector3 = vertices[ia]
 					var pb: Vector3 = vertices[ib]
 					var pc: Vector3 = vertices[ic]
-					footprint_area += absf((pb - pa).cross(pc - pa).y) * 0.5
+					var triangle_normal := (pb - pa).cross(pc - pa)
+					if triangle_normal.y >= -0.0000001:
+						continue
+					indices.append_array(PackedInt32Array([ia, ib, ic]))
+					footprint_area += absf(triangle_normal.y) * 0.5
 	return {
 		"vertices": vertices,
 		"normals": normals,
