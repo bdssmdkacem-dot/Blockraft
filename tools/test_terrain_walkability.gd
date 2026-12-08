@@ -385,13 +385,20 @@ func _run() -> void:
 	var bank_max_luminance := 0.0
 	for chunk_key_variant in bank_chunk_keys:
 		var chunk_key: Vector2i = chunk_key_variant
-		var bank_build_started_usec := Time.get_ticks_usec()
-		var bank_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", chunk_key)
-		var bank_build_usec := Time.get_ticks_usec() - bank_build_started_usec
-		if bank_build_usec <= 0:
-			_fail("bank generator did not report a measurable duration at %s" % chunk_key)
-			return
-		print("RIVER_BANK_GENERATION_TIMING chunk=", chunk_key, " elapsed_usec=", bank_build_usec)
+		var bank_timing_samples: Array[int] = []
+		var bank_mesh: Dictionary = {}
+		for timing_repeat in range(3):
+			var bank_build_started_usec := Time.get_ticks_usec()
+			var measured_bank_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", chunk_key)
+			var bank_build_usec := Time.get_ticks_usec() - bank_build_started_usec
+			if bank_build_usec <= 0:
+				_fail("bank generator did not report a measurable duration at %s" % chunk_key)
+				return
+			bank_timing_samples.append(bank_build_usec)
+			if timing_repeat == 0:
+				bank_mesh = measured_bank_mesh
+		bank_timing_samples.sort()
+		print("RIVER_BANK_GENERATION_TIMING chunk=", chunk_key, " samples_usec=", bank_timing_samples, " median_usec=", bank_timing_samples[1], " max_usec=", bank_timing_samples[2])
 		var bank_vertices: PackedVector3Array = bank_mesh.get("vertices", PackedVector3Array())
 		var bank_indices: PackedInt32Array = bank_mesh.get("indices", PackedInt32Array())
 		var bank_colors: PackedColorArray = bank_mesh.get("colors", PackedColorArray())
