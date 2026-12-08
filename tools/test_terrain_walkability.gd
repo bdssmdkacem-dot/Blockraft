@@ -453,7 +453,8 @@ func _run() -> void:
 		stitched_chunks += 1
 		stitched_vertices += bank_vertices.size()
 		stitched_triangles += bank_indices.size() / 3
-	var shared_chunk_boundary_vertices := 0
+	var verified_boundary_pairs := 0
+	var shared_boundary_edges := 0
 	for chunk_key_variant in bank_chunk_keys:
 		var chunk_key: Vector2i = chunk_key_variant
 		for neighbour_offset in [Vector2i(1, 0), Vector2i(0, 1)]:
@@ -462,26 +463,50 @@ func _run() -> void:
 				continue
 			var first_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", chunk_key)
 			var second_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", neighbour_key)
-			var first_vertices: PackedVector3Array = first_mesh["vertices"]
-			var second_vertices: PackedVector3Array = second_mesh["vertices"]
 			var boundary_coordinate := float((chunk_key.x + 1) * 16) if neighbour_offset.x != 0 else float((chunk_key.y + 1) * 16)
-			var first_boundary: Dictionary = {}
-			for point in first_vertices:
-				var on_boundary := is_equal_approx(point.x, boundary_coordinate) if neighbour_offset.x != 0 else is_equal_approx(point.z, boundary_coordinate)
-				if on_boundary:
-					first_boundary[Vector3i(roundi(point.x * 10000.0), roundi(point.y * 10000.0), roundi(point.z * 10000.0))] = true
-			for point in second_vertices:
-				var on_boundary := is_equal_approx(point.x, boundary_coordinate) if neighbour_offset.x != 0 else is_equal_approx(point.z, boundary_coordinate)
-				if not on_boundary:
-					continue
-				var point_key := Vector3i(roundi(point.x * 10000.0), roundi(point.y * 10000.0), roundi(point.z * 10000.0))
-				if first_boundary.has(point_key):
-					shared_chunk_boundary_vertices += 1
-	if stitched_chunks < 2:
-		_fail("chunk-boundary bank test needs at least two adjacent chunks; got %d" % stitched_chunks)
-		return
-	if shared_chunk_boundary_vertices < 2:
-		_fail("adjacent chunk bank meshes do not share enough exact boundary vertices: %d" % shared_chunk_boundary_vertices)
+			var first_vertices: PackedVector3Array = first_mesh["vertices"]
+			var first_indices: PackedInt32Array = first_mesh["indices"]
+			var second_vertices: PackedVector3Array = second_mesh["vertices"]
+			var second_indices: PackedInt32Array = second_mesh["indices"]
+			var first_edges: Dictionary = {}
+			var second_edges: Dictionary = {}
+			for triangle_offset in range(0, first_indices.size(), 3):
+				for edge_offset in range(3):
+					var first_a: Vector3 = first_vertices[first_indices[triangle_offset + edge_offset]]
+					var first_b: Vector3 = first_vertices[first_indices[triangle_offset + ((edge_offset + 1) % 3)]]
+					var first_a_on_boundary := is_equal_approx(first_a.x, boundary_coordinate) if neighbour_offset.x != 0 else is_equal_approx(first_a.z, boundary_coordinate)
+					var first_b_on_boundary := is_equal_approx(first_b.x, boundary_coordinate) if neighbour_offset.x != 0 else is_equal_approx(first_b.z, boundary_coordinate)
+					if not first_a_on_boundary or not first_b_on_boundary:
+						continue
+					var first_key_a := Vector3i(roundi(first_a.x * 10000.0), roundi(first_a.y * 10000.0), roundi(first_a.z * 10000.0))
+					var first_key_b := Vector3i(roundi(first_b.x * 10000.0), roundi(first_b.y * 10000.0), roundi(first_b.z * 10000.0))
+					var first_edge_key := str(first_key_a) + "|" + str(first_key_b) if str(first_key_a) < str(first_key_b) else str(first_key_b) + "|" + str(first_key_a)
+					first_edges[first_edge_key] = true
+			for triangle_offset in range(0, second_indices.size(), 3):
+				for edge_offset in range(3):
+					var second_a: Vector3 = second_vertices[second_indices[triangle_offset + edge_offset]]
+					var second_b: Vector3 = second_vertices[second_indices[triangle_offset + ((edge_offset + 1) % 3)]]
+					var second_a_on_boundary := is_equal_approx(second_a.x, boundary_coordinate) if neighbour_offset.x != 0 else is_equal_approx(second_a.z, boundary_coordinate)
+					var second_b_on_boundary := is_equal_approx(second_b.x, boundary_coordinate) if neighbour_offset.x != 0 else is_equal_approx(second_b.z, boundary_coordinate)
+					if not second_a_on_boundary or not second_b_on_boundary:
+						continue
+					var second_key_a := Vector3i(roundi(second_a.x * 10000.0), roundi(second_a.y * 10000.0), roundi(second_a.z * 10000.0))
+					var second_key_b := Vector3i(roundi(second_b.x * 10000.0), roundi(second_b.y * 10000.0), roundi(second_b.z * 10000.0))
+					var second_edge_key := str(second_key_a) + "|" + str(second_key_b) if str(second_key_a) < str(second_key_b) else str(second_key_b) + "|" + str(second_key_a)
+					second_edges[second_edge_key] = true
+			if first_edges.is_empty() and second_edges.is_empty():
+				continue
+			if first_edges.size() != second_edges.size():
+				_fail("adjacent chunk boundary edge coverage differs at %s -> %s: first=%d second=%d" % [chunk_key, neighbour_key, first_edges.size(), second_edges.size()])
+				return
+			for edge_key in first_edges:
+				if not second_edges.has(edge_key):
+					_fail("adjacent chunk boundary edge mismatch at %s -> %s edge=%s" % [chunk_key, neighbour_key, edge_key])
+					return
+			verified_boundary_pairs += 1
+			shared_boundary_edges += first_edges.size()
+	if stitched_chunks < 2 or verified_boundary_pairs < 1 or shared_boundary_edges < 2:
+		_fail("chunk-boundary coverage test needs a shared rendered boundary: chunks=%d pairs=%d edges=%d" % [stitched_chunks, verified_boundary_pairs, shared_boundary_edges])
 		return
 	if bank_max_luminance - bank_min_luminance < 0.12:
 		_fail("chunk bank has no distinct wet-to-land colour transition: min=%.3f max=%.3f" % [bank_min_luminance, bank_max_luminance])
