@@ -1273,49 +1273,95 @@ func _shoreline_distance_to_segments(point: Vector2, shoreline_segments: Array) 
 	return nearest_distance
 
 
+func _clip_bank_triangle_to_width(a: Vector4, b: Vector4, c: Vector4, max_distance: float) -> Array[Vector4]:
+	# Clip each terrain-grid triangle against the real shoreline band. Vector4.w
+	# carries signed-distance magnitude, allowing exact edge interpolation.
+	var input_polygon: Array[Vector4] = [a, b, c]
+	var output_polygon: Array[Vector4] = []
+	var previous: Vector4 = input_polygon[input_polygon.size() - 1]
+	var previous_inside := previous.w <= max_distance
+	for current in input_polygon:
+		var current_inside := current.w <= max_distance
+		if current_inside != previous_inside:
+			var denominator := current.w - previous.w
+			if absf(denominator) > 0.000001:
+				var t := clampf((max_distance - previous.w) / denominator, 0.0, 1.0)
+				var intersection := previous.lerp(current, t)
+				intersection.w = max_distance
+				output_polygon.append(intersection)
+		if current_inside:
+			output_polygon.append(current)
+		previous = current
+		previous_inside = current_inside
+	return output_polygon
+
+
 func _shoreline_cell_patch_geometry(pos: Vector3i, shoreline_segments: Array) -> Dictionary:
-	# Use a regular high-resolution grid, not a radial fan per cell. Adjacent
-	# cells share the same global sample coordinates and distance field, so the
-	# chunk builder can weld them into one continuous surface without visible
-	# spokes, overlaps, or cell-specific corner triangulation.
+	# Build a high-resolution terrain-aligned grid, then geometrically clip every
+	# triangle to the shoreline band. The mesh no longer blankets whole terrain
+	# cells: only the wet edge, sand strip, and a narrow grass transition remain.
 	var subdivisions := WATER_BANK_GRID_SUBDIVISIONS
 	var row_size := subdivisions + 1
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
-	var indices := PackedInt32Array()
+	var bank_transition_width := 0.08 + WATER_BANK_SAND_WIDTH
+	var bank_max_width := bank_transition_width + 0.16
+	var samples := PackedVector4Array()
 	for grid_z in range(row_size):
 		for grid_x in range(row_size):
 			var world_x := float(pos.x) + float(grid_x) / float(subdivisions)
 			var world_z := float(pos.z) + float(grid_z) / float(subdivisions)
 			var terrain_height := _terrain_collision_height_at(world_x, world_z)
 			var shore_distance := _shoreline_distance_to_segments(Vector2(world_x, world_z), shoreline_segments)
-			# The terrain can sit substantially above the water plane right at a
-			# shoreline cell. Blend from the actual waterline into the collision
-			# height over the narrow bank width instead of lifting the entire bank
-			# to the inland height and leaving a visible water/shore gap.
-			var bank_transition_width := 0.08 + WATER_BANK_SAND_WIDTH
 			var bank_blend := smoothstep(0.0, bank_transition_width, shore_distance)
 			var bank_height := lerpf(3.0, terrain_height + 0.012, bank_blend)
-			var point := Vector3(world_x, bank_height, world_z)
-			vertices.append(point)
-			normals.append(Vector3.UP)
-			colors.append(_shoreline_bank_color_at(shore_distance, 1.0))
+			samples.append(Vector4(world_x, bank_height, world_z, shore_distance))
+
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var vertex_lookup: Dictionary = {}
+	var footprint_area := 0.0
 	for grid_z in range(subdivisions):
 		for grid_x in range(subdivisions):
 			var a := grid_z * row_size + grid_x
 			var b := a + 1
 			var d := a + row_size
 			var c := d + 1
-			# Grid order (+X then +Z) produces the clockwise front-face winding
-			# required by Godot for an UP-facing surface.
-			indices.append_array(PackedInt32Array([a, b, c, a, c, d]))
+			# Keep the same upward-facing diagonal as the terrain collision mesh.
+			var source_triangles: Array = [
+				[samples[a], samples[b], samples[c]],
+				[samples[a], samples[c], samples[d]]
+			]
+			for source_triangle in source_triangles:
+				var clipped := _clip_bank_triangle_to_width(source_triangle[0], source_triangle[1], source_triangle[2], bank_max_width)
+				if clipped.size() < 3:
+					continue
+				var polygon_indices := PackedInt32Array()
+				for sample in clipped:
+					var point := Vector3(sample.x, sample.y, sample.z)
+					var key := Vector3i(roundi(point.x * 10000.0), roundi(point.y * 10000.0), roundi(point.z * 10000.0))
+					if not vertex_lookup.has(key):
+						vertex_lookup[key] = vertices.size()
+						vertices.append(point)
+						normals.append(Vector3.UP)
+						colors.append(_shoreline_bank_color_at(sample.w, bank_max_width))
+					polygon_indices.append(int(vertex_lookup[key]))
+				for fan_index in range(1, polygon_indices.size() - 1):
+					var ia := polygon_indices[0]
+					var ib := polygon_indices[fan_index]
+					var ic := polygon_indices[fan_index + 1]
+					indices.append_array(PackedInt32Array([ia, ib, ic]))
+					var pa: Vector3 = vertices[ia]
+					var pb: Vector3 = vertices[ib]
+					var pc: Vector3 = vertices[ic]
+					footprint_area += absf((pb - pa).cross(pc - pa).y) * 0.5
 	return {
 		"vertices": vertices,
 		"normals": normals,
 		"colors": colors,
 		"indices": indices,
-		"footprint_area": 1.0
+		"footprint_area": footprint_area,
+		"surface_area_xz": footprint_area
 	}
 
 func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
