@@ -1067,7 +1067,9 @@ func _load_chunk(ck: Vector2i) -> void:
 	# Build one chunk-owned bank surface. Adjacent cell patches are welded by
 	# exact quantized world-space position before either renderer or collider
 	# receives the mesh, so internal cell seams share indexed vertices.
+	var bank_generation_started_usec := Time.get_ticks_usec()
 	var bank_surface := _build_chunk_integrated_bank_surface(ck)
+	var bank_generation_usec := Time.get_ticks_usec() - bank_generation_started_usec
 	if not (bank_surface["indices"] as PackedInt32Array).is_empty():
 		var bank_group: Dictionary = render_groups.get("wet_silt", {
 			"vertices": PackedVector3Array(),
@@ -1091,7 +1093,7 @@ func _load_chunk(ck: Vector2i) -> void:
 		var bank_vertices: PackedVector3Array = bank_surface["vertices"]
 		var bank_indices: PackedInt32Array = bank_surface["indices"]
 		var bank_triangle_count := _append_chunk_bank_collision(collision_faces, bank_surface)
-		print("RIVER_CHUNK_BANK_STITCH_PASS chunk=", root.name, " shared_vertices=", bank_vertices.size(), " triangles=", bank_triangle_count)
+		print("RIVER_CHUNK_BANK_STITCH_PASS chunk=", root.name, " shared_vertices=", bank_vertices.size(), " triangles=", bank_triangle_count, " bank_generation_usec=", bank_generation_usec)
 	var render_triangles := 0
 	var render_vertex_bytes := 0
 	var render_face_quads := 0
@@ -1316,8 +1318,31 @@ func _clip_bank_triangle_to_width(a: Vector4, b: Vector4, c: Vector4, max_distan
 			output_polygon.append(current)
 		previous = current
 		previous_inside = current_inside
-	return output_polygon
-
+	# Canonicalize clipped convex polygons before triangulation. This preserves
+	# the piecewise-linear contour while eliminating duplicate/collinear vertices
+	# created when the shoreline is tangent to a source-grid edge or corner.
+	var cleaned: Array[Vector4] = []
+	for sample in output_polygon:
+		if cleaned.is_empty() or Vector2(sample.x, sample.z).distance_to(Vector2(cleaned[cleaned.size() - 1].x, cleaned[cleaned.size() - 1].z)) > 0.00001:
+			cleaned.append(sample)
+	if cleaned.size() > 2 and Vector2(cleaned[0].x, cleaned[0].z).distance_to(Vector2(cleaned[cleaned.size() - 1].x, cleaned[cleaned.size() - 1].z)) <= 0.00001:
+		cleaned.pop_back()
+	var removed_collinear := true
+	while removed_collinear and cleaned.size() > 3:
+		removed_collinear = false
+		for clean_index in range(cleaned.size()):
+			var previous_sample: Vector4 = cleaned[(clean_index - 1 + cleaned.size()) % cleaned.size()]
+			var current_sample: Vector4 = cleaned[clean_index]
+			var next_sample: Vector4 = cleaned[(clean_index + 1) % cleaned.size()]
+			var edge_a := Vector2(current_sample.x - previous_sample.x, current_sample.z - previous_sample.z)
+			var edge_b := Vector2(next_sample.x - current_sample.x, next_sample.z - current_sample.z)
+			if absf(edge_a.cross(edge_b)) <= 0.0000001 and edge_a.dot(edge_b) >= -0.00000001:
+				cleaned.remove_at(clean_index)
+				removed_collinear = true
+				break
+	if cleaned.size() < 3:
+		return []
+	return cleaned
 
 func _shoreline_cell_patch_geometry(pos: Vector3i, shoreline_segments: Array) -> Dictionary:
 	# Build a high-resolution terrain-aligned grid, then geometrically clip every
