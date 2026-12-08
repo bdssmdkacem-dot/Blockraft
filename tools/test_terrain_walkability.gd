@@ -385,7 +385,13 @@ func _run() -> void:
 	var bank_max_luminance := 0.0
 	for chunk_key_variant in bank_chunk_keys:
 		var chunk_key: Vector2i = chunk_key_variant
+		var bank_build_started_usec := Time.get_ticks_usec()
 		var bank_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", chunk_key)
+		var bank_build_usec := Time.get_ticks_usec() - bank_build_started_usec
+		if bank_build_usec <= 0:
+			_fail("bank generator did not report a measurable duration at %s" % chunk_key)
+			return
+		print("RIVER_BANK_GENERATION_TIMING chunk=", chunk_key, " elapsed_usec=", bank_build_usec)
 		var bank_vertices: PackedVector3Array = bank_mesh.get("vertices", PackedVector3Array())
 		var bank_indices: PackedInt32Array = bank_mesh.get("indices", PackedInt32Array())
 		var bank_colors: PackedColorArray = bank_mesh.get("colors", PackedColorArray())
@@ -429,6 +435,18 @@ func _run() -> void:
 			var luminance := bank_colors[vertex_index].get_luminance()
 			bank_min_luminance = minf(bank_min_luminance, luminance)
 			bank_max_luminance = maxf(bank_max_luminance, luminance)
+		# Independently reconstruct collider triangles from the public surface
+		# payload and compare every ordered triangle vertex, not just triangle counts.
+		var collision_triangles := PackedVector3Array()
+		var emitted_collision_count := int(game.call("_append_chunk_bank_collision", collision_triangles, bank_mesh))
+		if emitted_collision_count != bank_indices.size() / 3 or collision_triangles.size() != bank_indices.size() * 3:
+			_fail("bank render/collision triangle counts differ at %s: render=%d collision=%d vertices=%d" % [chunk_key, bank_indices.size() / 3, emitted_collision_count, collision_triangles.size()])
+			return
+		for collision_vertex_index in range(collision_triangles.size()):
+			var render_index := int(bank_indices[collision_vertex_index])
+			if collision_triangles[collision_vertex_index].distance_to(bank_vertices[render_index]) > 0.000001:
+				_fail("bank render/collision vertex mismatch at %s flat_vertex=%d" % [chunk_key, collision_vertex_index])
+				return
 		if water_edge_clearance_samples < 8:
 			_fail("chunk bank has too few vertices below the water plane at %s: %d" % [chunk_key, water_edge_clearance_samples])
 			return
