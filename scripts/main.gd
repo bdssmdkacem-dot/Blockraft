@@ -1427,7 +1427,11 @@ func _shoreline_cell_patch_geometry(pos: Vector3i, shoreline_segments: Array) ->
 					var pb: Vector3 = vertices[ib]
 					var pc: Vector3 = vertices[ic]
 					var triangle_normal := (pb - pa).cross(pc - pa)
-					if triangle_normal.y >= -0.0000001:
+					if triangle_normal.length_squared() < 0.0000000001 or triangle_normal.y >= -0.0000001:
+						# Reject malformed faces at the generator boundary. Count them
+						# explicitly so diagnostics and acceptance tests can distinguish
+						# intentional rejection from silent collision-side filtering.
+						rejected_triangle_count += 1
 						continue
 					indices.append_array(PackedInt32Array([ia, ib, ic]))
 					footprint_area += absf(triangle_normal.y) * 0.5
@@ -1531,6 +1535,7 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 
 	var vertex_lookup: Dictionary = {}
 	var footprint_area := 0.0
+	var rejected_triangle_count := 0
 	for grid_z in range(grid_steps):
 		for grid_x in range(grid_steps):
 			var a := grid_z * row_size + grid_x
@@ -1576,7 +1581,8 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 		"colors": colors,
 		"indices": indices,
 		"footprint_area": footprint_area,
-		"surface_area_xz": footprint_area
+		"surface_area_xz": footprint_area,
+		"rejected_triangle_count": rejected_triangle_count
 	}
 
 
@@ -1590,8 +1596,11 @@ func _append_chunk_bank_collision(faces: PackedVector3Array, bank_surface: Dicti
 		var a: Vector3 = vertices[indices[triangle_offset]]
 		var b: Vector3 = vertices[indices[triangle_offset + 1]]
 		var c: Vector3 = vertices[indices[triangle_offset + 2]]
-		if (b - a).cross(c - a).length_squared() < 0.0000000001:
-			continue
+		var triangle_normal := (b - a).cross(c - a)
+		# The renderer and collider must consume identical valid faces. A malformed
+		# face here is a generator contract violation, not something collision may
+		# silently discard while leaving it visible in the render index buffer.
+		assert(triangle_normal.length_squared() >= 0.0000000001 and triangle_normal.y < -0.0000001, "Invalid bank triangle reached collision generation")
 		faces.append_array(PackedVector3Array([a, b, c]))
 		triangle_count += 1
 	return triangle_count
