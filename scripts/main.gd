@@ -1261,47 +1261,129 @@ func _shoreline_cell_has_water_neighbor(x: int, z: int) -> bool:
 	return false
 
 
-func _build_global_shoreline_bank_paths() -> Dictionary:
-	# Build one world-space path graph, then reuse it for every chunk. Chunk-local
-	# path assembly can choose different continuations at diagonal junctions and
-	# produce slightly different miters on opposite sides of a seam.
-	var shoreline_edges: Array = []
-	for water_x in range(-WORLD_RADIUS, WORLD_RADIUS):
-		for water_z in range(-WORLD_RADIUS, WORLD_RADIUS):
-			var water_pos := Vector3i(water_x, 2, water_z)
-			if str(blocks.get(water_pos, "")) != "water" or blocks.has(water_pos + Vector3i.UP):
+func _shoreline_is_water_sample(x: int, z: int) -> bool:
+	var water_pos := Vector3i(x, 2, z)
+	return str(blocks.get(water_pos, "")) == "water" and not blocks.has(water_pos + Vector3i.UP)
+
+
+func _marching_squares_shoreline_edges() -> Array:
+	# Extract one global isocontour from the water occupancy scalar field.
+	# The contour is sampled at cell centres and interpolated at the 0.5
+	# wet/dry threshold; it is not assembled from exposed voxel-face edges.
+	var contour_edges: Array = []
+	var corner_offsets: Array[Vector2i] = [
+		Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)
+	]
+	var side_corners: Array[Vector2i] = [
+		Vector2i(0, 1), Vector2i(1, 2), Vector2i(2, 3), Vector2i(3, 0)
+	]
+	var segment_table := {
+		1: [[3, 0]], 2: [[0, 1]], 3: [[3, 1]], 4: [[1, 2]],
+		6: [[0, 2]], 7: [[3, 2]], 8: [[2, 3]], 9: [[0, 2]],
+		11: [[1, 2]], 12: [[1, 3]], 13: [[0, 1]], 14: [[3, 0]]
+	}
+	for cell_x in range(-WORLD_RADIUS, WORLD_RADIUS - 1):
+		for cell_z in range(-WORLD_RADIUS, WORLD_RADIUS - 1):
+			var wet: Array[bool] = []
+			var wet_count := 0
+			var wet_centroid := Vector2.ZERO
+			var dry_centroid := Vector2.ZERO
+			for corner_offset in corner_offsets:
+				var sample_x := cell_x + corner_offset.x
+				var sample_z := cell_z + corner_offset.y
+				var is_wet := _shoreline_is_water_sample(sample_x, sample_z)
+				wet.append(is_wet)
+				if is_wet:
+					wet_count += 1
+					wet_centroid += Vector2(sample_x, sample_z)
+				else:
+					dry_centroid += Vector2(sample_x, sample_z)
+			if wet_count == 0 or wet_count == 4:
 				continue
-			var water_corners: Array[Vector3] = [
-				_water_surface_corner(Vector2i(water_x, water_z), water_pos.y),
-				_water_surface_corner(Vector2i(water_x, water_z + 1), water_pos.y),
-				_water_surface_corner(Vector2i(water_x + 1, water_z + 1), water_pos.y),
-				_water_surface_corner(Vector2i(water_x + 1, water_z), water_pos.y)
-			]
-			for edge_index in range(4):
-				var landward_offset: Vector2i = [Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1)][edge_index]
-				var neighbour_surface := Vector3i(water_x + landward_offset.x, water_pos.y, water_z + landward_offset.y)
-				if str(blocks.get(neighbour_surface, "")) == "water":
-					continue
-				var next_index := (edge_index + 1) % 4
-				var edge_points := _water_surface_edge_points(
-					water_corners[edge_index],
-					water_corners[next_index],
-					landward_offset,
-					WATER_EDGE_BULGE,
-					WATER_EDGE_CURVE_SEGMENTS
-				)
-				var shoreline_points := PackedVector2Array()
-				for edge_point in edge_points:
-					shoreline_points.append(Vector2(edge_point.x, edge_point.z))
-				shoreline_edges.append({
-					"points": shoreline_points,
-					"landward": Vector2(float(landward_offset.x), float(landward_offset.y))
-				})
+			var case_index := 0
+			for corner_index in range(4):
+				if wet[corner_index]:
+					case_index |= 1 << corner_index
+			var segments: Array = segment_table.get(case_index, [])
+			if case_index == 5:
+				# Resolve the diagonal ambiguity consistently in world space.
+				segments = [[3, 2], [0, 1]]
+			elif case_index == 10:
+				segments = [[3, 0], [1, 2]]
+			if segments.is_empty():
+				continue
+			wet_centroid /= float(wet_count)
+			dry_centroid /= float(4 - wet_count)
+			var landward := (dry_centroid - wet_centroid).normalized()
+			if landward.length_squared() < 0.0001:
+				continue
+			var side_points: Array[Vector2] = []
+			for side in side_corners:
+				var first_corner: int = side.x
+				var second_corner: int = side.y
+				var first_wet: bool = wet[first_corner]
+				var second_wet: bool = wet[second_corner]
+				var first_point := Vector2(cell_x + corner_offsets[first_corner].x, cell_z + corner_offsets[first_corner].y)
+				var second_point := Vector2(cell_x + corner_offsets[second_corner].x, cell_z + corner_offsets[second_corner].y)
+				var crossing := first_point.lerp(second_point, 0.5) if first_wet != second_wet else (first_point + second_point) * 0.5
+				side_points.append(crossing)
+			for segment in segments:
+				var points := PackedVector2Array([side_points[int(segment[0])], side_points[int(segment[1])]])
+				contour_edges.append({"points": points, "landward": landward})
+	return contour_edges
+
+
+func _smooth_global_shoreline_paths(paths: Array) -> Array:
+	# Two deterministic corner-cutting passes remove the half-cell marching
+	# contour's angular transitions while retaining one shared global path.
+	var smoothed_paths: Array = []
+	for path_variant in paths:
+		var path: Dictionary = path_variant
+		var points: PackedVector2Array = path.get("points", PackedVector2Array())
+		var hints: Array[Vector2] = path.get("hints", [])
+		if points.size() < 3:
+			smoothed_paths.append(path)
+			continue
+		var closed := points[0].distance_to(points[points.size() - 1]) <= 0.0001
+		for _pass in range(2):
+			var next_points := PackedVector2Array()
+			var next_hints: Array[Vector2] = []
+			if not closed:
+				next_points.append(points[0])
+				next_hints.append(hints[0])
+			var segment_count := points.size() - 1
+			for segment_index in range(segment_count):
+				var a: Vector2 = points[segment_index]
+				var b: Vector2 = points[segment_index + 1]
+				var hint_a: Vector2 = hints[segment_index]
+				var hint_b: Vector2 = hints[segment_index + 1]
+				next_points.append(a.lerp(b, 0.25))
+				next_hints.append((hint_a + hint_b).normalized())
+				next_points.append(a.lerp(b, 0.75))
+				next_hints.append((hint_a + hint_b).normalized())
+			if not closed:
+				next_points.append(points[points.size() - 1])
+				next_hints.append(hints[hints.size() - 1])
+			else:
+				next_points.append(next_points[0])
+				next_hints.append(next_hints[0])
+			points = next_points
+			hints = next_hints
+		smoothed_paths.append({"points": points, "hints": hints})
+	return smoothed_paths
+
+
+func _build_global_shoreline_bank_paths() -> Dictionary:
+	# The entire world contour is extracted once from the occupancy field,
+	# joined and smoothed before any chunk is built. Chunks only clip this
+	# immutable world-space surface; they never derive independent shorelines.
+	var shoreline_edges := _marching_squares_shoreline_edges()
+	var global_paths := ShorelineBankGenerator.build_paths(shoreline_edges)
+	var smooth_paths := _smooth_global_shoreline_paths(global_paths)
 	return {
-		"paths": ShorelineBankGenerator.build_paths(shoreline_edges),
+		"paths": smooth_paths,
 		"source_edge_count": shoreline_edges.size()
 	}
-
 
 func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 	if not _shoreline_bank_paths_cache_valid:
