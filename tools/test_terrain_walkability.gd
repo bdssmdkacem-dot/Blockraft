@@ -514,44 +514,50 @@ func _run() -> void:
 					second_edges[second_edge_key] = PackedVector3Array([second_a, second_b])
 			if first_edges.is_empty() and second_edges.is_empty():
 				continue
-			# Compare the actual piecewise-linear seam profile rather than requiring
-			# identical triangle subdivisions. One chunk may split a straight seam
-			# edge at a T-junction while the neighbouring chunk keeps one longer
-			# edge; the surfaces are still exact if coverage and interpolated height
-			# agree at every endpoint and every interval midpoint.
+			# Compare both sides of the seam only where the bank surface actually
+			# occupies both chunks. A shoreline/bank outer edge may legitimately
+			# terminate on a chunk boundary and must not be mistaken for a gap.
+			var use_x_axis := neighbour_offset.y != 0
 			var seam_samples: Array[float] = []
 			for edge_points_variant in first_edges.values():
 				var edge_points: PackedVector3Array = edge_points_variant
-				seam_samples.append(edge_points[0].z)
-				seam_samples.append(edge_points[1].z)
+				seam_samples.append(edge_points[0].x if use_x_axis else edge_points[0].z)
+				seam_samples.append(edge_points[1].x if use_x_axis else edge_points[1].z)
 			for edge_points_variant in second_edges.values():
 				var edge_points: PackedVector3Array = edge_points_variant
-				seam_samples.append(edge_points[0].z)
-				seam_samples.append(edge_points[1].z)
+				seam_samples.append(edge_points[0].x if use_x_axis else edge_points[0].z)
+				seam_samples.append(edge_points[1].x if use_x_axis else edge_points[1].z)
 			if seam_samples.is_empty():
 				continue
 			seam_samples.sort()
 			var unique_seam_samples: Array[float] = []
-			for sample_z in seam_samples:
-				if unique_seam_samples.is_empty() or absf(sample_z - unique_seam_samples[unique_seam_samples.size() - 1]) > 0.00001:
-					unique_seam_samples.append(sample_z)
+			for sample_value in seam_samples:
+				if unique_seam_samples.is_empty() or absf(sample_value - unique_seam_samples[unique_seam_samples.size() - 1]) > 0.00001:
+					unique_seam_samples.append(sample_value)
 			var seam_probe_samples: Array[float] = unique_seam_samples.duplicate()
 			for sample_index in range(unique_seam_samples.size() - 1):
 				seam_probe_samples.append((unique_seam_samples[sample_index] + unique_seam_samples[sample_index + 1]) * 0.5)
 			var covered_seam_samples := 0
-			for sample_z in seam_probe_samples:
-				var first_height := _bank_boundary_height_at(first_edges, sample_z)
-				var second_height := _bank_boundary_height_at(second_edges, sample_z)
-				if is_zero_approx(first_height.x) != is_zero_approx(second_height.x):
-					_fail("chunk seam coverage gap at %s -> %s z=%.5f first=%s second=%s" % [chunk_key, neighbour_key, sample_z, str(first_height), str(second_height)])
+			for sample_value in seam_probe_samples:
+				var seam_point := Vector2(sample_value, boundary_coordinate) if use_x_axis else Vector2(boundary_coordinate, sample_value)
+				var first_inside := _bank_mesh_covers_xz(first_vertices, first_indices, seam_point - Vector2(neighbour_offset) * 0.02)
+				var second_inside := _bank_mesh_covers_xz(second_vertices, second_indices, seam_point + Vector2(neighbour_offset) * 0.02)
+				if not first_inside and not second_inside:
+					continue
+				var first_height := _bank_boundary_height_at(first_edges, sample_value, use_x_axis)
+				var second_height := _bank_boundary_height_at(second_edges, sample_value, use_x_axis)
+				if first_inside and is_zero_approx(first_height.x):
+					_fail("first chunk bank does not reach shared seam at %s -> %s coordinate=%.5f" % [chunk_key, neighbour_key, sample_value])
 					return
-				if not is_zero_approx(first_height.x):
-					if absf(first_height.y - second_height.y) > 0.0001:
-						_fail("chunk seam height mismatch at %s -> %s z=%.5f first_y=%.6f second_y=%.6f" % [chunk_key, neighbour_key, sample_z, first_height.y, second_height.y])
-						return
-					covered_seam_samples += 1
+				if second_inside and is_zero_approx(second_height.x):
+					_fail("second chunk bank does not reach shared seam at %s -> %s coordinate=%.5f" % [chunk_key, neighbour_key, sample_value])
+					return
+				if first_inside and second_inside and absf(first_height.y - second_height.y) > 0.0001:
+					_fail("chunk seam height mismatch at %s -> %s coordinate=%.5f first_y=%.6f second_y=%.6f" % [chunk_key, neighbour_key, sample_value, first_height.y, second_height.y])
+					return
+				covered_seam_samples += 1
 			if covered_seam_samples == 0 and not first_edges.is_empty() and not second_edges.is_empty():
-				_fail("adjacent chunks have no overlapping bank boundary coverage at %s -> %s" % [chunk_key, neighbour_key])
+				_fail("adjacent chunks have no bank coverage on either side of seam %s -> %s" % [chunk_key, neighbour_key])
 				return
 			shared_boundary_edges += covered_seam_samples
 			verified_boundary_pairs += 1
@@ -569,19 +575,19 @@ func _run() -> void:
 	print("TERRAIN_WALKABILITY_PASS columns=", surface_heights.size(), " max_adjacent_height_step=", worst_step, " two_block_edges=", steep_edges, " hill_relief=", annulus_max - annulus_min, " distinct_hill_heights=", annulus_heights.size(), " river_wet_rows=", river_rows, " river_widest_run=", widest_river_run, " shallow_river_columns=", shallow_river_columns, " deep_river_columns=", deep_river_columns)
 	quit(0)
 
-func _bank_boundary_height_at(edges: Dictionary, z: float) -> Vector2:
+func _bank_boundary_height_at(edges: Dictionary, coordinate: float, use_x_axis: bool) -> Vector2:
 	for edge_points_variant in edges.values():
 		var edge_points: PackedVector3Array = edge_points_variant
 		var a: Vector3 = edge_points[0]
 		var b: Vector3 = edge_points[1]
-		var min_z := minf(a.z, b.z) - 0.00001
-		var max_z := maxf(a.z, b.z) + 0.00001
-		if z < min_z or z > max_z:
+		var a_value := a.x if use_x_axis else a.z
+		var b_value := b.x if use_x_axis else b.z
+		if coordinate < minf(a_value, b_value) - 0.00001 or coordinate > maxf(a_value, b_value) + 0.00001:
 			continue
-		var span := b.z - a.z
+		var span := b_value - a_value
 		if absf(span) <= 0.0000001:
 			return Vector2(1.0, (a.y + b.y) * 0.5)
-		var amount := clampf((z - a.z) / span, 0.0, 1.0)
+		var amount := clampf((coordinate - a_value) / span, 0.0, 1.0)
 		return Vector2(1.0, lerpf(a.y, b.y, amount))
 	return Vector2.ZERO
 
