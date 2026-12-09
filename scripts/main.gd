@@ -1967,6 +1967,7 @@ func remove_block(pos: Vector3i) -> void:
 	if mining_fx and mining_fx.has_method("play_break"):
 		mining_fx.play_break(Vector3(pos), kind)
 	blocks.erase(pos)
+	_shoreline_bank_paths_cache_valid = false
 	_refresh_terrain_surface_column(pos.x, pos.z)
 	_rebuild_chunk(_chunk_key_from_world(pos.x, pos.z))
 	# A boundary edit can expose faces in the neighboring chunk.
@@ -1980,6 +1981,7 @@ func place_block(pos: Vector3i, kind: String = "dirt") -> void:
 	if blocks.has(pos) or pos.y < MIN_Y or pos.y > 80: return
 	if player and player.global_position.distance_to(Vector3(pos) + Vector3(0.5, 0.5, 0.5)) < 1.8: return
 	blocks[pos] = kind
+	_shoreline_bank_paths_cache_valid = false
 	_refresh_terrain_surface_column(pos.x, pos.z)
 	var ck := _chunk_key_from_world(pos.x, pos.z)
 	_rebuild_chunk(ck)
