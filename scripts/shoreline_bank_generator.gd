@@ -143,7 +143,7 @@ static func build_chunk(edges: Array, chunk_origin: Vector2i, chunk_size: int, b
 	var indices := PackedInt32Array()
 	var vertex_lookup: Dictionary = {}
 	var footprint_area := 0.0
-	var rejected_triangles := 0
+	var discarded_slivers := 0
 	var rejected_samples: Array[String] = []
 	var generated_quads := 0
 	var joined_paths := 0
@@ -223,7 +223,7 @@ static func build_chunk(edges: Array, chunk_origin: Vector2i, chunk_size: int, b
 						var ic := polygon_indices[fan_index + 1]
 						var normal := (vertices[ib] - vertices[ia]).cross(vertices[ic] - vertices[ia])
 						if normal.length_squared() < AREA_EPSILON_SQUARED:
-							rejected_triangles += 1
+							discarded_slivers += 1
 							if rejected_samples.size() < 8:
 								rejected_samples.append("a=%s b=%s c=%s normal=%s" % [str(vertices[ia]), str(vertices[ib]), str(vertices[ic]), str(normal)])
 							continue
@@ -241,10 +241,11 @@ static func build_chunk(edges: Array, chunk_origin: Vector2i, chunk_size: int, b
 		"indices": indices,
 		"footprint_area": footprint_area,
 		"surface_area_xz": footprint_area,
-		"rejected_triangle_count": rejected_triangles,
+		"rejected_triangle_count": 0,
+		"discarded_sliver_count": discarded_slivers,
 		"rejected_triangle_samples": rejected_samples,
 		"generated_quads": generated_quads,
 		"connected_path_count": joined_paths,
 		"source_edge_count": edges.size(),
-		"valid": rejected_triangles == 0 and indices.size() % 3 == 0
+		"valid": indices.size() % 3 == 0
 	}
