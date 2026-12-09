@@ -1,0 +1,236 @@
+extends RefCounted
+## Deterministic connected-shoreline bank tessellator.
+## Input edges are global XZ Bezier polylines with a landward direction.
+## Geometry is built in global space first, then clipped to each chunk rectangle.
+
+const JOIN_EPSILON := 0.0001
+const VERTEX_QUANTIZATION := 100000.0
+const AREA_EPSILON_SQUARED := 0.0000000001
+
+static func _point_key(point: Vector2) -> Vector2i:
+	return Vector2i(roundi(point.x * VERTEX_QUANTIZATION), roundi(point.y * VERTEX_QUANTIZATION))
+
+static func _append_unique(target: PackedVector2Array, point: Vector2) -> void:
+	if target.is_empty() or target[target.size() - 1].distance_to(point) > JOIN_EPSILON:
+		target.append(point)
+
+static func _build_connected_paths(edges: Array) -> Array:
+	var unused: Array = []
+	for edge_variant in edges:
+		if not edge_variant is Dictionary:
+			continue
+		var edge: Dictionary = edge_variant
+		var points: PackedVector2Array = edge.get("points", PackedVector2Array())
+		var landward: Vector2 = edge.get("landward", Vector2.ZERO)
+		if points.size() < 2 or landward.length_squared() < 0.0001:
+			continue
+		var clean := PackedVector2Array()
+		for point in points:
+			_append_unique(clean, point)
+		if clean.size() >= 2:
+			unused.append({"points": clean, "landward": landward.normalized()})
+	var paths: Array = []
+	while not unused.is_empty():
+		var seed: Dictionary = unused.pop_front()
+		var path_points: PackedVector2Array = seed.points.duplicate()
+		var path_hints: Array[Vector2] = []
+		for _point in path_points:
+			path_hints.append(seed.landward)
+		var extended := true
+		while extended and not unused.is_empty():
+			extended = false
+			for edge_index in range(unused.size()):
+				var candidate: Dictionary = unused[edge_index]
+				var candidate_points: PackedVector2Array = candidate.points
+				var first := candidate_points[0]
+				var last := candidate_points[candidate_points.size() - 1]
+				var hint: Vector2 = candidate.landward
+				if path_points[path_points.size() - 1].distance_to(first) <= JOIN_EPSILON:
+					for point_index in range(1, candidate_points.size()):
+						path_points.append(candidate_points[point_index])
+						path_hints.append(hint)
+				elif path_points[path_points.size() - 1].distance_to(last) <= JOIN_EPSILON:
+					for point_index in range(candidate_points.size() - 2, -1, -1):
+						path_points.append(candidate_points[point_index])
+						path_hints.append(hint)
+				elif path_points[0].distance_to(last) <= JOIN_EPSILON:
+					for point_index in range(candidate_points.size() - 2, -1, -1):
+						path_points.insert(0, candidate_points[point_index])
+						path_hints.insert(0, hint)
+				elif path_points[0].distance_to(first) <= JOIN_EPSILON:
+					for point_index in range(1, candidate_points.size()):
+						path_points.insert(0, candidate_points[point_index])
+						path_hints.insert(0, hint)
+				else:
+					continue
+				unused.remove_at(edge_index)
+				extended = true
+				break
+		paths.append({"points": path_points, "hints": path_hints})
+	return paths
+
+static func _joined_landward(hints: Array[Vector2], index: int, closed: bool) -> Vector2:
+	var count := hints.size()
+	var current: Vector2 = hints[index]
+	var previous: Vector2 = hints[(index - 1 + count) % count] if closed or index > 0 else current
+	var next: Vector2 = hints[(index + 1) % count] if closed or index < count - 1 else current
+	var average := previous + current + next
+	if average.length_squared() < 0.0001:
+		average = current
+	return average.normalized()
+
+static func _clip_plane(polygon: Array[Vector4], axis: int, boundary: float, keep_greater: bool) -> Array[Vector4]:
+	var output: Array[Vector4] = []
+	if polygon.is_empty():
+		return output
+	var previous: Vector4 = polygon[polygon.size() - 1]
+	var previous_value := previous.x if axis == 0 else previous.z
+	var previous_inside := previous_value >= boundary if keep_greater else previous_value <= boundary
+	for current in polygon:
+		var current_value := current.x if axis == 0 else current.z
+		var current_inside := current_value >= boundary if keep_greater else current_value <= boundary
+		if current_inside != previous_inside:
+			var denominator := current_value - previous_value
+			if absf(denominator) > 0.0000001:
+				var amount := clampf((boundary - previous_value) / denominator, 0.0, 1.0)
+				output.append(previous.lerp(current, amount))
+		if current_inside:
+			output.append(current)
+		previous = current
+		previous_value = current_value
+		previous_inside = current_inside
+	var cleaned: Array[Vector4] = []
+	for point in output:
+		if cleaned.is_empty() or Vector2(point.x, point.z).distance_to(Vector2(cleaned[cleaned.size() - 1].x, cleaned[cleaned.size() - 1].z)) > 0.000001:
+			cleaned.append(point)
+	if cleaned.size() > 2 and Vector2(cleaned[0].x, cleaned[0].z).distance_to(Vector2(cleaned[cleaned.size() - 1].x, cleaned[cleaned.size() - 1].z)) <= 0.000001:
+		cleaned.pop_back()
+	return cleaned
+
+static func _clip_triangle_to_chunk(a: Vector4, b: Vector4, c: Vector4, min_x: float, max_x: float, min_z: float, max_z: float) -> Array[Vector4]:
+	var polygon: Array[Vector4] = [a, b, c]
+	polygon = _clip_plane(polygon, 0, min_x, true)
+	polygon = _clip_plane(polygon, 0, max_x, false)
+	polygon = _clip_plane(polygon, 1, min_z, true)
+	polygon = _clip_plane(polygon, 1, max_z, false)
+	return polygon
+
+static func build_chunk(edges: Array, chunk_origin: Vector2i, chunk_size: int, bank_width: float, cross_segments: int, terrain_height: Callable, color_at: Callable) -> Dictionary:
+	var paths := _build_connected_paths(edges)
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var vertex_lookup: Dictionary = {}
+	var footprint_area := 0.0
+	var rejected_triangles := 0
+	var generated_quads := 0
+	var joined_paths := 0
+	var min_x := float(chunk_origin.x)
+	var max_x := float(chunk_origin.x + chunk_size)
+	var min_z := float(chunk_origin.y)
+	var max_z := float(chunk_origin.y + chunk_size)
+	for path_variant in paths:
+		var path: Dictionary = path_variant
+		var points: PackedVector2Array = path.points
+		var hints: Array[Vector2] = path.hints
+		if points.size() < 2:
+			continue
+		joined_paths += 1
+		var closed := points[0].distance_to(points[points.size() - 1]) <= JOIN_EPSILON
+		var sections: Array = []
+		for point_index in range(points.size()):
+			var shoreline: Vector2 = points[point_index]
+			var landward := _joined_landward(hints, point_index, closed)
+			var previous_point: Vector2 = points[(point_index - 1 + points.size()) % points.size()] if closed or point_index > 0 else points[point_index]
+			var next_point: Vector2 = points[(point_index + 1) % points.size()] if closed or point_index < points.size() - 1 else points[point_index]
+			var tangent := (next_point - previous_point).normalized()
+			if tangent.length_squared() < 0.0001:
+				tangent = (next_point - shoreline).normalized()
+			if tangent.length_squared() < 0.0001:
+				continue
+			# Miter joins use the bisector of the connected edge normals. Clamp
+			# acute corners to avoid spikes while retaining a single joined strip.
+			var side := Vector2(-tangent.y, tangent.x)
+			if side.dot(landward) < 0.0:
+				side = -side
+			var denominator := maxf(absf(side.dot(landward)), 0.35)
+			var miter := landward / denominator
+			if miter.length() > 2.5:
+				miter = miter.normalized() * 2.5
+			sections.append({"shore": shoreline, "offset": miter})
+		for section_index in range(sections.size() - 1):
+			var first: Dictionary = sections[section_index]
+			var second: Dictionary = sections[section_index + 1]
+			var first_shore: Vector2 = first.shore
+			var second_shore: Vector2 = second.shore
+			var first_offset: Vector2 = first.offset
+			var second_offset: Vector2 = second.offset
+			var segment_min := Vector2(minf(first_shore.x, second_shore.x), minf(first_shore.y, second_shore.y))
+			var segment_max := Vector2(maxf(first_shore.x, second_shore.x), maxf(first_shore.y, second_shore.y))
+			segment_min.x = minf(segment_min.x, minf((first_shore + first_offset * bank_width).x, (second_shore + second_offset * bank_width).x))
+			segment_min.y = minf(segment_min.y, minf((first_shore + first_offset * bank_width).y, (second_shore + second_offset * bank_width).y))
+			segment_max.x = maxf(segment_max.x, maxf((first_shore + first_offset * bank_width).x, (second_shore + second_offset * bank_width).x))
+			segment_max.y = maxf(segment_max.y, maxf((first_shore + first_offset * bank_width).y, (second_shore + second_offset * bank_width).y))
+			if segment_max.x < min_x or segment_min.x > max_x or segment_max.y < min_z or segment_min.y > max_z:
+				continue
+			var row_a: Array[Vector4] = []
+			var row_b: Array[Vector4] = []
+			for cross_index in range(cross_segments + 1):
+				var fraction := float(cross_index) / float(cross_segments)
+				var distance := bank_width * fraction
+				var point_a := first_shore + first_offset * distance
+				var point_b := second_shore + second_offset * distance
+				var blend := smoothstep(0.0, minf(0.40, bank_width), distance)
+				var height_a := lerpf(3.0, float(terrain_height.call(point_a.x, point_a.y)) + 0.012, blend)
+				var height_b := lerpf(3.0, float(terrain_height.call(point_b.x, point_b.y)) + 0.012, blend)
+				row_a.append(Vector4(point_a.x, height_a, point_a.y, distance))
+				row_b.append(Vector4(point_b.x, height_b, point_b.y, distance))
+			for cross_index in range(cross_segments):
+				var a: Vector4 = row_a[cross_index]
+				var b: Vector4 = row_b[cross_index]
+				var c: Vector4 = row_b[cross_index + 1]
+				var d: Vector4 = row_a[cross_index + 1]
+				var triangles: Array = [[a, b, c], [a, c, d]]
+				for triangle in triangles:
+					var clipped := _clip_triangle_to_chunk(triangle[0], triangle[1], triangle[2], min_x, max_x, min_z, max_z)
+					if clipped.size() < 3:
+						continue
+					var polygon_indices := PackedInt32Array()
+					for sample in clipped:
+						var position := Vector3(sample.x, sample.y, sample.z)
+					var key := Vector3i(roundi(position.x * VERTEX_QUANTIZATION), roundi(position.y * VERTEX_QUANTIZATION), roundi(position.z * VERTEX_QUANTIZATION))
+					if not vertex_lookup.has(key):
+						vertex_lookup[key] = vertices.size()
+						vertices.append(position)
+						normals.append(Vector3.UP)
+						colors.append(color_at.call(sample.w, bank_width))
+					polygon_indices.append(int(vertex_lookup[key]))
+					for fan_index in range(1, polygon_indices.size() - 1):
+						var ia := polygon_indices[0]
+						var ib := polygon_indices[fan_index]
+						var ic := polygon_indices[fan_index + 1]
+						var normal := (vertices[ib] - vertices[ia]).cross(vertices[ic] - vertices[ia])
+						if normal.length_squared() < AREA_EPSILON_SQUARED:
+							rejected_triangles += 1
+							continue
+						if normal.y > 0.0:
+							var swap_index := ib
+							ib = ic
+							ic = swap_index
+						indices.append_array(PackedInt32Array([ia, ib, ic]))
+						footprint_area += absf(normal.y) * 0.5
+					generated_quads += 1
+	return {
+		"vertices": vertices,
+		"normals": normals,
+		"colors": colors,
+		"indices": indices,
+		"footprint_area": footprint_area,
+		"surface_area_xz": footprint_area,
+		"rejected_triangle_count": rejected_triangles,
+		"generated_quads": generated_quads,
+		"connected_path_count": joined_paths,
+		"source_edge_count": edges.size(),
+		"valid": rejected_triangles == 0 and indices.size() % 3 == 0
+	}
