@@ -459,7 +459,7 @@ func _run() -> void:
 		# payload and compare every ordered triangle vertex, not just triangle counts.
 		var collision_triangles := PackedVector3Array()
 		var emitted_collision_count := int(game.call("_append_chunk_bank_collision", collision_triangles, bank_mesh))
-		if emitted_collision_count != bank_indices.size() / 3 or collision_triangles.size() != bank_indices.size() * 3:
+		if emitted_collision_count != bank_indices.size() / 3 or collision_triangles.size() != bank_indices.size():
 			_fail("bank render/collision triangle counts differ at %s: render=%d collision=%d vertices=%d" % [chunk_key, bank_indices.size() / 3, emitted_collision_count, collision_triangles.size()])
 			return
 		for collision_vertex_index in range(collision_triangles.size()):
