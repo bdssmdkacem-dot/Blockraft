@@ -407,7 +407,7 @@ func _run() -> void:
 		if not bool(bank_mesh.get("valid", false)) or int(bank_mesh.get("rejected_triangle_count", -1)) != 0 or discarded_slivers != 0:
 			_fail("chunk bank generator reported invalid geometry at %s: rejected=%s discarded_slivers=%d samples=%s" % [chunk_key, bank_mesh.get("rejected_triangle_count", "missing"), discarded_slivers, str(bank_mesh.get("rejected_triangle_samples", []))])
 			return
-				if int(bank_mesh.get("connected_path_count", 0)) <= 0:
+		if int(bank_mesh.get("connected_path_count", 0)) <= 0:
 			_fail("chunk bank was not generated from connected shoreline paths at %s" % chunk_key)
 			return
 		var bank_vertices: PackedVector3Array = bank_mesh.get("vertices", PackedVector3Array())
