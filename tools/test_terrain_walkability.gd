@@ -551,7 +551,6 @@ func _run() -> void:
 				return
 			shared_boundary_edges += exact_shared_edges
 			verified_boundary_pairs += 1
-			shared_boundary_edges += first_edges.size()
 	if stitched_chunks < 2 or verified_boundary_pairs < 1 or shared_boundary_edges < 2:
 		_fail("chunk-boundary coverage test needs a shared rendered boundary: chunks=%d pairs=%d edges=%d" % [stitched_chunks, verified_boundary_pairs, shared_boundary_edges])
 		return
