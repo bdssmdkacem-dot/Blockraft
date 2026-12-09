@@ -19,6 +19,7 @@ const SPAWN_SURFACE_Y := 5.0
 const SPAWN_CLEAR_MAX_Y := 80
 const SPAWN_CONTACT_EPSILON := 0.04
 const TERRAIN_SURFACE_KINDS := ["grass", "dirt", "stone", "rock", "sand", "gravel"]
+const ShorelineBankGenerator = preload("res://scripts/shoreline_bank_generator.gd")
 const WATER_EDGE_BULGE := 0.07
 const WATER_EDGE_CURVE_SEGMENTS := 16
 const WATER_BANK_CROSS_SEGMENTS := 12
@@ -1298,292 +1299,70 @@ func _shoreline_segments_near_cell(pos: Vector3i, shoreline_segments: Array, pad
 	return local_segments
 
 
-func _clip_bank_triangle_to_width(a: Vector4, b: Vector4, c: Vector4, max_distance: float) -> Array[Vector4]:
-	# Clip each terrain-grid triangle against the real shoreline band. Vector4.w
-	# carries signed-distance magnitude, allowing exact edge interpolation.
-	var input_polygon: Array[Vector4] = [a, b, c]
-	var output_polygon: Array[Vector4] = []
-	var previous: Vector4 = input_polygon[input_polygon.size() - 1]
-	var previous_inside := previous.w <= max_distance
-	for current in input_polygon:
-		var current_inside := current.w <= max_distance
-		if current_inside != previous_inside:
-			var denominator := current.w - previous.w
-			if absf(denominator) > 0.000001:
-				var t := clampf((max_distance - previous.w) / denominator, 0.0, 1.0)
-				var intersection := previous.lerp(current, t)
-				intersection.w = max_distance
-				output_polygon.append(intersection)
-		if current_inside:
-			output_polygon.append(current)
-		previous = current
-		previous_inside = current_inside
-	# Canonicalize clipped convex polygons before triangulation. This preserves
-	# the piecewise-linear contour while eliminating duplicate/collinear vertices
-	# created when the shoreline is tangent to a source-grid edge or corner.
-	var cleaned: Array[Vector4] = []
-	for sample in output_polygon:
-		if cleaned.is_empty() or Vector2(sample.x, sample.z).distance_to(Vector2(cleaned[cleaned.size() - 1].x, cleaned[cleaned.size() - 1].z)) > 0.00001:
-			cleaned.append(sample)
-	if cleaned.size() > 2 and Vector2(cleaned[0].x, cleaned[0].z).distance_to(Vector2(cleaned[cleaned.size() - 1].x, cleaned[cleaned.size() - 1].z)) <= 0.00001:
-		cleaned.pop_back()
-	var removed_collinear := true
-	while removed_collinear and cleaned.size() > 3:
-		removed_collinear = false
-		for clean_index in range(cleaned.size()):
-			var previous_sample: Vector4 = cleaned[(clean_index - 1 + cleaned.size()) % cleaned.size()]
-			var current_sample: Vector4 = cleaned[clean_index]
-			var next_sample: Vector4 = cleaned[(clean_index + 1) % cleaned.size()]
-			var edge_a := Vector2(current_sample.x - previous_sample.x, current_sample.z - previous_sample.z)
-			var edge_b := Vector2(next_sample.x - current_sample.x, next_sample.z - current_sample.z)
-			if absf(edge_a.cross(edge_b)) <= 0.0000001 and edge_a.dot(edge_b) >= -0.00000001:
-				cleaned.remove_at(clean_index)
-				removed_collinear = true
-				break
-	if cleaned.size() < 3:
-		return []
-	return cleaned
-
-func _shoreline_cell_patch_geometry(pos: Vector3i, shoreline_segments: Array) -> Dictionary:
-	# Build a high-resolution terrain-aligned grid, then geometrically clip every
-	# triangle to the shoreline band. The mesh no longer blankets whole terrain
-	# cells: only the wet edge, sand strip, and a narrow grass transition remain.
-	var subdivisions := WATER_BANK_GRID_SUBDIVISIONS
-	var row_size := subdivisions + 1
-	var bank_transition_width := 0.08 + WATER_BANK_SAND_WIDTH
-	var bank_max_width := bank_transition_width + 0.16
-	var samples := PackedVector4Array()
-	for grid_z in range(row_size):
-		for grid_x in range(row_size):
-			var world_x := float(pos.x) + float(grid_x) / float(subdivisions)
-			var world_z := float(pos.z) + float(grid_z) / float(subdivisions)
-			var terrain_height := _terrain_collision_height_at(world_x, world_z)
-			var shore_distance := _shoreline_distance_to_segments(Vector2(world_x, world_z), shoreline_segments)
-			var bank_blend := smoothstep(0.0, bank_transition_width, shore_distance)
-			var bank_height := lerpf(3.0, terrain_height + 0.012, bank_blend)
-			samples.append(Vector4(world_x, bank_height, world_z, shore_distance))
-
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
-	var indices := PackedInt32Array()
-	var vertex_lookup: Dictionary = {}
-	var footprint_area := 0.0
-	for grid_z in range(subdivisions):
-		for grid_x in range(subdivisions):
-			var a := grid_z * row_size + grid_x
-			var b := a + 1
-			var d := a + row_size
-			var c := d + 1
-			# Keep the same upward-facing diagonal as the terrain collision mesh.
-			var source_triangles: Array = [
-				[samples[a], samples[b], samples[c]],
-				[samples[a], samples[c], samples[d]]
-			]
-			for source_triangle in source_triangles:
-				var clipped := _clip_bank_triangle_to_width(source_triangle[0], source_triangle[1], source_triangle[2], bank_max_width)
-				if clipped.size() < 3:
-					continue
-				# Remove coincident and collinear clip intersections before fan
-				# triangulation. Clipping can otherwise leave zero-area fan faces
-				# at shoreline tangencies; these are invalid for back-face culling
-				# and static collision even though the source triangle was valid.
-				var clean_polygon: Array[Vector4] = []
-				for sample in clipped:
-					if clean_polygon.is_empty() or Vector2(sample.x, sample.z).distance_to(Vector2(clean_polygon[clean_polygon.size() - 1].x, clean_polygon[clean_polygon.size() - 1].z)) > 0.00001:
-						clean_polygon.append(sample)
-				if clean_polygon.size() > 2 and Vector2(clean_polygon[0].x, clean_polygon[0].z).distance_to(Vector2(clean_polygon[clean_polygon.size() - 1].x, clean_polygon[clean_polygon.size() - 1].z)) <= 0.00001:
-					clean_polygon.pop_back()
-				var removed_collinear := true
-				while removed_collinear and clean_polygon.size() > 3:
-					removed_collinear = false
-					for clean_index in range(clean_polygon.size()):
-						var previous_sample: Vector4 = clean_polygon[(clean_index - 1 + clean_polygon.size()) % clean_polygon.size()]
-						var current_sample: Vector4 = clean_polygon[clean_index]
-						var next_sample: Vector4 = clean_polygon[(clean_index + 1) % clean_polygon.size()]
-						var edge_a := Vector2(current_sample.x - previous_sample.x, current_sample.z - previous_sample.z)
-						var edge_b := Vector2(next_sample.x - current_sample.x, next_sample.z - current_sample.z)
-						if absf(edge_a.cross(edge_b)) <= 0.0000001 and edge_a.dot(edge_b) >= 0.0:
-							clean_polygon.remove_at(clean_index)
-							removed_collinear = true
-							break
-				if clean_polygon.size() < 3:
-						continue
-				var polygon_indices := PackedInt32Array()
-				for sample in clean_polygon:
-					var point := Vector3(sample.x, sample.y, sample.z)
-					var key := Vector3i(roundi(point.x * 10000.0), roundi(point.y * 10000.0), roundi(point.z * 10000.0))
-					if not vertex_lookup.has(key):
-						vertex_lookup[key] = vertices.size()
-						vertices.append(point)
-						normals.append(Vector3.UP)
-						colors.append(_shoreline_bank_color_at(sample.w, bank_max_width))
-					polygon_indices.append(int(vertex_lookup[key]))
-				for fan_index in range(1, polygon_indices.size() - 1):
-					var ia := polygon_indices[0]
-					var ib := polygon_indices[fan_index]
-					var ic := polygon_indices[fan_index + 1]
-					var pa: Vector3 = vertices[ia]
-					var pb: Vector3 = vertices[ib]
-					var pc: Vector3 = vertices[ic]
-					var triangle_normal := (pb - pa).cross(pc - pa)
-					if triangle_normal.length_squared() < 0.0000000001 or triangle_normal.y >= -0.0000001:
-						# Reject malformed faces at the generator boundary. Count them
-						# explicitly so diagnostics and acceptance tests can distinguish
-						# intentional rejection from silent collision-side filtering.
-						rejected_triangle_count += 1
-						continue
-					indices.append_array(PackedInt32Array([ia, ib, ic]))
-					footprint_area += absf(triangle_normal.y) * 0.5
-	return {
-		"vertices": vertices,
-		"normals": normals,
-		"colors": colors,
-		"indices": indices,
-		"footprint_area": footprint_area,
-		"surface_area_xz": footprint_area
-	}
-
 func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
-	# Generate one continuous high-resolution surface for the entire chunk.
-	# There are no per-cell bank patches: all cells share one sampled height
-	# field, one triangulation lattice, and one indexed vertex pool. The two
-	# chunk halos make distance samples deterministic at shared borders.
-	var shoreline_segments: Array = []
+	# Collect complete curved shoreline edges in global coordinates. The
+	# independent path tessellator joins adjacent edges, builds mitered bank
+	# strips, and clips the finished geometry to deterministic chunk bounds.
+	var shoreline_edges: Array = []
 	var x0 := chunk_key.x * CHUNK_SIZE
 	var z0 := chunk_key.y * CHUNK_SIZE
-	var edge_neighbours := [Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1)]
+	var edge_neighbours: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1)]
 	for water_x in range(x0 - 2, x0 + CHUNK_SIZE + 2):
 		for water_z in range(z0 - 2, z0 + CHUNK_SIZE + 2):
 			if not _column_contains_water(water_x, water_z):
 				continue
 			var water_pos := Vector3i(water_x, 2, water_z)
-			var water_corners := [
+			var water_corners: Array[Vector3] = [
 				_water_surface_corner(Vector2i(water_x, water_z), water_pos.y),
 				_water_surface_corner(Vector2i(water_x, water_z + 1), water_pos.y),
 				_water_surface_corner(Vector2i(water_x + 1, water_z + 1), water_pos.y),
 				_water_surface_corner(Vector2i(water_x + 1, water_z), water_pos.y)
 			]
 			for edge_index in range(4):
-				var offset: Vector2i = edge_neighbours[edge_index]
-				if _column_contains_water(water_x + offset.x, water_z + offset.y):
+				var landward_offset: Vector2i = edge_neighbours[edge_index]
+				if _column_contains_water(water_x + landward_offset.x, water_z + landward_offset.y):
 					continue
 				var next_index := (edge_index + 1) % 4
 				var edge_points := _water_surface_edge_points(
 					water_corners[edge_index],
 					water_corners[next_index],
-					offset,
+					landward_offset,
 					WATER_EDGE_BULGE,
 					WATER_EDGE_CURVE_SEGMENTS
 				)
-				for edge_point_index in range(edge_points.size() - 1):
-					var edge_a: Vector3 = edge_points[edge_point_index]
-					var edge_b: Vector3 = edge_points[edge_point_index + 1]
-					shoreline_segments.append(PackedVector2Array([
-						Vector2(edge_a.x, edge_a.z),
-						Vector2(edge_b.x, edge_b.z)
-					]))
-
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
-	var indices := PackedInt32Array()
-	if shoreline_segments.is_empty():
-		return {"vertices": vertices, "normals": normals, "colors": colors, "indices": indices, "footprint_area": 0.0, "surface_area_xz": 0.0}
-
-	var subdivisions := WATER_BANK_GRID_SUBDIVISIONS
-	var grid_steps := CHUNK_SIZE * subdivisions
-	var row_size := grid_steps + 1
+				var shoreline_points := PackedVector2Array()
+				for edge_point in edge_points:
+					shoreline_points.append(Vector2(edge_point.x, edge_point.z))
+				shoreline_edges.append({
+					"points": shoreline_points,
+					"landward": Vector2(float(landward_offset.x), float(landward_offset.y))
+				})
+	if shoreline_edges.is_empty():
+		return {
+			"vertices": PackedVector3Array(),
+			"normals": PackedVector3Array(),
+			"colors": PackedColorArray(),
+			"indices": PackedInt32Array(),
+			"footprint_area": 0.0,
+			"surface_area_xz": 0.0,
+			"rejected_triangle_count": 0,
+			"connected_path_count": 0,
+			"valid": true
+		}
 	var bank_transition_width := 0.08 + WATER_BANK_SAND_WIDTH
 	var bank_max_width := bank_transition_width + 0.16
-	var bank_reach := bank_max_width
-	# Build a spatial hash once per chunk. Each shoreline segment is registered
-	# only in the cells it can influence, avoiding a full contour scan per sample.
-	var segment_bins: Dictionary = {}
-	for segment_variant in shoreline_segments:
-		var segment: PackedVector2Array = segment_variant
-		if segment.size() < 2:
-			continue
-		var segment_a: Vector2 = segment[0]
-		var segment_b: Vector2 = segment[1]
-		var min_bin_x := floori(minf(segment_a.x, segment_b.x) - bank_reach)
-		var max_bin_x := floori(maxf(segment_a.x, segment_b.x) + bank_reach)
-		var min_bin_z := floori(minf(segment_a.y, segment_b.y) - bank_reach)
-		var max_bin_z := floori(maxf(segment_a.y, segment_b.y) + bank_reach)
-		for bin_x in range(min_bin_x, max_bin_x + 1):
-			for bin_z in range(min_bin_z, max_bin_z + 1):
-				var bin_key := Vector2i(bin_x, bin_z)
-				if not segment_bins.has(bin_key):
-					segment_bins[bin_key] = []
-				(segment_bins[bin_key] as Array).append(segment)
-
-	var samples := PackedVector4Array()
-	samples.resize(row_size * row_size)
-	for grid_z in range(row_size):
-		for grid_x in range(row_size):
-			var world_x := float(x0) + float(grid_x) / float(subdivisions)
-			var world_z := float(z0) + float(grid_z) / float(subdivisions)
-			var terrain_height := _terrain_collision_height_at(world_x, world_z)
-			var bin_key := Vector2i(floori(world_x), floori(world_z))
-			var local_segments: Array = segment_bins.get(bin_key, [])
-			var shore_distance := bank_max_width + 1.0
-			if not local_segments.is_empty():
-				shore_distance = _shoreline_distance_to_segments(Vector2(world_x, world_z), local_segments)
-			var bank_blend := smoothstep(0.0, bank_transition_width, shore_distance)
-			var bank_height := lerpf(3.0, terrain_height + 0.012, bank_blend)
-			samples[grid_z * row_size + grid_x] = Vector4(world_x, bank_height, world_z, shore_distance)
-
-	var vertex_lookup: Dictionary = {}
-	var footprint_area := 0.0
-	var rejected_triangle_count := 0
-	for grid_z in range(grid_steps):
-		for grid_x in range(grid_steps):
-			var a := grid_z * row_size + grid_x
-			var b := a + 1
-			var d := a + row_size
-			var c := d + 1
-			var source_triangles: Array = [
-				[samples[a], samples[b], samples[c]],
-				[samples[a], samples[c], samples[d]]
-			]
-			for source_triangle in source_triangles:
-				var clipped := _clip_bank_triangle_to_width(source_triangle[0], source_triangle[1], source_triangle[2], bank_max_width)
-				if clipped.size() < 3:
-					continue
-				var polygon_indices := PackedInt32Array()
-				for sample in clipped:
-					var point := Vector3(sample.x, sample.y, sample.z)
-					var key := Vector3i(roundi(point.x * 10000.0), roundi(point.y * 10000.0), roundi(point.z * 10000.0))
-					if not vertex_lookup.has(key):
-						vertex_lookup[key] = vertices.size()
-						vertices.append(point)
-						normals.append(Vector3.UP)
-						colors.append(_shoreline_bank_color_at(sample.w, bank_max_width))
-					polygon_indices.append(int(vertex_lookup[key]))
-				for fan_index in range(1, polygon_indices.size() - 1):
-					var ia := polygon_indices[0]
-					var ib := polygon_indices[fan_index]
-					var ic := polygon_indices[fan_index + 1]
-					var pa: Vector3 = vertices[ia]
-					var pb: Vector3 = vertices[ib]
-					var pc: Vector3 = vertices[ic]
-					var triangle_normal := (pb - pa).cross(pc - pa)
-					# Reject zero-area and reversed faces at generation time. The
-					# acceptance test independently verifies every emitted face.
-					if triangle_normal.y >= -0.0000001:
-						continue
-					indices.append_array(PackedInt32Array([ia, ib, ic]))
-					footprint_area += absf(triangle_normal.y) * 0.5
-
-	return {
-		"vertices": vertices,
-		"normals": normals,
-		"colors": colors,
-		"indices": indices,
-		"footprint_area": footprint_area,
-		"surface_area_xz": footprint_area,
-		"rejected_triangle_count": rejected_triangle_count
-	}
+	var bank_started_usec := Time.get_ticks_usec()
+	var bank_surface: Dictionary = ShorelineBankGenerator.build_chunk(
+		shoreline_edges,
+		Vector2i(x0, z0),
+		CHUNK_SIZE,
+		bank_max_width,
+		WATER_BANK_CROSS_SEGMENTS,
+		Callable(self, "_terrain_collision_height_at"),
+		Callable(self, "_shoreline_bank_color_at")
+	)
+	bank_surface["generation_usec"] = Time.get_ticks_usec() - bank_started_usec
+	return bank_surface
 
 
 func _append_chunk_bank_collision(faces: PackedVector3Array, bank_surface: Dictionary) -> int:
