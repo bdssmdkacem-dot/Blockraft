@@ -1660,12 +1660,9 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		var wet_bank_side := Vector3i(roundi(normal.x), 0, roundi(normal.z))
 		var wet_bank_wall := kind in TERRAIN_SURFACE_KINDS and absf(normal.y) < 0.5 and _bank_face_has_direct_water_neighbor(pos.x, pos.z, wet_bank_side)
 		if wet_bank_wall:
-			# The stitched bank surface owns the complete water-facing shoreline
-			# transition. Omit the voxel wall here just as collision does, so the
-			# renderer cannot retain a submerged vertical face absent from physics.
-			# The water surface covers the submerged volume; the bank ribbon seals
-			# the visible top contour with the shared collision-backed heights.
-			continue
+			# Preserve the retaining wall to seal the narrow gap below the bank
+			# ribbon, but tint it as wet earth rather than exposed brown soil.
+			tint = Color("#85896c").lerp(Color("#a1a07b"), fine_biome * 0.22) * variation
 		# The reddish band was often the *top* of a low dirt/sand bank block,
 		# not its vertical wall. Route every ground top that touches a water
 		# column into the dedicated unshaded silt batch.
@@ -1852,17 +1849,13 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	var smooth_surface := kind in TERRAIN_SURFACE_KINDS and terrain_surface_heights.has(terrain_column) and is_equal_approx(float(terrain_surface_heights[terrain_column]), y + 1.0)
 	var bank_side := _shoreline_cardinal_water_side(pos.x, pos.z) if smooth_surface and pos.y <= 3 else Vector3i.ZERO
 	var integrated_bank := bank_side != Vector3i.ZERO
-	# The chunk-level stitched bank mesh is appended once by _load_chunk.
-	# Suppress this voxel top face so render and collision share that mesh.
-	# Build only boundary faces. The smoothed render top and collision top use
-	# the same shared corner heights, so the player does not float or sink.
-	# Water-facing vertical collision walls are intentionally omitted. Their
-	# replacement is the same high-resolution shoreline mesh used for rendering,
-	# installed as a concave collision surface in _build_chunk_surface_meshes.
-	if not blocks.has(pos + Vector3i(1, 0, 0)):
+	# The chunk-level stitched bank mesh replaces the natural ground top face.
+	# Keep water-facing vertical walls in both render and collision: the bank
+	# ribbon is a top transition, not a substitute for the terrain retaining wall.
+	if not blocks.has(pos + Vector3i(1, 0, 0)) or str(blocks.get(pos + Vector3i(1, 0, 0), "")) == "water":
 		_append_surface_aware_collision_quad(faces, Vector3(x + 1, y, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(-1, 0, 0)):
+	if not blocks.has(pos + Vector3i(-1, 0, 0)) or str(blocks.get(pos + Vector3i(-1, 0, 0), "")) == "water":
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y, z + 1), Vector3(x, y + 1, z + 1), Vector3(x, y + 1, z), smooth_surface, y)
 		count += 1
 	if not integrated_bank and (not blocks.has(pos + Vector3i(0, 1, 0)) or str(blocks.get(pos + Vector3i(0, 1, 0), "")) == "water"):
@@ -1871,10 +1864,10 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	if not blocks.has(pos + Vector3i(0, -1, 0)) or str(blocks.get(pos + Vector3i(0, -1, 0), "")) == "water":
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x + 1, y, z), Vector3(x + 1, y, z + 1), Vector3(x, y, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(0, 0, 1)):
+	if not blocks.has(pos + Vector3i(0, 0, 1)) or str(blocks.get(pos + Vector3i(0, 0, 1), "")) == "water":
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z + 1), Vector3(x + 1, y, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x, y + 1, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(0, 0, -1)):
+	if not blocks.has(pos + Vector3i(0, 0, -1)) or str(blocks.get(pos + Vector3i(0, 0, -1), "")) == "water":
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y + 1, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y, z), smooth_surface, y)
 		count += 1
 	return count
