@@ -163,10 +163,21 @@ static func build_chunk(edges: Array, chunk_origin: Vector2i, chunk_size: int, b
 		for point_index in range(points.size()):
 			var shoreline: Vector2 = points[point_index]
 			var landward := _joined_landward(hints, point_index, closed)
-			# Miter joins use the bisector of the connected edge normals. Clamp
-			# acute corners to avoid spikes while retaining a single joined strip.
-			var denominator := maxf(absf(landward.dot(hints[point_index])), 0.35)
-			var miter := landward / denominator
+			var previous_point: Vector2 = points[(point_index - 1 + points.size()) % points.size()] if closed or point_index > 0 else points[point_index]
+			var next_point: Vector2 = points[(point_index + 1) % points.size()] if closed or point_index < points.size() - 1 else points[point_index]
+			var tangent := (next_point - previous_point).normalized()
+			if tangent.length_squared() < 0.0001:
+				tangent = (next_point - shoreline).normalized()
+			if tangent.length_squared() < 0.0001:
+				continue
+			# Derive the offset from the actual connected curve tangent, not the
+			# source cell's cardinal edge. The averaged landward hint chooses the
+			# correct side; the miter denominator preserves constant bank width.
+			var side := Vector2(-tangent.y, tangent.x)
+			if side.dot(landward) < 0.0:
+				side = -side
+			var denominator := maxf(absf(side.dot(landward)), 0.35)
+			var miter := side / denominator
 			if miter.length() > 2.5:
 				miter = miter.normalized() * 2.5
 			sections.append({"shore": shoreline, "offset": miter})
