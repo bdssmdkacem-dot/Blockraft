@@ -532,7 +532,13 @@ func _run() -> void:
 					var midpoint := edge_a.lerp(edge_b, float(fraction))
 					var probe := midpoint + Vector3(float(neighbour_offset.x), 0.0, float(neighbour_offset.y)) * 0.02
 					if _bank_mesh_covers_xz(second_vertices, second_indices, Vector2(probe.x, probe.z)):
-						_fail("chunk seam subdivision mismatch where both banks occupy the boundary at %s -> %s edge=%s" % [chunk_key, neighbour_key, edge_key])
+						var nearby_edges: Array[String] = []
+						for candidate_key in second_edges:
+							var candidate_points: PackedVector3Array = second_edges[candidate_key]
+							var candidate_midpoint := candidate_points[0].lerp(candidate_points[1], 0.5)
+							if absf(candidate_midpoint.z - midpoint.z) < 0.05 and nearby_edges.size() < 5:
+								nearby_edges.append(str(candidate_key))
+						_fail("chunk seam subdivision mismatch at %s -> %s edge=%s points=%s nearby=%s" % [chunk_key, neighbour_key, edge_key, str(edge_points), str(nearby_edges)])
 						return
 			for edge_key in second_edges:
 				if first_edges.has(edge_key):
