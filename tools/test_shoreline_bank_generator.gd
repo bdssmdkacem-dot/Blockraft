@@ -47,7 +47,15 @@ func _run() -> void:
 	var left_edges := _boundary_edges(left, 16.0)
 	var right_edges := _boundary_edges(right, 16.0)
 	if left_edges.is_empty() or left_edges.size() != right_edges.size():
-		_fail("shared chunk boundary has different edge coverage: left=%d right=%d" % [left_edges.size(), right_edges.size()])
+		var left_only: Array[String] = []
+		var right_only: Array[String] = []
+		for edge_key in left_edges:
+			if not right_edges.has(edge_key):
+				left_only.append(str(edge_key))
+		for edge_key in right_edges:
+			if not left_edges.has(edge_key):
+				right_only.append(str(edge_key))
+		_fail("shared chunk boundary has different edge coverage: left=%d right=%d left_only=%s right_only=%s" % [left_edges.size(), right_edges.size(), str(left_only), str(right_only)])
 		return
 	for edge_key in left_edges:
 		if not right_edges.has(edge_key):
