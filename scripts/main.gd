@@ -1312,7 +1312,7 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 			"valid": true
 		}
 	var bank_transition_width := 0.08 + WATER_BANK_SAND_WIDTH
-	var bank_max_width := bank_transition_width + 0.16
+	var bank_max_width := bank_transition_width + 0.32
 	var bank_started_usec := Time.get_ticks_usec()
 	var bank_surface: Dictionary = ShorelineBankGenerator.build_chunk(
 		shoreline_edges,
