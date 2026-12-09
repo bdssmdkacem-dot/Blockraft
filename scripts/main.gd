@@ -1268,9 +1268,11 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 	var edge_neighbours: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1)]
 	for water_x in range(x0 - 2, x0 + CHUNK_SIZE + 2):
 		for water_z in range(z0 - 2, z0 + CHUNK_SIZE + 2):
-			if not _column_contains_water(water_x, water_z):
-				continue
 			var water_pos := Vector3i(water_x, 2, water_z)
+			# The bank contour must match the rendered water top exactly. A lower
+			# submerged water voxel does not create a visible shoreline edge.
+			if str(blocks.get(water_pos, "")) != "water" or blocks.has(water_pos + Vector3i.UP):
+				continue
 			var water_corners: Array[Vector3] = [
 				_water_surface_corner(Vector2i(water_x, water_z), water_pos.y),
 				_water_surface_corner(Vector2i(water_x, water_z + 1), water_pos.y),
@@ -1279,7 +1281,8 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 			]
 			for edge_index in range(4):
 				var landward_offset: Vector2i = edge_neighbours[edge_index]
-				if _column_contains_water(water_x + landward_offset.x, water_z + landward_offset.y):
+				var neighbour_surface := Vector3i(water_x + landward_offset.x, water_pos.y, water_z + landward_offset.y)
+				if str(blocks.get(neighbour_surface, "")) == "water":
 					continue
 				var next_index := (edge_index + 1) % 4
 				var edge_points := _water_surface_edge_points(
