@@ -113,7 +113,7 @@ static func _clip_plane(polygon: Array[Vector4], axis: int, boundary: float, kee
 	# vertices on a boundary. Remove them before fan triangulation so the mesh
 	# never emits zero-area faces to either rendering or collision.
 	var removed_collinear := true
-	while removed_collinear and cleaned.size() > 3:
+	while removed_collinear and cleaned.size() >= 3:
 		removed_collinear = false
 		for point_index in range(cleaned.size()):
 			var previous: Vector4 = cleaned[(point_index - 1 + cleaned.size()) % cleaned.size()]
