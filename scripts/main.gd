@@ -1323,8 +1323,8 @@ func _marching_squares_shoreline_edges() -> Array:
 				var second_corner: int = side.y
 				var first_wet: bool = wet[first_corner]
 				var second_wet: bool = wet[second_corner]
-				var first_point := Vector2(cell_x + corner_offsets[first_corner].x, cell_z + corner_offsets[first_corner].y)
-				var second_point := Vector2(cell_x + corner_offsets[second_corner].x, cell_z + corner_offsets[second_corner].y)
+				var first_point := Vector2(cell_x + corner_offsets[first_corner].x + 0.5, cell_z + corner_offsets[first_corner].y + 0.5)
+				var second_point := Vector2(cell_x + corner_offsets[second_corner].x + 0.5, cell_z + corner_offsets[second_corner].y + 0.5)
 				var crossing := first_point.lerp(second_point, 0.5) if first_wet != second_wet else (first_point + second_point) * 0.5
 				side_points.append(crossing)
 			for segment in segments:
