@@ -285,22 +285,22 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 						indices.append_array(PackedInt32Array([ia, ib, ic]))
 						footprint_area += absf(normal.y) * 0.5
 						remaining.remove_at(best_ear)
-				if remaining.size() == 3:
-					var ia: int = remaining[0]
-					var ib: int = remaining[1]
-					var ic: int = remaining[2]
-					var normal := (vertices[ib] - vertices[ia]).cross(vertices[ic] - vertices[ia])
-					if normal.length_squared() < AREA_EPSILON_SQUARED:
-						discarded_slivers += 1
-						if rejected_samples.size() < 8:
-							rejected_samples.append("a=%s b=%s c=%s normal=%s" % [str(vertices[ia]), str(vertices[ib]), str(vertices[ic]), str(normal)])
-					else:
-						if normal.y > 0.0:
-							var swap_index := ib
-							ib = ic
-							ic = swap_index
-						indices.append_array(PackedInt32Array([ia, ib, ic]))
-						footprint_area += absf(normal.y) * 0.5
+					if remaining.size() == 3:
+						var ia: int = remaining[0]
+						var ib: int = remaining[1]
+						var ic: int = remaining[2]
+						var normal := (vertices[ib] - vertices[ia]).cross(vertices[ic] - vertices[ia])
+						if normal.length_squared() < AREA_EPSILON_SQUARED:
+							discarded_slivers += 1
+							if rejected_samples.size() < 8:
+								rejected_samples.append("a=%s b=%s c=%s normal=%s" % [str(vertices[ia]), str(vertices[ib]), str(vertices[ic]), str(normal)])
+						else:
+							if normal.y > 0.0:
+								var swap_index := ib
+								ib = ic
+								ic = swap_index
+							indices.append_array(PackedInt32Array([ia, ib, ic]))
+							footprint_area += absf(normal.y) * 0.5
 					generated_quads += 1
 	return {
 		"vertices": vertices,
