@@ -399,9 +399,12 @@ func _run() -> void:
 				bank_mesh = measured_bank_mesh
 		bank_timing_samples.sort()
 		print("RIVER_BANK_GENERATION_TIMING chunk=", chunk_key, " samples_usec=", bank_timing_samples, " median_usec=", bank_timing_samples[1], " max_usec=", bank_timing_samples[2])
-		if not bool(bank_mesh.get("valid", false)) or int(bank_mesh.get("rejected_triangle_count", -1)) != 0:
-			_fail("chunk bank generator reported invalid geometry at %s: rejected=%s samples=%s" % [chunk_key, bank_mesh.get("rejected_triangle_count", "missing"), str(bank_mesh.get("rejected_triangle_samples", []))])
+		var discarded_slivers := int(bank_mesh.get("discarded_sliver_count", 0))
+		if not bool(bank_mesh.get("valid", false)) or int(bank_mesh.get("rejected_triangle_count", -1)) != 0 or discarded_slivers > 16:
+			_fail("chunk bank generator reported invalid geometry at %s: rejected=%s discarded_slivers=%d samples=%s" % [chunk_key, bank_mesh.get("rejected_triangle_count", "missing"), discarded_slivers, str(bank_mesh.get("rejected_triangle_samples", []))])
 			return
+		if discarded_slivers > 0:
+			print("RIVER_BANK_CLIP_SLIVER_CULL chunk=", chunk_key, " count=", discarded_slivers, " max_allowed=16")
 		if int(bank_mesh.get("connected_path_count", 0)) <= 0:
 			_fail("chunk bank was not generated from connected shoreline paths at %s" % chunk_key)
 			return
