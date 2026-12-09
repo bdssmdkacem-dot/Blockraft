@@ -544,8 +544,8 @@ func _run() -> void:
 				var second_inside := _bank_mesh_covers_xz(second_vertices, second_indices, seam_point + Vector2(neighbour_offset) * 0.02)
 				if not first_inside and not second_inside:
 					continue
-				var first_height := _bank_boundary_height_at(first_edges, sample_value, use_x_axis)
-				var second_height := _bank_boundary_height_at(second_edges, sample_value, use_x_axis)
+				var first_height := _bank_mesh_boundary_height_at(first_vertices, first_indices, boundary_coordinate, sample_value, use_x_axis)
+				var second_height := _bank_mesh_boundary_height_at(second_vertices, second_indices, boundary_coordinate, sample_value, use_x_axis)
 				if first_inside and is_zero_approx(first_height.x):
 					_fail("first chunk bank does not reach shared seam at %s -> %s coordinate=%.5f" % [chunk_key, neighbour_key, sample_value])
 					return
@@ -589,6 +589,68 @@ func _bank_boundary_height_at(edges: Dictionary, coordinate: float, use_x_axis: 
 			return Vector2(1.0, (a.y + b.y) * 0.5)
 		var amount := clampf((coordinate - a_value) / span, 0.0, 1.0)
 		return Vector2(1.0, lerpf(a.y, b.y, amount))
+	return Vector2.ZERO
+
+
+func _bank_mesh_boundary_height_at(vertices: PackedVector3Array, indices: PackedInt32Array, boundary_coordinate: float, sample_coordinate: float, use_x_axis: bool) -> Vector2:
+	# Intersect the actual triangulated surface with the shared chunk plane.
+	# This checks geometric coverage rather than relying on a particular
+	# triangulation edge being present in an edge lookup dictionary.
+	const PLANE_EPSILON := 0.00001
+	const SAMPLE_EPSILON := 0.00001
+	for triangle_offset in range(0, indices.size(), 3):
+		var triangle_points: Array[Vector3] = [
+			vertices[indices[triangle_offset]],
+			vertices[indices[triangle_offset + 1]],
+			vertices[indices[triangle_offset + 2]]
+		]
+		var intersections: Array[Vector3] = []
+		for edge_index in range(3):
+			var a: Vector3 = triangle_points[edge_index]
+			var b: Vector3 = triangle_points[(edge_index + 1) % 3]
+			var a_plane := a.z if use_x_axis else a.x
+			var b_plane := b.z if use_x_axis else b.x
+			var a_on_plane := absf(a_plane - boundary_coordinate) <= PLANE_EPSILON
+			var b_on_plane := absf(b_plane - boundary_coordinate) <= PLANE_EPSILON
+			if a_on_plane:
+				var duplicate_a := false
+				for existing_a in intersections:
+					if existing_a.distance_to(a) <= PLANE_EPSILON:
+						duplicate_a = true
+						break
+				if not duplicate_a:
+					intersections.append(a)
+			if (a_plane < boundary_coordinate and b_plane > boundary_coordinate) or (a_plane > boundary_coordinate and b_plane < boundary_coordinate):
+				var amount := (boundary_coordinate - a_plane) / (b_plane - a_plane)
+				var crossing := a.lerp(b, amount)
+				var duplicate_crossing := false
+				for existing_crossing in intersections:
+					if existing_crossing.distance_to(crossing) <= PLANE_EPSILON:
+						duplicate_crossing = true
+						break
+				if not duplicate_crossing:
+					intersections.append(crossing)
+			if b_on_plane:
+				var duplicate_b := false
+				for existing_b in intersections:
+					if existing_b.distance_to(b) <= PLANE_EPSILON:
+						duplicate_b = true
+						break
+				if not duplicate_b:
+					intersections.append(b)
+		if intersections.size() < 2:
+			continue
+		for pair_a_index in range(intersections.size()):
+			for pair_b_index in range(pair_a_index + 1, intersections.size()):
+				var point_a: Vector3 = intersections[pair_a_index]
+				var point_b: Vector3 = intersections[pair_b_index]
+				var value_a := point_a.x if use_x_axis else point_a.z
+				var value_b := point_b.x if use_x_axis else point_b.z
+				if sample_coordinate < minf(value_a, value_b) - SAMPLE_EPSILON or sample_coordinate > maxf(value_a, value_b) + SAMPLE_EPSILON:
+					continue
+				var span := value_b - value_a
+				var amount := 0.0 if absf(span) <= PLANE_EPSILON else clampf((sample_coordinate - value_a) / span, 0.0, 1.0)
+				return Vector2(1.0, lerpf(point_a.y, point_b.y, amount))
 	return Vector2.ZERO
 
 
