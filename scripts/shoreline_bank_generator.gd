@@ -193,13 +193,13 @@ static func build_chunk(edges: Array, chunk_origin: Vector2i, chunk_size: int, b
 					var polygon_indices := PackedInt32Array()
 					for sample in clipped:
 						var position := Vector3(sample.x, sample.y, sample.z)
-					var key := Vector3i(roundi(position.x * VERTEX_QUANTIZATION), roundi(position.y * VERTEX_QUANTIZATION), roundi(position.z * VERTEX_QUANTIZATION))
-					if not vertex_lookup.has(key):
-						vertex_lookup[key] = vertices.size()
-						vertices.append(position)
-						normals.append(Vector3.UP)
-						colors.append(color_at.call(sample.w, bank_width))
-					polygon_indices.append(int(vertex_lookup[key]))
+						var key := Vector3i(roundi(position.x * VERTEX_QUANTIZATION), roundi(position.y * VERTEX_QUANTIZATION), roundi(position.z * VERTEX_QUANTIZATION))
+						if not vertex_lookup.has(key):
+							vertex_lookup[key] = vertices.size()
+							vertices.append(position)
+							normals.append(Vector3.UP)
+							colors.append(color_at.call(sample.w, bank_width))
+						polygon_indices.append(int(vertex_lookup[key]))
 					for fan_index in range(1, polygon_indices.size() - 1):
 						var ia := polygon_indices[0]
 						var ib := polygon_indices[fan_index]
