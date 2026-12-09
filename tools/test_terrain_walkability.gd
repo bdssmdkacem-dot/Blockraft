@@ -662,8 +662,22 @@ func _bank_mesh_boundary_intersection_diagnostic(vertices: PackedVector3Array, i
 	const PLANE_EPSILON := 0.00001
 	var best_distance := INF
 	var best_description := "no triangle intersects the shared plane"
+	var containing_probe_description := "no triangle contains the interior probe"
+	var probe := Vector2(boundary_coordinate, sample_coordinate)
 	for triangle_offset in range(0, indices.size(), 3):
 		var points: Array[Vector3] = [vertices[indices[triangle_offset]], vertices[indices[triangle_offset + 1]], vertices[indices[triangle_offset + 2]]]
+		var projected_a := Vector2(points[0].x, points[0].z)
+		var projected_b := Vector2(points[1].x, points[1].z)
+		var projected_c := Vector2(points[2].x, points[2].z)
+		var edge_a := projected_b - projected_a
+		var edge_b := projected_c - projected_a
+		var relative := probe - projected_a
+		var denominator := edge_a.cross(edge_b)
+		if absf(denominator) > 0.0000001:
+			var u := relative.cross(edge_b) / denominator
+			var v := edge_a.cross(relative) / denominator
+			if u >= -0.0001 and v >= -0.0001 and u + v <= 1.0001 and containing_probe_description == "no triangle contains the interior probe":
+				containing_probe_description = "triangle=%d vertices=%s barycentric=(%.7f,%.7f)" % [triangle_offset / 3, str(points), u, v]
 		var crossings: Array[Vector3] = []
 		for edge_index in range(3):
 			var a: Vector3 = points[edge_index]
@@ -686,7 +700,7 @@ func _bank_mesh_boundary_intersection_diagnostic(vertices: PackedVector3Array, i
 		if distance < best_distance:
 			best_distance = distance
 			best_description = "triangle=%d interval=[%.6f,%.6f] sample_delta=%.6f crossings=%s" % [triangle_offset / 3, low, high, distance, str(crossings)]
-	return best_description
+	return best_description + " probe_triangle={" + containing_probe_description + "}"
 
 
 func _bank_mesh_covers_xz(vertices: PackedVector3Array, indices: PackedInt32Array, point: Vector2) -> bool:
