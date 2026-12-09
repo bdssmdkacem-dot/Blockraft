@@ -46,18 +46,22 @@ static func _build_connected_paths(edges: Array) -> Array:
 				var last := candidate_points[candidate_points.size() - 1]
 				var hint: Vector2 = candidate.landward
 				if path_points[path_points.size() - 1].distance_to(first) <= JOIN_EPSILON:
+					path_hints[path_hints.size() - 1] = (path_hints[path_hints.size() - 1] + hint).normalized()
 					for point_index in range(1, candidate_points.size()):
 						path_points.append(candidate_points[point_index])
 						path_hints.append(hint)
 				elif path_points[path_points.size() - 1].distance_to(last) <= JOIN_EPSILON:
+					path_hints[path_hints.size() - 1] = (path_hints[path_hints.size() - 1] + hint).normalized()
 					for point_index in range(candidate_points.size() - 2, -1, -1):
 						path_points.append(candidate_points[point_index])
 						path_hints.append(hint)
 				elif path_points[0].distance_to(last) <= JOIN_EPSILON:
+					path_hints[0] = (path_hints[0] + hint).normalized()
 					for point_index in range(candidate_points.size() - 2, -1, -1):
 						path_points.insert(0, candidate_points[point_index])
 						path_hints.insert(0, hint)
 				elif path_points[0].distance_to(first) <= JOIN_EPSILON:
+					path_hints[0] = (path_hints[0] + hint).normalized()
 					for point_index in range(1, candidate_points.size()):
 						path_points.insert(0, candidate_points[point_index])
 						path_hints.insert(0, hint)
@@ -142,13 +146,6 @@ static func build_chunk(edges: Array, chunk_origin: Vector2i, chunk_size: int, b
 		for point_index in range(points.size()):
 			var shoreline: Vector2 = points[point_index]
 			var landward := _joined_landward(hints, point_index, closed)
-			var previous_point: Vector2 = points[(point_index - 1 + points.size()) % points.size()] if closed or point_index > 0 else points[point_index]
-			var next_point: Vector2 = points[(point_index + 1) % points.size()] if closed or point_index < points.size() - 1 else points[point_index]
-			var tangent := (next_point - previous_point).normalized()
-			if tangent.length_squared() < 0.0001:
-				tangent = (next_point - shoreline).normalized()
-			if tangent.length_squared() < 0.0001:
-				continue
 			# Miter joins use the bisector of the connected edge normals. Clamp
 			# acute corners to avoid spikes while retaining a single joined strip.
 			var denominator := maxf(absf(landward.dot(hints[point_index])), 0.35)
