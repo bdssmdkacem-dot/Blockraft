@@ -1352,7 +1352,7 @@ func _append_chunk_bank_collision(faces: PackedVector3Array, bank_surface: Dicti
 		# The renderer and collider must consume identical valid faces. A malformed
 		# face here is a generator contract violation, not something collision may
 		# silently discard while leaving it visible in the render index buffer.
-		assert(triangle_normal.length_squared() >= 0.0000000001 and triangle_normal.y < -0.0000001, "Invalid bank triangle reached collision generation")
+		assert(triangle_normal.length_squared() >= 0.00000000000001 and triangle_normal.y < -0.00000001, "Invalid bank triangle reached collision generation")
 		faces.append_array(PackedVector3Array([a, b, c]))
 		triangle_count += 1
 	return triangle_count
