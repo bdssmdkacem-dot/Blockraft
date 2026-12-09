@@ -517,7 +517,7 @@ func _run() -> void:
 			# Compare both sides of the seam only where the bank surface actually
 			# occupies both chunks. A shoreline/bank outer edge may legitimately
 			# terminate on a chunk boundary and must not be mistaken for a gap.
-			var use_x_axis := neighbour_offset.y != 0
+			var use_x_axis: bool = neighbour_offset.y != 0
 			var seam_samples: Array[float] = []
 			for edge_points_variant in first_edges.values():
 				var edge_points: PackedVector3Array = edge_points_variant
