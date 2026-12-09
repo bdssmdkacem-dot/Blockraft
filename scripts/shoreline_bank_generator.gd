@@ -135,8 +135,13 @@ static func _clip_triangle_to_chunk(a: Vector4, b: Vector4, c: Vector4, min_x: f
 	polygon = _clip_plane(polygon, 1, max_z, false)
 	return polygon
 
+static func build_paths(edges: Array) -> Array:
+	return _build_connected_paths(edges)
+
 static func build_chunk(edges: Array, chunk_origin: Vector2i, chunk_size: int, bank_width: float, cross_segments: int, terrain_height: Callable, color_at: Callable) -> Dictionary:
-	var paths := _build_connected_paths(edges)
+	return build_chunk_from_paths(_build_connected_paths(edges), edges.size(), chunk_origin, chunk_size, bank_width, cross_segments, terrain_height, color_at)
+
+static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_origin: Vector2i, chunk_size: int, bank_width: float, cross_segments: int, terrain_height: Callable, color_at: Callable) -> Dictionary:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
@@ -257,6 +262,6 @@ static func build_chunk(edges: Array, chunk_origin: Vector2i, chunk_size: int, b
 		"rejected_triangle_samples": rejected_samples,
 		"generated_quads": generated_quads,
 		"connected_path_count": joined_paths,
-		"source_edge_count": edges.size(),
+		"source_edge_count": source_edge_count,
 		"valid": indices.size() % 3 == 0
 	}
