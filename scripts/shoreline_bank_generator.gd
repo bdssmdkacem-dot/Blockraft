@@ -151,10 +151,7 @@ static func build_chunk(edges: Array, chunk_origin: Vector2i, chunk_size: int, b
 				continue
 			# Miter joins use the bisector of the connected edge normals. Clamp
 			# acute corners to avoid spikes while retaining a single joined strip.
-			var side := Vector2(-tangent.y, tangent.x)
-			if side.dot(landward) < 0.0:
-				side = -side
-			var denominator := maxf(absf(side.dot(landward)), 0.35)
+			var denominator := maxf(absf(landward.dot(hints[point_index])), 0.35)
 			var miter := landward / denominator
 			if miter.length() > 2.5:
 				miter = miter.normalized() * 2.5
