@@ -1703,9 +1703,8 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		# Blend a water-facing ground top across its existing four vertices.
 		# The wet edge stays silt-coloured while the landward edge returns toward
 		# the original grass/sand tint, avoiding a uniform pale one-cell shelf.
-		if wet_shore_face and normal.y > 0.5:
-			# The chunk-level stitched bank mesh replaces this voxel top face.
-			continue
+		# Keep the terrain top beneath the stitched ribbon. This fills any part
+		# of a shoreline voxel not covered by the narrow bank transition mesh.
 		if kind == "water" and normal.y > 0.5:
 			var shore_tint := Color("#668c83")
 			if str(blocks.get(pos + Vector3i(-1, 0, 0), "")) != "water":
@@ -1847,8 +1846,7 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	var kind := str(blocks.get(pos, ""))
 	var terrain_column := Vector2i(pos.x, pos.z)
 	var smooth_surface := kind in TERRAIN_SURFACE_KINDS and terrain_surface_heights.has(terrain_column) and is_equal_approx(float(terrain_surface_heights[terrain_column]), y + 1.0)
-	var bank_side := _shoreline_cardinal_water_side(pos.x, pos.z) if smooth_surface and pos.y <= 3 else Vector3i.ZERO
-	var integrated_bank := bank_side != Vector3i.ZERO
+
 	# The chunk-level stitched bank mesh replaces the natural ground top face.
 	# Keep water-facing vertical walls in both render and collision: the bank
 	# ribbon is a top transition, not a substitute for the terrain retaining wall.
@@ -1858,7 +1856,10 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	if not blocks.has(pos + Vector3i(-1, 0, 0)) or str(blocks.get(pos + Vector3i(-1, 0, 0), "")) == "water":
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y, z + 1), Vector3(x, y + 1, z + 1), Vector3(x, y + 1, z), smooth_surface, y)
 		count += 1
-	if not integrated_bank and (not blocks.has(pos + Vector3i(0, 1, 0)) or str(blocks.get(pos + Vector3i(0, 1, 0), "")) == "water"):
+	# Keep the terrain's collision-backed top beneath the shoreline ribbon.
+	# The ribbon is a narrow transition overlay and must not create holes where
+	# its footprint stops inside a voxel column.
+	if not blocks.has(pos + Vector3i(0, 1, 0)) or str(blocks.get(pos + Vector3i(0, 1, 0), "")) == "water":
 		_append_surface_aware_collision_quad(faces, Vector3(x, y + 1, z), Vector3(x, y + 1, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y + 1, z), smooth_surface, y)
 		count += 1
 	if not blocks.has(pos + Vector3i(0, -1, 0)) or str(blocks.get(pos + Vector3i(0, -1, 0), "")) == "water":
