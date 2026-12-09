@@ -109,6 +109,22 @@ static func _clip_plane(polygon: Array[Vector4], axis: int, boundary: float, kee
 			cleaned.append(point)
 	if cleaned.size() > 2 and Vector2(cleaned[0].x, cleaned[0].z).distance_to(Vector2(cleaned[cleaned.size() - 1].x, cleaned[cleaned.size() - 1].z)) <= 0.000001:
 		cleaned.pop_back()
+	# Clipping a triangle against successive chunk planes can leave collinear
+	# vertices on a boundary. Remove them before fan triangulation so the mesh
+	# never emits zero-area faces to either rendering or collision.
+	var removed_collinear := true
+	while removed_collinear and cleaned.size() > 3:
+		removed_collinear = false
+		for point_index in range(cleaned.size()):
+			var previous: Vector4 = cleaned[(point_index - 1 + cleaned.size()) % cleaned.size()]
+			var current: Vector4 = cleaned[point_index]
+			var next: Vector4 = cleaned[(point_index + 1) % cleaned.size()]
+			var edge_a := Vector2(current.x - previous.x, current.z - previous.z)
+			var edge_b := Vector2(next.x - current.x, next.z - current.z)
+			if absf(edge_a.cross(edge_b)) <= 0.0000001 and edge_a.dot(edge_b) >= -0.00000001:
+				cleaned.remove_at(point_index)
+				removed_collinear = true
+				break
 	return cleaned
 
 static func _clip_triangle_to_chunk(a: Vector4, b: Vector4, c: Vector4, min_x: float, max_x: float, min_z: float, max_z: float) -> Array[Vector4]:
