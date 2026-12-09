@@ -547,11 +547,11 @@ func _run() -> void:
 				var first_height := _bank_mesh_boundary_height_at(first_vertices, first_indices, boundary_coordinate, sample_value, use_x_axis)
 				var second_height := _bank_mesh_boundary_height_at(second_vertices, second_indices, boundary_coordinate, sample_value, use_x_axis)
 				if first_inside and is_zero_approx(first_height.x):
-					var first_diag := _bank_mesh_boundary_intersection_diagnostic(first_vertices, first_indices, boundary_coordinate, sample_value, use_x_axis)
+					var first_diag := _bank_mesh_boundary_intersection_diagnostic(first_vertices, first_indices, boundary_coordinate, sample_value, use_x_axis, seam_point - Vector2(neighbour_offset) * 0.02)
 					_fail("first chunk bank seam intersection missing at %s -> %s coordinate=%.5f probe=%s intersection=%s" % [chunk_key, neighbour_key, sample_value, str(seam_point - Vector2(neighbour_offset) * 0.02), first_diag])
 					return
 				if second_inside and is_zero_approx(second_height.x):
-					var second_diag := _bank_mesh_boundary_intersection_diagnostic(second_vertices, second_indices, boundary_coordinate, sample_value, use_x_axis)
+					var second_diag := _bank_mesh_boundary_intersection_diagnostic(second_vertices, second_indices, boundary_coordinate, sample_value, use_x_axis, seam_point + Vector2(neighbour_offset) * 0.02)
 					_fail("second chunk bank seam intersection missing at %s -> %s coordinate=%.5f probe=%s intersection=%s" % [chunk_key, neighbour_key, sample_value, str(seam_point + Vector2(neighbour_offset) * 0.02), second_diag])
 					return
 				if first_inside and second_inside and absf(first_height.y - second_height.y) > 0.0001:
@@ -656,14 +656,14 @@ func _bank_mesh_boundary_height_at(vertices: PackedVector3Array, indices: Packed
 	return Vector2.ZERO
 
 
-func _bank_mesh_boundary_intersection_diagnostic(vertices: PackedVector3Array, indices: PackedInt32Array, boundary_coordinate: float, sample_coordinate: float, use_x_axis: bool) -> String:
+func _bank_mesh_boundary_intersection_diagnostic(vertices: PackedVector3Array, indices: PackedInt32Array, boundary_coordinate: float, sample_coordinate: float, use_x_axis: bool, interior_probe: Vector2) -> String:
 	# Diagnostic only: report the closest actual triangle/plane intersection
 	# interval without changing the acceptance tolerances or pass criteria.
 	const PLANE_EPSILON := 0.00001
 	var best_distance := INF
 	var best_description := "no triangle intersects the shared plane"
 	var containing_probe_description := "no triangle contains the interior probe"
-	var probe := Vector2(boundary_coordinate, sample_coordinate)
+	var probe := interior_probe
 	for triangle_offset in range(0, indices.size(), 3):
 		var points: Array[Vector3] = [vertices[indices[triangle_offset]], vertices[indices[triangle_offset + 1]], vertices[indices[triangle_offset + 2]]]
 		var projected_a := Vector2(points[0].x, points[0].z)
