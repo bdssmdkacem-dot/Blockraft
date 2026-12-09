@@ -1258,47 +1258,6 @@ func _shoreline_cell_has_water_neighbor(x: int, z: int) -> bool:
 	return false
 
 
-func _shoreline_distance_to_segments(point: Vector2, shoreline_segments: Array) -> float:
-	var nearest_distance := INF
-	for segment_variant in shoreline_segments:
-		var segment: PackedVector2Array = segment_variant
-		if segment.size() < 2:
-			continue
-		var start_point: Vector2 = segment[0]
-		var end_point: Vector2 = segment[1]
-		var direction := end_point - start_point
-		var length_squared := direction.length_squared()
-		if length_squared < 0.0000001:
-			continue
-		var t := clampf((point - start_point).dot(direction) / length_squared, 0.0, 1.0)
-		var closest := start_point + direction * t
-		nearest_distance = minf(nearest_distance, point.distance_to(closest))
-	return nearest_distance
-
-
-func _shoreline_segments_near_cell(pos: Vector3i, shoreline_segments: Array, padding: float) -> Array:
-	# Spatially cull contour segments before sampling this cell. Only segments
-	# whose XZ bounds intersect the cell plus the maximum bank reach can affect
-	# its distance field.
-	var local_segments: Array = []
-	var min_x := float(pos.x) - padding
-	var max_x := float(pos.x + 1) + padding
-	var min_z := float(pos.z) - padding
-	var max_z := float(pos.z + 1) + padding
-	for segment_variant in shoreline_segments:
-		var segment: PackedVector2Array = segment_variant
-		if segment.size() < 2:
-			continue
-		var a: Vector2 = segment[0]
-		var b: Vector2 = segment[1]
-		if maxf(a.x, b.x) < min_x or minf(a.x, b.x) > max_x:
-			continue
-		if maxf(a.y, b.y) < min_z or minf(a.y, b.y) > max_z:
-			continue
-		local_segments.append(segment)
-	return local_segments
-
-
 func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 	# Collect complete curved shoreline edges in global coordinates. The
 	# independent path tessellator joins adjacent edges, builds mitered bank
