@@ -19,7 +19,7 @@ func _run() -> void:
 		},
 		{
 			"points": PackedVector2Array([Vector2(18.0, 5.0), Vector2(18.0, 6.0), Vector2(18.0, 7.0)]),
-			"landward": Vector2(1.0, 0.0)
+			"landward": Vector2(-1.0, 0.0)
 		}
 	]
 	var left: Dictionary = Generator.build_chunk(edges, Vector2i(0, 0), CHUNK_SIZE, 0.56, 8, Callable(self, "_height"), Callable(self, "_color"))
