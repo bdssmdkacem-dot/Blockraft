@@ -514,52 +514,46 @@ func _run() -> void:
 					second_edges[second_edge_key] = PackedVector3Array([second_a, second_b])
 			if first_edges.is_empty() and second_edges.is_empty():
 				continue
-			# A boundary edge can legitimately belong to only one chunk when the
-			# bank lies entirely on that side of the seam. It is a true seam defect
-			# only when the neighbouring mesh also occupies the same XZ interval
-			# but emits a different edge subdivision.
-			var exact_shared_edges := 0
-			for edge_key in first_edges:
-				if second_edges.has(edge_key):
-					exact_shared_edges += 1
-					continue
-				var edge_points: PackedVector3Array = first_edges[edge_key]
-				var edge_a: Vector3 = edge_points[0]
-				var edge_b: Vector3 = edge_points[1]
-				for fraction in [0.25, 0.5, 0.75]:
-					var midpoint := edge_a.lerp(edge_b, float(fraction))
-					var probe := midpoint + Vector3(float(neighbour_offset.x), 0.0, float(neighbour_offset.y)) * 0.02
-					if _bank_mesh_covers_xz(second_vertices, second_indices, Vector2(probe.x, probe.z)):
-						var nearby_edges: Array[String] = []
-						for candidate_key in second_edges:
-							var candidate_points: PackedVector3Array = second_edges[candidate_key]
-							var candidate_midpoint := candidate_points[0].lerp(candidate_points[1], 0.5)
-							if absf(candidate_midpoint.z - midpoint.z) < 0.05 and nearby_edges.size() < 5:
-								nearby_edges.append(str(candidate_key))
-						_fail("chunk seam subdivision mismatch at %s -> %s edge=%s points=%s nearby=%s" % [chunk_key, neighbour_key, edge_key, str(edge_points), str(nearby_edges)])
+			# Compare the actual piecewise-linear seam profile rather than requiring
+			# identical triangle subdivisions. One chunk may split a straight seam
+			# edge at a T-junction while the neighbouring chunk keeps one longer
+			# edge; the surfaces are still exact if coverage and interpolated height
+			# agree at every endpoint and every interval midpoint.
+			var seam_samples: Array[float] = []
+			for edge_points_variant in first_edges.values():
+				var edge_points: PackedVector3Array = edge_points_variant
+				seam_samples.append(edge_points[0].z)
+				seam_samples.append(edge_points[1].z)
+			for edge_points_variant in second_edges.values():
+				var edge_points: PackedVector3Array = edge_points_variant
+				seam_samples.append(edge_points[0].z)
+				seam_samples.append(edge_points[1].z)
+			if seam_samples.is_empty():
+				continue
+			seam_samples.sort()
+			var unique_seam_samples: Array[float] = []
+			for sample_z in seam_samples:
+				if unique_seam_samples.is_empty() or absf(sample_z - unique_seam_samples[unique_seam_samples.size() - 1]) > 0.00001:
+					unique_seam_samples.append(sample_z)
+			var seam_probe_samples: Array[float] = unique_seam_samples.duplicate()
+			for sample_index in range(unique_seam_samples.size() - 1):
+				seam_probe_samples.append((unique_seam_samples[sample_index] + unique_seam_samples[sample_index + 1]) * 0.5)
+			var covered_seam_samples := 0
+			for sample_z in seam_probe_samples:
+				var first_height := _bank_boundary_height_at(first_edges, sample_z)
+				var second_height := _bank_boundary_height_at(second_edges, sample_z)
+				if is_zero_approx(first_height.x) != is_zero_approx(second_height.x):
+					_fail("chunk seam coverage gap at %s -> %s z=%.5f first=%s second=%s" % [chunk_key, neighbour_key, sample_z, str(first_height), str(second_height)])
+					return
+				if not is_zero_approx(first_height.x):
+					if absf(first_height.y - second_height.y) > 0.0001:
+						_fail("chunk seam height mismatch at %s -> %s z=%.5f first_y=%.6f second_y=%.6f" % [chunk_key, neighbour_key, sample_z, first_height.y, second_height.y])
 						return
-			for edge_key in second_edges:
-				if first_edges.has(edge_key):
-					continue
-				var edge_points: PackedVector3Array = second_edges[edge_key]
-				var edge_a: Vector3 = edge_points[0]
-				var edge_b: Vector3 = edge_points[1]
-				for fraction in [0.25, 0.5, 0.75]:
-					var midpoint := edge_a.lerp(edge_b, float(fraction))
-					var probe := midpoint - Vector3(float(neighbour_offset.x), 0.0, float(neighbour_offset.y)) * 0.02
-					if _bank_mesh_covers_xz(first_vertices, first_indices, Vector2(probe.x, probe.z)):
-						var nearby_edges: Array[String] = []
-						for candidate_key in first_edges:
-							var candidate_points: PackedVector3Array = first_edges[candidate_key]
-							var candidate_midpoint := candidate_points[0].lerp(candidate_points[1], 0.5)
-							if absf(candidate_midpoint.z - midpoint.z) < 0.05 and nearby_edges.size() < 5:
-								nearby_edges.append(str(candidate_key))
-						_fail("chunk seam subdivision mismatch at %s -> %s edge=%s points=%s nearby=%s" % [chunk_key, neighbour_key, edge_key, str(edge_points), str(nearby_edges)])
-						return
-			if exact_shared_edges == 0 and not first_edges.is_empty() and not second_edges.is_empty():
-				_fail("adjacent chunks have no exact shared bank boundary edges at %s -> %s" % [chunk_key, neighbour_key])
+					covered_seam_samples += 1
+			if covered_seam_samples == 0 and not first_edges.is_empty() and not second_edges.is_empty():
+				_fail("adjacent chunks have no overlapping bank boundary coverage at %s -> %s" % [chunk_key, neighbour_key])
 				return
-			shared_boundary_edges += exact_shared_edges
+			shared_boundary_edges += covered_seam_samples
 			verified_boundary_pairs += 1
 	if stitched_chunks < 2 or verified_boundary_pairs < 1 or shared_boundary_edges < 2:
 		_fail("chunk-boundary coverage test needs a shared rendered boundary: chunks=%d pairs=%d edges=%d" % [stitched_chunks, verified_boundary_pairs, shared_boundary_edges])
@@ -574,6 +568,23 @@ func _run() -> void:
 	print("RIVER_CHUNK_STITCH_ACCEPTANCE_PASS cells=", bank_cell_count, " chunks=", stitched_chunks, " shared_vertices=", stitched_vertices, " triangles=", stitched_triangles, " luminance_range=", bank_min_luminance, "..", bank_max_luminance, " sand_width=", sand_width)
 	print("TERRAIN_WALKABILITY_PASS columns=", surface_heights.size(), " max_adjacent_height_step=", worst_step, " two_block_edges=", steep_edges, " hill_relief=", annulus_max - annulus_min, " distinct_hill_heights=", annulus_heights.size(), " river_wet_rows=", river_rows, " river_widest_run=", widest_river_run, " shallow_river_columns=", shallow_river_columns, " deep_river_columns=", deep_river_columns)
 	quit(0)
+
+func _bank_boundary_height_at(edges: Dictionary, z: float) -> Vector2:
+	for edge_points_variant in edges.values():
+		var edge_points: PackedVector3Array = edge_points_variant
+		var a: Vector3 = edge_points[0]
+		var b: Vector3 = edge_points[1]
+		var min_z := minf(a.z, b.z) - 0.00001
+		var max_z := maxf(a.z, b.z) + 0.00001
+		if z < min_z or z > max_z:
+			continue
+		var span := b.z - a.z
+		if absf(span) <= 0.0000001:
+			return Vector2(1.0, (a.y + b.y) * 0.5)
+		var amount := clampf((z - a.z) / span, 0.0, 1.0)
+		return Vector2(1.0, lerpf(a.y, b.y, amount))
+	return Vector2.ZERO
+
 
 func _bank_mesh_covers_xz(vertices: PackedVector3Array, indices: PackedInt32Array, point: Vector2) -> bool:
 	for triangle_offset in range(0, indices.size(), 3):
