@@ -501,7 +501,7 @@ func _run() -> void:
 					var first_key_a := Vector3i(roundi(first_a.x * 10000.0), roundi(first_a.y * 10000.0), roundi(first_a.z * 10000.0))
 					var first_key_b := Vector3i(roundi(first_b.x * 10000.0), roundi(first_b.y * 10000.0), roundi(first_b.z * 10000.0))
 					var first_edge_key := str(first_key_a) + "|" + str(first_key_b) if str(first_key_a) < str(first_key_b) else str(first_key_b) + "|" + str(first_key_a)
-					first_edges[first_edge_key] = true
+					first_edges[first_edge_key] = PackedVector3Array([first_a, first_b])
 			for triangle_offset in range(0, second_indices.size(), 3):
 				for edge_offset in range(3):
 					var second_a: Vector3 = second_vertices[second_indices[triangle_offset + edge_offset]]
@@ -513,24 +513,43 @@ func _run() -> void:
 					var second_key_a := Vector3i(roundi(second_a.x * 10000.0), roundi(second_a.y * 10000.0), roundi(second_a.z * 10000.0))
 					var second_key_b := Vector3i(roundi(second_b.x * 10000.0), roundi(second_b.y * 10000.0), roundi(second_b.z * 10000.0))
 					var second_edge_key := str(second_key_a) + "|" + str(second_key_b) if str(second_key_a) < str(second_key_b) else str(second_key_b) + "|" + str(second_key_a)
-					second_edges[second_edge_key] = true
+					second_edges[second_edge_key] = PackedVector3Array([second_a, second_b])
 			if first_edges.is_empty() and second_edges.is_empty():
 				continue
-			if first_edges.size() != second_edges.size():
-				var first_only: Array[String] = []
-				var second_only: Array[String] = []
-				for edge_key in first_edges:
-					if not second_edges.has(edge_key) and first_only.size() < 8:
-						first_only.append(str(edge_key))
-				for edge_key in second_edges:
-					if not first_edges.has(edge_key) and second_only.size() < 8:
-						second_only.append(str(edge_key))
-				_fail("adjacent chunk boundary edge coverage differs at %s -> %s: first=%d second=%d first_only=%s second_only=%s" % [chunk_key, neighbour_key, first_edges.size(), second_edges.size(), str(first_only), str(second_only)])
-				return
+			# A boundary edge can legitimately belong to only one chunk when the
+			# bank lies entirely on that side of the seam. It is a true seam defect
+			# only when the neighbouring mesh also occupies the same XZ interval
+			# but emits a different edge subdivision.
+			var exact_shared_edges := 0
 			for edge_key in first_edges:
-				if not second_edges.has(edge_key):
-					_fail("adjacent chunk boundary edge mismatch at %s -> %s edge=%s" % [chunk_key, neighbour_key, edge_key])
-					return
+				if second_edges.has(edge_key):
+					exact_shared_edges += 1
+					continue
+				var edge_points: PackedVector3Array = first_edges[edge_key]
+				var edge_a: Vector3 = edge_points[0]
+				var edge_b: Vector3 = edge_points[1]
+				for fraction in [0.25, 0.5, 0.75]:
+					var midpoint := edge_a.lerp(edge_b, float(fraction))
+					var probe := midpoint + Vector3(float(neighbour_offset.x), 0.0, float(neighbour_offset.y)) * 0.02
+					if _bank_mesh_covers_xz(second_vertices, second_indices, Vector2(probe.x, probe.z)):
+						_fail("chunk seam subdivision mismatch where both banks occupy the boundary at %s -> %s edge=%s" % [chunk_key, neighbour_key, edge_key])
+						return
+			for edge_key in second_edges:
+				if first_edges.has(edge_key):
+					continue
+				var edge_points: PackedVector3Array = second_edges[edge_key]
+				var edge_a: Vector3 = edge_points[0]
+				var edge_b: Vector3 = edge_points[1]
+				for fraction in [0.25, 0.5, 0.75]:
+					var midpoint := edge_a.lerp(edge_b, float(fraction))
+					var probe := midpoint - Vector3(float(neighbour_offset.x), 0.0, float(neighbour_offset.y)) * 0.02
+					if _bank_mesh_covers_xz(first_vertices, first_indices, Vector2(probe.x, probe.z)):
+						_fail("chunk seam subdivision mismatch where both banks occupy the boundary at %s -> %s edge=%s" % [chunk_key, neighbour_key, edge_key])
+						return
+			if exact_shared_edges == 0 and not first_edges.is_empty() and not second_edges.is_empty():
+				_fail("adjacent chunks have no exact shared bank boundary edges at %s -> %s" % [chunk_key, neighbour_key])
+				return
+			shared_boundary_edges += exact_shared_edges
 			verified_boundary_pairs += 1
 			shared_boundary_edges += first_edges.size()
 	if stitched_chunks < 2 or verified_boundary_pairs < 1 or shared_boundary_edges < 2:
@@ -546,6 +565,25 @@ func _run() -> void:
 	print("RIVER_CHUNK_STITCH_ACCEPTANCE_PASS cells=", bank_cell_count, " chunks=", stitched_chunks, " shared_vertices=", stitched_vertices, " triangles=", stitched_triangles, " luminance_range=", bank_min_luminance, "..", bank_max_luminance, " sand_width=", sand_width)
 	print("TERRAIN_WALKABILITY_PASS columns=", surface_heights.size(), " max_adjacent_height_step=", worst_step, " two_block_edges=", steep_edges, " hill_relief=", annulus_max - annulus_min, " distinct_hill_heights=", annulus_heights.size(), " river_wet_rows=", river_rows, " river_widest_run=", widest_river_run, " shallow_river_columns=", shallow_river_columns, " deep_river_columns=", deep_river_columns)
 	quit(0)
+
+func _bank_mesh_covers_xz(vertices: PackedVector3Array, indices: PackedInt32Array, point: Vector2) -> bool:
+	for triangle_offset in range(0, indices.size(), 3):
+		var a: Vector3 = vertices[indices[triangle_offset]]
+		var b: Vector3 = vertices[indices[triangle_offset + 1]]
+		var c: Vector3 = vertices[indices[triangle_offset + 2]]
+		var origin := Vector2(a.x, a.z)
+		var edge_a := Vector2(b.x - a.x, b.z - a.z)
+		var edge_b := Vector2(c.x - a.x, c.z - a.z)
+		var relative := point - origin
+		var denominator := edge_a.cross(edge_b)
+		if absf(denominator) < 0.0000001:
+			continue
+		var u := relative.cross(edge_b) / denominator
+		var v := edge_a.cross(relative) / denominator
+		if u >= -0.0001 and v >= -0.0001 and u + v <= 1.0001:
+			return true
+	return false
+
 
 func _fail(message: String) -> void:
 	push_error("TERRAIN_WALKABILITY_FAIL: " + message)
