@@ -5,7 +5,7 @@ extends RefCounted
 
 const JOIN_EPSILON := 0.0001
 const VERTEX_QUANTIZATION := 100000.0
-const AREA_EPSILON_SQUARED := 0.0000000001
+const AREA_EPSILON_SQUARED := 0.00000000000001
 
 static func _point_key(point: Vector2) -> Vector2i:
 	return Vector2i(roundi(point.x * VERTEX_QUANTIZATION), roundi(point.y * VERTEX_QUANTIZATION))
@@ -271,11 +271,11 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 		"indices": indices,
 		"footprint_area": footprint_area,
 		"surface_area_xz": footprint_area,
-		"rejected_triangle_count": 0,
+		"rejected_triangle_count": discarded_slivers,
 		"discarded_sliver_count": discarded_slivers,
 		"rejected_triangle_samples": rejected_samples,
 		"generated_quads": generated_quads,
 		"connected_path_count": joined_paths,
 		"source_edge_count": source_edge_count,
-		"valid": indices.size() % 3 == 0
+		"valid": indices.size() % 3 == 0 and discarded_slivers == 0
 	}
