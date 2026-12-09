@@ -144,6 +144,7 @@ static func build_chunk(edges: Array, chunk_origin: Vector2i, chunk_size: int, b
 	var vertex_lookup: Dictionary = {}
 	var footprint_area := 0.0
 	var rejected_triangles := 0
+	var rejected_samples: Array[String] = []
 	var generated_quads := 0
 	var joined_paths := 0
 	var min_x := float(chunk_origin.x)
@@ -223,6 +224,8 @@ static func build_chunk(edges: Array, chunk_origin: Vector2i, chunk_size: int, b
 						var normal := (vertices[ib] - vertices[ia]).cross(vertices[ic] - vertices[ia])
 						if normal.length_squared() < AREA_EPSILON_SQUARED:
 							rejected_triangles += 1
+							if rejected_samples.size() < 8:
+								rejected_samples.append("a=%s b=%s c=%s normal=%s" % [str(vertices[ia]), str(vertices[ib]), str(vertices[ic]), str(normal)])
 							continue
 						if normal.y > 0.0:
 							var swap_index := ib
@@ -239,6 +242,7 @@ static func build_chunk(edges: Array, chunk_origin: Vector2i, chunk_size: int, b
 		"footprint_area": footprint_area,
 		"surface_area_xz": footprint_area,
 		"rejected_triangle_count": rejected_triangles,
+		"rejected_triangle_samples": rejected_samples,
 		"generated_quads": generated_quads,
 		"connected_path_count": joined_paths,
 		"source_edge_count": edges.size(),
