@@ -517,7 +517,15 @@ func _run() -> void:
 			if first_edges.is_empty() and second_edges.is_empty():
 				continue
 			if first_edges.size() != second_edges.size():
-				_fail("adjacent chunk boundary edge coverage differs at %s -> %s: first=%d second=%d" % [chunk_key, neighbour_key, first_edges.size(), second_edges.size()])
+				var first_only: Array[String] = []
+				var second_only: Array[String] = []
+				for edge_key in first_edges:
+					if not second_edges.has(edge_key) and first_only.size() < 8:
+						first_only.append(str(edge_key))
+				for edge_key in second_edges:
+					if not first_edges.has(edge_key) and second_only.size() < 8:
+						second_only.append(str(edge_key))
+				_fail("adjacent chunk boundary edge coverage differs at %s -> %s: first=%d second=%d first_only=%s second_only=%s" % [chunk_key, neighbour_key, first_edges.size(), second_edges.size(), str(first_only), str(second_only)])
 				return
 			for edge_key in first_edges:
 				if not second_edges.has(edge_key):
