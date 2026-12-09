@@ -260,7 +260,7 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 							var prev_index: int = remaining[(ear_index - 1 + remaining.size()) % remaining.size()]
 							var current_index: int = remaining[ear_index]
 							var next_index: int = remaining[(ear_index + 1) % remaining.size()]
-							var ear_normal := (vertices[next_index] - vertices[prev_index]).cross(vertices[current_index] - vertices[prev_index])
+							var ear_normal := (vertices[current_index] - vertices[prev_index]).cross(vertices[next_index] - vertices[prev_index])
 							var ear_area := absf(ear_normal.y)
 							if ear_area > best_area:
 								best_area = ear_area
