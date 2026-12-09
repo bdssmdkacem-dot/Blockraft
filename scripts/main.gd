@@ -28,6 +28,9 @@ const WATER_BANK_SAND_WIDTH := 0.32
 const WATER_INTERIOR_EDGE_SEGMENTS := 2
 
 var blocks: Dictionary = {}
+var _shoreline_bank_paths_cache: Array = []
+var _shoreline_bank_source_edge_count := 0
+var _shoreline_bank_paths_cache_valid := false
 var starter_forest_tree_bases: Array[Vector3i] = []
 var block_mesh := BoxMesh.new()
 var block_materials: Dictionary = {}
@@ -1258,19 +1261,14 @@ func _shoreline_cell_has_water_neighbor(x: int, z: int) -> bool:
 	return false
 
 
-func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
-	# Collect complete curved shoreline edges in global coordinates. The
-	# independent path tessellator joins adjacent edges, builds mitered bank
-	# strips, and clips the finished geometry to deterministic chunk bounds.
+func _build_global_shoreline_bank_paths() -> Dictionary:
+	# Build one world-space path graph, then reuse it for every chunk. Chunk-local
+	# path assembly can choose different continuations at diagonal junctions and
+	# produce slightly different miters on opposite sides of a seam.
 	var shoreline_edges: Array = []
-	var x0 := chunk_key.x * CHUNK_SIZE
-	var z0 := chunk_key.y * CHUNK_SIZE
-	var edge_neighbours: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1)]
-	for water_x in range(x0 - 2, x0 + CHUNK_SIZE + 2):
-		for water_z in range(z0 - 2, z0 + CHUNK_SIZE + 2):
+	for water_x in range(-WORLD_RADIUS, WORLD_RADIUS):
+		for water_z in range(-WORLD_RADIUS, WORLD_RADIUS):
 			var water_pos := Vector3i(water_x, 2, water_z)
-			# The bank contour must match the rendered water top exactly. A lower
-			# submerged water voxel does not create a visible shoreline edge.
 			if str(blocks.get(water_pos, "")) != "water" or blocks.has(water_pos + Vector3i.UP):
 				continue
 			var water_corners: Array[Vector3] = [
@@ -1280,7 +1278,7 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 				_water_surface_corner(Vector2i(water_x + 1, water_z), water_pos.y)
 			]
 			for edge_index in range(4):
-				var landward_offset: Vector2i = edge_neighbours[edge_index]
+				var landward_offset: Vector2i = [Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1)][edge_index]
 				var neighbour_surface := Vector3i(water_x + landward_offset.x, water_pos.y, water_z + landward_offset.y)
 				if str(blocks.get(neighbour_surface, "")) == "water":
 					continue
@@ -1299,7 +1297,19 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 					"points": shoreline_points,
 					"landward": Vector2(float(landward_offset.x), float(landward_offset.y))
 				})
-	if shoreline_edges.is_empty():
+	return {
+		"paths": ShorelineBankGenerator.build_paths(shoreline_edges),
+		"source_edge_count": shoreline_edges.size()
+	}
+
+
+func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
+	if not _shoreline_bank_paths_cache_valid:
+		var path_cache: Dictionary = _build_global_shoreline_bank_paths()
+		_shoreline_bank_paths_cache = path_cache.get("paths", [])
+		_shoreline_bank_source_edge_count = int(path_cache.get("source_edge_count", 0))
+		_shoreline_bank_paths_cache_valid = true
+	if _shoreline_bank_paths_cache.is_empty():
 		return {
 			"vertices": PackedVector3Array(),
 			"normals": PackedVector3Array(),
@@ -1308,14 +1318,17 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 			"footprint_area": 0.0,
 			"surface_area_xz": 0.0,
 			"rejected_triangle_count": 0,
+			"discarded_sliver_count": 0,
 			"connected_path_count": 0,
 			"valid": true
 		}
+	var x0 := chunk_key.x * CHUNK_SIZE
+	var z0 := chunk_key.y * CHUNK_SIZE
 	var bank_transition_width := 0.08 + WATER_BANK_SAND_WIDTH
 	var bank_max_width := bank_transition_width + 0.48
-	var bank_started_usec := Time.get_ticks_usec()
-	var bank_surface: Dictionary = ShorelineBankGenerator.build_chunk(
-		shoreline_edges,
+	return ShorelineBankGenerator.build_chunk_from_paths(
+		_shoreline_bank_paths_cache,
+		_shoreline_bank_source_edge_count,
 		Vector2i(x0, z0),
 		CHUNK_SIZE,
 		bank_max_width,
@@ -1323,8 +1336,6 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 		Callable(self, "_terrain_collision_height_at"),
 		Callable(self, "_shoreline_bank_color_at")
 	)
-	bank_surface["generation_usec"] = Time.get_ticks_usec() - bank_started_usec
-	return bank_surface
 
 
 func _append_chunk_bank_collision(faces: PackedVector3Array, bank_surface: Dictionary) -> int:
