@@ -223,8 +223,22 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 					var clipped := _clip_triangle_to_chunk(triangle[0], triangle[1], triangle[2], min_x, max_x, min_z, max_z)
 					if clipped.size() < 3:
 						continue
+					# Clipping the same global triangle from opposite chunk sides can
+					# rotate the polygon's first vertex. Canonicalize the fan root so
+					# both chunks emit identical subdivisions along their shared edge.
+					var canonical_start := 0
+					for candidate_index in range(1, clipped.size()):
+						var candidate: Vector4 = clipped[candidate_index]
+						var current: Vector4 = clipped[canonical_start]
+						var candidate_key := Vector3i(roundi(candidate.x * VERTEX_QUANTIZATION), roundi(candidate.z * VERTEX_QUANTIZATION), roundi(candidate.y * VERTEX_QUANTIZATION))
+						var current_key := Vector3i(roundi(current.x * VERTEX_QUANTIZATION), roundi(current.z * VERTEX_QUANTIZATION), roundi(current.y * VERTEX_QUANTIZATION))
+						if candidate_key.x < current_key.x or (candidate_key.x == current_key.x and candidate_key.y < current_key.y) or (candidate_key.x == current_key.x and candidate_key.y == current_key.y and candidate_key.z < current_key.z):
+							canonical_start = candidate_index
+					var ordered_clipped: Array[Vector4] = []
+					for order_index in range(clipped.size()):
+						ordered_clipped.append(clipped[(canonical_start + order_index) % clipped.size()])
 					var polygon_indices := PackedInt32Array()
-					for sample in clipped:
+					for sample in ordered_clipped:
 						var position := Vector3(sample.x, sample.y, sample.z)
 						var key := Vector3i(roundi(position.x * VERTEX_QUANTIZATION), roundi(position.y * VERTEX_QUANTIZATION), roundi(position.z * VERTEX_QUANTIZATION))
 						if not vertex_lookup.has(key):
