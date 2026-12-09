@@ -275,19 +275,23 @@ func _run() -> void:
 					face_found = true
 					break
 			if direct_water:
-				if face_found:
-					_fail("direct water-facing terrain wall remains rendered at %s toward %s" % [position, offset])
+				if not face_found:
+					_fail("direct water-facing retaining wall is missing from render at %s toward %s" % [position, offset])
 					return
 				var collision_faces := PackedVector3Array()
 				game.call("_append_exposed_collision_faces", collision_faces, position)
+				var collision_wall_found := false
 				for triangle_index in range(0, collision_faces.size(), 3):
 					var ca: Vector3 = collision_faces[triangle_index]
 					var cb: Vector3 = collision_faces[triangle_index + 1]
 					var cc: Vector3 = collision_faces[triangle_index + 2]
 					var collision_normal := (cb - ca).cross(cc - ca).normalized()
 					if collision_normal.dot(Vector3(offset)) > 0.99:
-						_fail("direct water-facing terrain wall remains in collision at %s toward %s" % [position, offset])
-						return
+						collision_wall_found = true
+						break
+				if not collision_wall_found:
+					_fail("direct water-facing retaining wall is missing from collision at %s toward %s" % [position, offset])
+					return
 				shoreline_edges_checked += 1
 			elif diagonal_water:
 				if not face_found:
