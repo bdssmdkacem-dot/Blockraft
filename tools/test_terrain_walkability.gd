@@ -547,10 +547,12 @@ func _run() -> void:
 				var first_height := _bank_mesh_boundary_height_at(first_vertices, first_indices, boundary_coordinate, sample_value, use_x_axis)
 				var second_height := _bank_mesh_boundary_height_at(second_vertices, second_indices, boundary_coordinate, sample_value, use_x_axis)
 				if first_inside and is_zero_approx(first_height.x):
-					_fail("first chunk bank does not reach shared seam at %s -> %s coordinate=%.5f" % [chunk_key, neighbour_key, sample_value])
+					var first_diag := _bank_mesh_boundary_intersection_diagnostic(first_vertices, first_indices, boundary_coordinate, sample_value, use_x_axis)
+					_fail("first chunk bank seam intersection missing at %s -> %s coordinate=%.5f probe=%s intersection=%s" % [chunk_key, neighbour_key, sample_value, str(seam_point - Vector2(neighbour_offset) * 0.02), first_diag])
 					return
 				if second_inside and is_zero_approx(second_height.x):
-					_fail("second chunk bank does not reach shared seam at %s -> %s coordinate=%.5f" % [chunk_key, neighbour_key, sample_value])
+					var second_diag := _bank_mesh_boundary_intersection_diagnostic(second_vertices, second_indices, boundary_coordinate, sample_value, use_x_axis)
+					_fail("second chunk bank seam intersection missing at %s -> %s coordinate=%.5f probe=%s intersection=%s" % [chunk_key, neighbour_key, sample_value, str(seam_point + Vector2(neighbour_offset) * 0.02), second_diag])
 					return
 				if first_inside and second_inside and absf(first_height.y - second_height.y) > 0.0001:
 					_fail("chunk seam height mismatch at %s -> %s coordinate=%.5f first_y=%.6f second_y=%.6f" % [chunk_key, neighbour_key, sample_value, first_height.y, second_height.y])
@@ -652,6 +654,39 @@ func _bank_mesh_boundary_height_at(vertices: PackedVector3Array, indices: Packed
 				var amount := 0.0 if absf(span) <= PLANE_EPSILON else clampf((sample_coordinate - value_a) / span, 0.0, 1.0)
 				return Vector2(1.0, lerpf(point_a.y, point_b.y, amount))
 	return Vector2.ZERO
+
+
+func _bank_mesh_boundary_intersection_diagnostic(vertices: PackedVector3Array, indices: PackedInt32Array, boundary_coordinate: float, sample_coordinate: float, use_x_axis: bool) -> String:
+	# Diagnostic only: report the closest actual triangle/plane intersection
+	# interval without changing the acceptance tolerances or pass criteria.
+	const PLANE_EPSILON := 0.00001
+	var best_distance := INF
+	var best_description := "no triangle intersects the shared plane"
+	for triangle_offset in range(0, indices.size(), 3):
+		var points: Array[Vector3] = [vertices[indices[triangle_offset]], vertices[indices[triangle_offset + 1]], vertices[indices[triangle_offset + 2]]]
+		var crossings: Array[Vector3] = []
+		for edge_index in range(3):
+			var a: Vector3 = points[edge_index]
+			var b: Vector3 = points[(edge_index + 1) % 3]
+			var av := a.z if use_x_axis else a.x
+			var bv := b.z if use_x_axis else b.x
+			if absf(av - boundary_coordinate) <= PLANE_EPSILON:
+				crossings.append(a)
+			if (av < boundary_coordinate and bv > boundary_coordinate) or (av > boundary_coordinate and bv < boundary_coordinate):
+				crossings.append(a.lerp(b, (boundary_coordinate - av) / (bv - av)))
+		if crossings.size() < 2:
+			continue
+		var low := INF
+		var high := -INF
+		for crossing in crossings:
+			var value := crossing.x if use_x_axis else crossing.z
+			low = minf(low, value)
+			high = maxf(high, value)
+		var distance := maxf(maxf(low - sample_coordinate, sample_coordinate - high), 0.0)
+		if distance < best_distance:
+			best_distance = distance
+			best_description = "triangle=%d interval=[%.6f,%.6f] sample_delta=%.6f crossings=%s" % [triangle_offset / 3, low, high, distance, str(crossings)]
+	return best_description
 
 
 func _bank_mesh_covers_xz(vertices: PackedVector3Array, indices: PackedInt32Array, point: Vector2) -> bool:
