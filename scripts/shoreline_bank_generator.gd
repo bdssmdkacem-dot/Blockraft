@@ -247,16 +247,54 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 							normals.append(Vector3.UP)
 							colors.append(color_at.call(sample.w, bank_width))
 						polygon_indices.append(int(vertex_lookup[key]))
-					for fan_index in range(1, polygon_indices.size() - 1):
-						var ia := polygon_indices[0]
-						var ib := polygon_indices[fan_index]
-						var ic := polygon_indices[fan_index + 1]
-						var normal := (vertices[ib] - vertices[ia]).cross(vertices[ic] - vertices[ia])
-						if normal.length_squared() < AREA_EPSILON_SQUARED:
+					# Ear-clip the convex clipped polygon. A fixed fan can create
+					# extra diagonals lying on the chunk boundary when its root happens
+					# to be on that boundary; the opposite chunk then gets a different
+					# seam subdivision. Ear clipping preserves polygon boundary edges.
+					var remaining := polygon_indices.duplicate()
+					while remaining.size() > 3:
+						var best_ear := -1
+						var best_area := 0.0
+						var best_normal := Vector3.ZERO
+						for ear_index in range(remaining.size()):
+							var prev_index: int = remaining[(ear_index - 1 + remaining.size()) % remaining.size()]
+							var current_index: int = remaining[ear_index]
+							var next_index: int = remaining[(ear_index + 1) % remaining.size()]
+							var ear_normal := (vertices[next_index] - vertices[prev_index]).cross(vertices[current_index] - vertices[prev_index])
+							var ear_area := absf(ear_normal.y)
+							if ear_area > best_area:
+								best_area = ear_area
+								best_ear = ear_index
+								best_normal = ear_normal
+						if best_ear < 0 or best_area * best_area < AREA_EPSILON_SQUARED:
 							discarded_slivers += 1
 							if rejected_samples.size() < 8:
-								rejected_samples.append("a=%s b=%s c=%s normal=%s" % [str(vertices[ia]), str(vertices[ib]), str(vertices[ic]), str(normal)])
-							continue
+								rejected_samples.append("unable to find nondegenerate ear polygon=%s" % str(remaining))
+							break
+						var prev_index: int = remaining[(best_ear - 1 + remaining.size()) % remaining.size()]
+						var current_index: int = remaining[best_ear]
+						var next_index: int = remaining[(best_ear + 1) % remaining.size()]
+						var ia := prev_index
+						var ib := current_index
+						var ic := next_index
+						var normal := best_normal
+						if normal.y > 0.0:
+							var swap_index := ib
+							ib = ic
+							ic = swap_index
+						indices.append_array(PackedInt32Array([ia, ib, ic]))
+						footprint_area += absf(normal.y) * 0.5
+						remaining.remove_at(best_ear)
+				if remaining.size() == 3:
+					var ia: int = remaining[0]
+					var ib: int = remaining[1]
+					var ic: int = remaining[2]
+					var normal := (vertices[ib] - vertices[ia]).cross(vertices[ic] - vertices[ia])
+					if normal.length_squared() < AREA_EPSILON_SQUARED:
+						discarded_slivers += 1
+						if rejected_samples.size() < 8:
+							rejected_samples.append("a=%s b=%s c=%s normal=%s" % [str(vertices[ia]), str(vertices[ib]), str(vertices[ic]), str(normal)])
+					else:
 						if normal.y > 0.0:
 							var swap_index := ib
 							ib = ic
