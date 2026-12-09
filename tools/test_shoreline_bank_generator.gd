@@ -14,7 +14,11 @@ func _run() -> void:
 			"landward": Vector2(0.0, 1.0)
 		},
 		{
-			"points": PackedVector2Array([Vector2(16.0, 5.0), Vector2(16.0, 6.0), Vector2(16.0, 7.0)]),
+			"points": PackedVector2Array([Vector2(16.0, 5.0), Vector2(17.0, 5.0), Vector2(18.0, 5.0)]),
+			"landward": Vector2(0.0, 1.0)
+		},
+		{
+			"points": PackedVector2Array([Vector2(18.0, 5.0), Vector2(18.0, 6.0), Vector2(18.0, 7.0)]),
 			"landward": Vector2(1.0, 0.0)
 		}
 	]
@@ -64,7 +68,7 @@ func _run() -> void:
 	if float(left.get("footprint_area", 0.0)) <= 0.0 or float(right.get("footprint_area", 0.0)) <= 0.0:
 		_fail("path tessellator produced zero bank footprint")
 		return
-	print("CONNECTED_SHORELINE_PATH_PASS paths=1 source_edges=2 joined_corner=true")
+	print("CONNECTED_SHORELINE_PATH_PASS paths=1 source_edges=3 joined_corner=true")
 	print("SHORELINE_TRIANGLE_ORIENTATION_PASS left_faces=", left.indices.size() / 3, " right_faces=", right.indices.size() / 3)
 	print("SHORELINE_CHUNK_BOUNDARY_EXACT_PASS shared_edges=", left_edges.size())
 	quit(0)
