@@ -400,7 +400,7 @@ func _run() -> void:
 		bank_timing_samples.sort()
 		print("RIVER_BANK_GENERATION_TIMING chunk=", chunk_key, " samples_usec=", bank_timing_samples, " median_usec=", bank_timing_samples[1], " max_usec=", bank_timing_samples[2])
 		if not bool(bank_mesh.get("valid", false)) or int(bank_mesh.get("rejected_triangle_count", -1)) != 0:
-			_fail("chunk bank generator reported invalid geometry at %s: rejected=%s" % [chunk_key, bank_mesh.get("rejected_triangle_count", "missing")])
+			_fail("chunk bank generator reported invalid geometry at %s: rejected=%s samples=%s" % [chunk_key, bank_mesh.get("rejected_triangle_count", "missing"), str(bank_mesh.get("rejected_triangle_samples", []))])
 			return
 		if int(bank_mesh.get("connected_path_count", 0)) <= 0:
 			_fail("chunk bank was not generated from connected shoreline paths at %s" % chunk_key)
