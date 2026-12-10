@@ -365,6 +365,62 @@ func _run() -> void:
 		return
 	print("RIVER_BANK_EDGE_CONTINUITY_PASS edges=", shoreline_curve_edges, " max_segment=", shoreline_curve_max_segment, " shared_endpoints=true")
 
+	# The bank generator must consume the exact same sampled water contour.
+	# This rejects a second independently smoothed shoreline even if both
+	# surfaces happen to look close in a single screenshot.
+	var global_bank_data: Dictionary = game.call("_build_global_shoreline_bank_paths")
+	var global_path_points: Dictionary = {}
+	for path_variant in global_bank_data.get("paths", []):
+		var global_path: Dictionary = path_variant
+		for path_point in global_path.get("points", PackedVector2Array()):
+			var path_key := Vector2i(roundi(path_point.x * 100000.0), roundi(path_point.y * 100000.0))
+			global_path_points[path_key] = true
+	var expected_water_contour_points: Dictionary = {}
+	var edge_corners: Array = [
+		[Vector2i(0, 0), Vector2i(0, 1)],
+		[Vector2i(0, 1), Vector2i(1, 1)],
+		[Vector2i(1, 1), Vector2i(1, 0)],
+		[Vector2i(1, 0), Vector2i(0, 0)]
+	]
+	var edge_neighbours: Array[Vector3i] = [Vector3i.LEFT, Vector3i.BACK, Vector3i.RIGHT, Vector3i.FORWARD]
+	for water_variant in blocks:
+		var water_position: Vector3i = water_variant
+		if str(blocks[water_position]) != "water" or water_position.x < -14 or water_position.x > 14 or water_position.z < -27 or water_position.z > -6:
+			continue
+		if str(blocks.get(water_position + Vector3i.UP, "")) == "water":
+			continue
+		for edge_index in range(4):
+			if str(blocks.get(water_position + edge_neighbours[edge_index], "")) == "water":
+				continue
+			var corner_a: Vector2i = edge_corners[edge_index][0]
+			var corner_b: Vector2i = edge_corners[edge_index][1]
+			var point_a: Vector3 = game.call("_water_surface_corner", Vector2i(water_position.x + corner_a.x, water_position.z + corner_a.y), water_position.y)
+			var point_b: Vector3 = game.call("_water_surface_corner", Vector2i(water_position.x + corner_b.x, water_position.z + corner_b.y), water_position.y)
+			var edge_points: PackedVector3Array = game.call("_water_surface_edge_points", point_a, point_b, Vector2i(edge_neighbours[edge_index].x, edge_neighbours[edge_index].z), 0.07, 16)
+			for edge_point in edge_points:
+				expected_water_contour_points[Vector2i(roundi(edge_point.x * 100000.0), roundi(edge_point.z * 100000.0))] = true
+	for expected_key in expected_water_contour_points:
+		if not global_path_points.has(expected_key):
+			_fail("global bank contour diverges from rendered water boundary at %s" % str(expected_key))
+			return
+	if expected_water_contour_points.size() < 64 or int(global_bank_data.get("source_edge_count", 0)) < 16:
+		_fail("shared water/bank contour has insufficient connected shoreline samples")
+		return
+	print("WATER_BANK_SHARED_CONTOUR_PASS water_samples=", expected_water_contour_points.size(), " global_path_samples=", global_path_points.size())
+
+	var water_group: Dictionary = buffer_groups.get("water", {})
+	var water_vertices: PackedVector3Array = water_group.get("vertices", PackedVector3Array())
+	var water_indices: PackedInt32Array = water_group.get("indices", PackedInt32Array())
+	var water_lookup: Dictionary = water_group.get("water_vertex_lookup", {})
+	if water_vertices.size() < 64 or water_indices.size() < 192 or water_indices.size() % 3 != 0 or water_lookup.size() != water_vertices.size():
+		_fail("water surface is not a welded indexed mesh: vertices=%d indices=%d lookup=%d" % [water_vertices.size(), water_indices.size(), water_lookup.size()])
+		return
+	for water_index in water_indices:
+		if water_index < 0 or water_index >= water_vertices.size():
+			_fail("water surface contains an out-of-range welded index %d" % water_index)
+			return
+	print("WATER_INDEXED_SURFACE_PASS vertices=", water_vertices.size(), " triangles=", water_indices.size() / 3)
+
 	# Chunk-level bank acceptance: the renderer and collider consume the same
 	# welded vertex/index arrays generated once for each chunk.
 	var bank_chunk_keys: Dictionary = {}
