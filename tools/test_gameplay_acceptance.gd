@@ -376,6 +376,10 @@ func _run_checks() -> void:
     scene.terrain_corner_heights[Vector2i(100, 101)] = 2.84
     scene.terrain_corner_heights[Vector2i(101, 100)] = 4.0
     scene.terrain_corner_heights[Vector2i(101, 101)] = 4.0
+    # The fixture mutates global water occupancy after the live world's path
+    # cache may already have been populated. Rebuild the contour so this
+    # synthetic fixture exercises the same source-of-truth pipeline as startup.
+    scene.set("_shoreline_bank_paths_cache_valid", false)
     var bank_mesh: Dictionary = scene.call("_build_chunk_integrated_bank_surface", Vector2i(6, 6))
     var bank_vertices: PackedVector3Array = bank_mesh.get("vertices", PackedVector3Array())
     var bank_indices: PackedInt32Array = bank_mesh.get("indices", PackedInt32Array())
