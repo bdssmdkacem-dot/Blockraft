@@ -411,6 +411,7 @@ func _run_checks() -> void:
     var bank_vertices: PackedVector3Array = bank_mesh.get("vertices", PackedVector3Array())
     var bank_indices: PackedInt32Array = bank_mesh.get("indices", PackedInt32Array())
     var bank_colors: PackedColorArray = bank_mesh.get("colors", PackedColorArray())
+    var bank_vertex_distances: PackedFloat32Array = bank_mesh.get("vertex_distances", PackedFloat32Array())
     var bank_collision_faces := PackedVector3Array()
     var bank_collision_triangles: int = scene.call("_append_chunk_bank_collision", bank_collision_faces, bank_mesh)
     # Restore the procedural world immediately after capturing the isolated
@@ -454,7 +455,8 @@ func _run_checks() -> void:
         # over the narrow transition. It may rise slightly with the bank, but
         # must not jump directly to the inland terrain height.
         if bank_color.r > 0.45 and bank_color.r < 0.65 and bank_vertex.y > 3.10:
-            _fail("wet shoreline transition jumps too far above the water plane: index=%d position=%s color=%s" % [bank_vertex_index, str(bank_vertex), str(bank_color)], 92)
+            var wet_vertex_distance := bank_vertex_distances[bank_vertex_index] if bank_vertex_index < bank_vertex_distances.size() else -1.0
+            _fail("wet shoreline transition jumps too far above the water plane: index=%d position=%s color=%s distance=%.6f" % [bank_vertex_index, str(bank_vertex), str(bank_color), wet_vertex_distance], 92)
             return
         var distance_to_fixture_shore := minf(absf(bank_vertex.x - 100.0), absf(bank_vertex.z - 100.0))
         if distance_to_fixture_shore > 0.60:
