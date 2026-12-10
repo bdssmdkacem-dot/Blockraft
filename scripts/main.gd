@@ -24,7 +24,7 @@ const WATER_EDGE_BULGE := 0.07
 const WATER_EDGE_CURVE_SEGMENTS := 16
 const WATER_BANK_CROSS_SEGMENTS := 4
 const WATER_BANK_GRID_SUBDIVISIONS := 8
-const WATER_BANK_SAND_WIDTH := 0.32
+const WATER_BANK_SAND_WIDTH := 0.23
 const WATER_INTERIOR_EDGE_SEGMENTS := 2
 
 var blocks: Dictionary = {}
@@ -1340,7 +1340,7 @@ func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
 	var x0 := chunk_key.x * CHUNK_SIZE
 	var z0 := chunk_key.y * CHUNK_SIZE
 	var bank_transition_width := 0.08 + WATER_BANK_SAND_WIDTH
-	var bank_max_width := bank_transition_width + 0.48
+	var bank_max_width := bank_transition_width
 	return ShorelineBankGenerator.build_chunk_from_paths(
 		_shoreline_bank_paths_cache,
 		_shoreline_bank_source_edge_count,
