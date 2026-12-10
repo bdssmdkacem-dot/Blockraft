@@ -173,6 +173,7 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
+	var vertex_distances := PackedFloat32Array()
 	var indices := PackedInt32Array()
 	var vertex_lookup: Dictionary = {}
 	var footprint_area := 0.0
@@ -292,6 +293,7 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 							vertices.append(position)
 							normals.append(Vector3.UP)
 							colors.append(color_at.call(sample.w, bank_width))
+							vertex_distances.append(sample.w)
 						var resolved_index: int = int(vertex_lookup[key])
 						if polygon_indices.is_empty() or polygon_indices[polygon_indices.size() - 1] != resolved_index:
 							polygon_indices.append(resolved_index)
@@ -358,6 +360,7 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 		"vertices": vertices,
 		"normals": normals,
 		"colors": colors,
+		"vertex_distances": vertex_distances,
 		"indices": indices,
 		"footprint_area": footprint_area,
 		"surface_area_xz": footprint_area,
