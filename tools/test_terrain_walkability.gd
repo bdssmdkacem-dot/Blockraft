@@ -465,18 +465,65 @@ func _run() -> void:
 			# compare both meshes where water actually crosses the shared seam.
 			if shared_wet_columns == 0:
 				continue
-			var first_water_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(first_water_vertices, first_water_indices, seam_coordinate, seam_uses_x))
-			var second_water_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(second_water_vertices, second_water_indices, seam_coordinate, seam_uses_x))
-			if first_water_intervals.size() != second_water_intervals.size():
-				_fail("water chunk seam interval count mismatch at %s -> %s first=%s second=%s" % [water_chunk_key, water_neighbour_key, str(first_water_intervals), str(second_water_intervals)])
-				return
-			for seam_index in range(first_water_intervals.size()):
-				var first_interval: Vector4 = first_water_intervals[seam_index]
-				var second_interval: Vector4 = second_water_intervals[seam_index]
-				if absf(first_interval.x - second_interval.x) > 0.00001 or absf(first_interval.y - second_interval.y) > 0.00001 or absf(first_interval.z - second_interval.z) > 0.0001 or absf(first_interval.w - second_interval.w) > 0.0001:
-					_fail("water chunk seam geometry mismatch at %s -> %s first=%s second=%s" % [water_chunk_key, water_neighbour_key, str(first_interval), str(second_interval)])
+			var verified_shared_columns := 0
+			for seam_offset in range(16):
+				var first_cell := Vector3i(int(seam_coordinate) - 1, 2, water_chunk_key.y * 16 + seam_offset) if water_neighbour_offset.x != 0 else Vector3i(water_chunk_key.x * 16 + seam_offset, 2, int(seam_coordinate) - 1)
+				var second_cell := Vector3i(int(seam_coordinate), 2, water_chunk_key.y * 16 + seam_offset) if water_neighbour_offset.x != 0 else Vector3i(water_chunk_key.x * 16 + seam_offset, 2, int(seam_coordinate))
+				if str(blocks.get(first_cell, "")) != "water" or str(blocks.get(second_cell, "")) != "water":
+					continue
+				var first_corner_a: Vector2i
+				var first_corner_b: Vector2i
+				var second_corner_a: Vector2i
+				var second_corner_b: Vector2i
+				var first_edge_offset: Vector2i
+				var second_edge_offset: Vector2i
+				if water_neighbour_offset.x != 0:
+					first_corner_a = Vector2i(int(seam_coordinate), first_cell.z + 1)
+					first_corner_b = Vector2i(int(seam_coordinate), first_cell.z)
+					second_corner_a = Vector2i(int(seam_coordinate), second_cell.z)
+					second_corner_b = Vector2i(int(seam_coordinate), second_cell.z + 1)
+					first_edge_offset = Vector2i(1, 0)
+					second_edge_offset = Vector2i(-1, 0)
+				else:
+					first_corner_a = Vector2i(first_cell.x, int(seam_coordinate))
+					first_corner_b = Vector2i(first_cell.x + 1, int(seam_coordinate))
+					second_corner_a = Vector2i(second_cell.x + 1, int(seam_coordinate))
+					second_corner_b = Vector2i(second_cell.x, int(seam_coordinate))
+					first_edge_offset = Vector2i(0, 1)
+					second_edge_offset = Vector2i(0, -1)
+				var first_a: Vector3 = game.call("_water_surface_corner", first_corner_a, 2)
+				var first_b: Vector3 = game.call("_water_surface_corner", first_corner_b, 2)
+				var second_a: Vector3 = game.call("_water_surface_corner", second_corner_a, 2)
+				var second_b: Vector3 = game.call("_water_surface_corner", second_corner_b, 2)
+				var first_edge: PackedVector3Array = game.call("_water_surface_edge_points", first_a, first_b, first_edge_offset, 0.0, 2)
+				var second_edge: PackedVector3Array = game.call("_water_surface_edge_points", second_a, second_b, second_edge_offset, 0.0, 2)
+				if first_edge.size() != second_edge.size():
+					_fail("water seam sample count mismatch at %s -> %s column=%d" % [water_chunk_key, water_neighbour_key, seam_offset])
 					return
-			water_seams_checked += 1
+				for edge_sample in range(first_edge.size()):
+					var first_point: Vector3 = first_edge[edge_sample]
+					var second_point: Vector3 = second_edge[second_edge.size() - 1 - edge_sample]
+					if first_point.distance_to(second_point) > 0.000001:
+						_fail("water shared-edge geometry mismatch at %s -> %s column=%d sample=%d first=%s second=%s" % [water_chunk_key, water_neighbour_key, seam_offset, edge_sample, str(first_point), str(second_point)])
+						return
+					var first_present := false
+					for mesh_point in first_water_vertices:
+						if mesh_point.distance_to(first_point) <= 0.000001:
+							first_present = true
+							break
+					var second_present := false
+					for mesh_point in second_water_vertices:
+						if mesh_point.distance_to(second_point) <= 0.000001:
+							second_present = true
+							break
+					if not first_present or not second_present:
+						_fail("water shared seam edge is absent from a chunk mesh at %s -> %s column=%d sample=%d" % [water_chunk_key, water_neighbour_key, seam_offset, edge_sample])
+						return
+				verified_shared_columns += 1
+			if verified_shared_columns != shared_wet_columns:
+				_fail("water seam shared-column accounting mismatch at %s -> %s expected=%d actual=%d" % [water_chunk_key, water_neighbour_key, shared_wet_columns, verified_shared_columns])
+				return
+			water_seams_checked += verified_shared_columns
 	if water_seams_checked < 1:
 		_fail("no adjacent wet chunks were available for water seam validation")
 		return
