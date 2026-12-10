@@ -536,7 +536,12 @@ func _run() -> void:
 				var first_interval: Vector4 = first_intervals[interval_index]
 				var second_interval: Vector4 = second_intervals[interval_index]
 				if absf(first_interval.x - second_interval.x) > 0.00001 or absf(first_interval.y - second_interval.y) > 0.00001:
-					_fail("chunk seam segment mismatch at %s -> %s segment=%d first=%s second=%s" % [chunk_key, neighbour_key, interval_index, str(first_interval), str(second_interval)])
+					var diagnostic_sample := minf(first_interval.x, second_interval.x)
+					var first_probe := Vector2(boundary_coordinate - 0.001 if not use_x_axis else diagnostic_sample, diagnostic_sample if not use_x_axis else boundary_coordinate - 0.001)
+					var second_probe := Vector2(boundary_coordinate + 0.001 if not use_x_axis else diagnostic_sample, diagnostic_sample if not use_x_axis else boundary_coordinate + 0.001)
+					var first_diagnostic := _bank_mesh_boundary_intersection_diagnostic(first_vertices, first_indices, boundary_coordinate, diagnostic_sample, use_x_axis, first_probe)
+					var second_diagnostic := _bank_mesh_boundary_intersection_diagnostic(second_vertices, second_indices, boundary_coordinate, diagnostic_sample, use_x_axis, second_probe)
+					_fail("chunk seam segment mismatch at %s -> %s segment=%d first=%s second=%s first_triangle=%s second_triangle=%s" % [chunk_key, neighbour_key, interval_index, str(first_interval), str(second_interval), first_diagnostic, second_diagnostic])
 					return
 				if absf(first_interval.z - second_interval.z) > 0.0001 or absf(first_interval.w - second_interval.w) > 0.0001:
 					_fail("chunk seam height mismatch at %s -> %s segment=%d first=%s second=%s" % [chunk_key, neighbour_key, interval_index, str(first_interval), str(second_interval)])
