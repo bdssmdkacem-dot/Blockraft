@@ -852,6 +852,7 @@ func _run_checks() -> void:
                     if child.name == "Surface_wet_silt":
                         winding_invalid = normal_alignment >= 0.0
                     if geometric_normal.length_squared() < minimum_triangle_area_squared or winding_invalid:
+                        print("SURFACE_TRIANGLE_DIAGNOSTIC chunk=", key, " batch=", child.name, " triangle=", index_offset / 3, " indices=", [ia, ib, ic], " points=", [mesh_vertices[ia], mesh_vertices[ib], mesh_vertices[ic]], " geometric_normal=", geometric_normal, " authored_normal=", mesh_normals[ia], " area_squared=", geometric_normal.length_squared())
                         _fail("chunk %s batch %s triangle %d is degenerate or has incorrect outward winding (dot=%.4f minimum_area_squared=%.10f)" % [str(key), child.name, index_offset / 3, normal_alignment, minimum_triangle_area_squared], 65)
                         return
                 var surface_material := child.material_override as StandardMaterial3D
