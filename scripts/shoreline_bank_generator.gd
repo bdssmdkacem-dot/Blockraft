@@ -121,7 +121,9 @@ static func _clip_plane(polygon: Array[Vector4], axis: int, boundary: float, kee
 			var next: Vector4 = cleaned[(point_index + 1) % cleaned.size()]
 			var edge_a := Vector2(current.x - previous_sample.x, current.z - previous_sample.z)
 			var edge_b := Vector2(next.x - current.x, next.z - current.z)
-			if absf(edge_a.cross(edge_b)) <= 0.00001 and edge_a.dot(edge_b) >= -0.00000001:
+			# Keep genuine near-collinear shoreline vertices. A broad 1e-5 cross-product
+			# cutoff removed different seam points on opposite clip directions.
+			if absf(edge_a.cross(edge_b)) <= 0.0000000001 and edge_a.dot(edge_b) >= -0.0000000001:
 				cleaned.remove_at(point_index)
 				removed_collinear = true
 				break
