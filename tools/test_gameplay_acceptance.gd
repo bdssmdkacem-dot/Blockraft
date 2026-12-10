@@ -451,11 +451,12 @@ func _run_checks() -> void:
     for bank_vertex_index in range(bank_vertices.size()):
         var bank_vertex: Vector3 = bank_vertices[bank_vertex_index]
         var bank_color: Color = bank_colors[bank_vertex_index]
-        # The first wet-color band blends upward from the exact water plane
-        # over the narrow transition. It may rise slightly with the bank, but
-        # must not jump directly to the inland terrain height.
-        if bank_color.r > 0.45 and bank_color.r < 0.65 and bank_vertex.y > 3.10:
-            var wet_vertex_distance := bank_vertex_distances[bank_vertex_index] if bank_vertex_index < bank_vertex_distances.size() else -1.0
+        # Identify the wet band geometrically, not by red-channel color:
+        # the sand-to-grass blend can also produce red values in the wet range.
+        # Keep the original 3.10 height ceiling for vertices within the actual
+        # 0.08-unit wet strip; do not weaken the acceptance threshold.
+        var wet_vertex_distance := bank_vertex_distances[bank_vertex_index] if bank_vertex_index < bank_vertex_distances.size() else -1.0
+        if wet_vertex_distance >= 0.0 and wet_vertex_distance <= 0.0801 and bank_vertex.y > 3.10:
             _fail("wet shoreline transition jumps too far above the water plane: index=%d position=%s color=%s distance=%.6f" % [bank_vertex_index, str(bank_vertex), str(bank_color), wet_vertex_distance], 92)
             return
         var distance_to_fixture_shore := minf(absf(bank_vertex.x - 100.0), absf(bank_vertex.z - 100.0))
