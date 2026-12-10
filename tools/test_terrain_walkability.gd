@@ -517,6 +517,7 @@ func _run() -> void:
 			# Compare the actual triangle/plane intersection segments from both
 			# chunks. Probe points can be covered by an unrelated nearby triangle
 			# and incorrectly associate it with a different seam edge.
+			var use_x_axis: bool = neighbour_offset.y != 0
 			var first_intervals := _bank_mesh_boundary_intervals(first_vertices, first_indices, boundary_coordinate, use_x_axis)
 			var second_intervals := _bank_mesh_boundary_intervals(second_vertices, second_indices, boundary_coordinate, use_x_axis)
 			if first_intervals.size() != second_intervals.size():
