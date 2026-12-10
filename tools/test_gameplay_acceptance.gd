@@ -357,6 +357,17 @@ func _run_checks() -> void:
         return
     print("WATER_LOCAL_CONTINUITY_PASS: primary river centreline is continuous outside the protected dry spawn pad")
 
+    # Isolate the synthetic bank fixture from procedural water already
+    # present in this world-space chunk. The fixture must measure only its
+    # two-cell shoreline, not unrelated river segments in the same chunk.
+    var fixture_water_keys: Array[Vector3i] = []
+    for fixture_position_variant in scene.blocks:
+        var fixture_position: Vector3i = fixture_position_variant
+        if str(scene.blocks[fixture_position]) == "water" and fixture_position.x >= 94 and fixture_position.x <= 114 and fixture_position.z >= 94 and fixture_position.z <= 114:
+            fixture_water_keys.append(fixture_position)
+    for fixture_water_position in fixture_water_keys:
+        scene.blocks.erase(fixture_water_position)
+
     # The shoreline is now an integrated replacement for the terrain top,
     # not a ribbon overlaid on voxel faces. Exercise one real cardinal bank cell
     # and require render and collision to consume the exact same indexed triangles.
