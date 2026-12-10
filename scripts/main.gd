@@ -2046,6 +2046,14 @@ func _notification(what: int) -> void:
 		if _save_dirty or what == NOTIFICATION_WM_CLOSE_REQUEST:
 			save_world(what != NOTIFICATION_EXIT_TREE)
 
+func _is_save_coordinate(value: Variant) -> bool:
+	if typeof(value) == TYPE_INT:
+		return true
+	if typeof(value) != TYPE_FLOAT:
+		return false
+	var number := float(value)
+	return is_finite(number) and floorf(number) == number
+
 func _is_valid_save_candidate(path: String, minimum_blocks: int = 2000) -> bool:
 	if not FileAccess.file_exists(path):
 		return false
@@ -2061,18 +2069,40 @@ func _is_valid_save_candidate(path: String, minimum_blocks: int = 2000) -> bool:
 		return false
 	if version >= SAVE_VERSION and (inventory == null or not inventory.has_method("validate_state") or not inventory.validate_state(parsed.get("inventory", {}))):
 		return false
-	var entries = parsed.get("blocks", [])
+	var entries: Variant = parsed.get("blocks", null)
 	if typeof(entries) != TYPE_ARRAY or entries.size() < minimum_blocks:
 		return false
-	var valid_blocks := 0
+	var seen_positions: Dictionary = {}
 	for entry in entries:
-		if typeof(entry) == TYPE_ARRAY and entry.size() >= 4:
-			valid_blocks += 1
-		elif typeof(entry) == TYPE_DICTIONARY and entry.has("x") and entry.has("y") and entry.has("z") and entry.has("kind"):
-			valid_blocks += 1
-		if valid_blocks >= minimum_blocks:
-			return true
-	return false
+		var x: Variant
+		var y: Variant
+		var z: Variant
+		var kind: Variant
+		if typeof(entry) == TYPE_ARRAY:
+			if entry.size() != 4:
+				return false
+			x = entry[0]
+			y = entry[1]
+			z = entry[2]
+			kind = entry[3]
+		elif typeof(entry) == TYPE_DICTIONARY:
+			if not entry.has("x") or not entry.has("y") or not entry.has("z") or not entry.has("kind"):
+				return false
+			x = entry["x"]
+			y = entry["y"]
+			z = entry["z"]
+			kind = entry["kind"]
+		else:
+			return false
+		if not _is_save_coordinate(x) or not _is_save_coordinate(y) or not _is_save_coordinate(z):
+			return false
+		if typeof(kind) != TYPE_STRING or str(kind).is_empty():
+			return false
+		var position_key := "%d:%d:%d" % [int(x), int(y), int(z)]
+		if seen_positions.has(position_key):
+			return false
+		seen_positions[position_key] = true
+	return seen_positions.size() >= minimum_blocks
 
 func save_world(show_feedback: bool = false) -> void:
 	# Write and validate a complete snapshot before replacing the last known-good save.
@@ -2195,26 +2225,19 @@ func _load_world_snapshot() -> bool:
 		if version != SAVE_VERSION and version != PREVIOUS_SAVE_VERSION:
 			push_warning("Blockraft: unsupported save version in " + candidate)
 			continue
-		if version >= SAVE_VERSION and (inventory == null or not inventory.has_method("validate_state") or not inventory.validate_state(parsed.get("inventory", {}))):
-			push_warning("Blockraft: invalid inventory snapshot in " + candidate)
+		# Reject the entire candidate before mutating live world or inventory.
+		# Partial block arrays must never be combined with a different inventory
+		# snapshot or silently accepted after malformed entries are skipped.
+		if not _is_valid_save_candidate(candidate):
+			push_warning("Blockraft: save candidate failed full block/inventory validation: " + candidate)
 			continue
-		var entries = parsed.get("blocks", [])
-		if typeof(entries) != TYPE_ARRAY or entries.size() < 2000:
-			push_warning("Blockraft: incomplete block snapshot in " + candidate)
-			continue
+		var entries: Array = parsed.get("blocks", [])
 		var restored: Dictionary = {}
 		for entry in entries:
 			if typeof(entry) == TYPE_ARRAY:
-				if entry.size() < 4:
-					continue
 				restored[Vector3i(int(entry[0]), int(entry[1]), int(entry[2]))] = str(entry[3])
-			elif typeof(entry) == TYPE_DICTIONARY:
-				if not entry.has("x") or not entry.has("y") or not entry.has("z") or not entry.has("kind"):
-					continue
+			else:
 				restored[Vector3i(int(entry["x"]), int(entry["y"]), int(entry["z"]))] = str(entry["kind"])
-		if restored.size() < 2000:
-			push_warning("Blockraft: too few valid blocks in " + candidate)
-			continue
 		blocks = restored
 		var saved_landmarks: Variant = parsed.get("landmarks", {})
 		landmark_state = _deserialize_landmark_state(saved_landmarks)
