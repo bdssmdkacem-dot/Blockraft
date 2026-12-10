@@ -455,6 +455,16 @@ func _run() -> void:
 			var second_water_indices: PackedInt32Array = second_water_group.get("indices", PackedInt32Array())
 			var seam_coordinate: float = float((water_chunk_key.x + 1) * 16) if water_neighbour_offset.x != 0 else float((water_chunk_key.y + 1) * 16)
 			var seam_uses_x: bool = water_neighbour_offset.y != 0
+			var shared_wet_columns := 0
+			for seam_offset in range(16):
+				var first_cell := Vector3i(int(seam_coordinate) - 1, 2, water_chunk_key.y * 16 + seam_offset) if water_neighbour_offset.x != 0 else Vector3i(water_chunk_key.x * 16 + seam_offset, 2, int(seam_coordinate) - 1)
+				var second_cell := Vector3i(int(seam_coordinate), 2, water_chunk_key.y * 16 + seam_offset) if water_neighbour_offset.x != 0 else Vector3i(water_chunk_key.x * 16 + seam_offset, 2, int(seam_coordinate))
+				if str(blocks.get(first_cell, "")) == "water" and str(blocks.get(second_cell, "")) == "water":
+					shared_wet_columns += 1
+			# A shoreline may legitimately terminate on a chunk plane. Only
+			# compare both meshes where water actually crosses the shared seam.
+			if shared_wet_columns == 0:
+				continue
 			var first_water_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(first_water_vertices, first_water_indices, seam_coordinate, seam_uses_x))
 			var second_water_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(second_water_vertices, second_water_indices, seam_coordinate, seam_uses_x))
 			if first_water_intervals.size() != second_water_intervals.size():
