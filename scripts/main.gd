@@ -1302,7 +1302,8 @@ func _water_surface_shoreline_edges() -> Array:
 			if points.size() >= 2:
 				contour_edges.append({
 					"points": points,
-					"landward": Vector2(neighbour_offset.x, neighbour_offset.y)
+					"landward": Vector2(neighbour_offset.x, neighbour_offset.y),
+					"water_cell": water_position
 				})
 	return contour_edges
 
