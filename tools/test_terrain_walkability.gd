@@ -450,11 +450,8 @@ func _run() -> void:
 			var first_water_group: Dictionary = first_groups.get("water", {})
 			var second_water_group: Dictionary = second_groups.get("water", {})
 			var first_water_vertices: PackedVector3Array = first_water_group.get("vertices", PackedVector3Array())
-			var first_water_indices: PackedInt32Array = first_water_group.get("indices", PackedInt32Array())
 			var second_water_vertices: PackedVector3Array = second_water_group.get("vertices", PackedVector3Array())
-			var second_water_indices: PackedInt32Array = second_water_group.get("indices", PackedInt32Array())
 			var seam_coordinate: float = float((water_chunk_key.x + 1) * 16) if water_neighbour_offset.x != 0 else float((water_chunk_key.y + 1) * 16)
-			var seam_uses_x: bool = water_neighbour_offset.y != 0
 			var shared_wet_columns := 0
 			for seam_offset in range(16):
 				var first_cell := Vector3i(int(seam_coordinate) - 1, 2, water_chunk_key.y * 16 + seam_offset) if water_neighbour_offset.x != 0 else Vector3i(water_chunk_key.x * 16 + seam_offset, 2, int(seam_coordinate) - 1)
@@ -467,9 +464,9 @@ func _run() -> void:
 				continue
 			var verified_shared_columns := 0
 			for seam_offset in range(16):
-				var first_cell := Vector3i(int(seam_coordinate) - 1, 2, water_chunk_key.y * 16 + seam_offset) if water_neighbour_offset.x != 0 else Vector3i(water_chunk_key.x * 16 + seam_offset, 2, int(seam_coordinate) - 1)
-				var second_cell := Vector3i(int(seam_coordinate), 2, water_chunk_key.y * 16 + seam_offset) if water_neighbour_offset.x != 0 else Vector3i(water_chunk_key.x * 16 + seam_offset, 2, int(seam_coordinate))
-				if str(blocks.get(first_cell, "")) != "water" or str(blocks.get(second_cell, "")) != "water":
+				var seam_first_cell := Vector3i(int(seam_coordinate) - 1, 2, water_chunk_key.y * 16 + seam_offset) if water_neighbour_offset.x != 0 else Vector3i(water_chunk_key.x * 16 + seam_offset, 2, int(seam_coordinate) - 1)
+				var seam_second_cell := Vector3i(int(seam_coordinate), 2, water_chunk_key.y * 16 + seam_offset) if water_neighbour_offset.x != 0 else Vector3i(water_chunk_key.x * 16 + seam_offset, 2, int(seam_coordinate))
+				if str(blocks.get(seam_first_cell, "")) != "water" or str(blocks.get(seam_second_cell, "")) != "water":
 					continue
 				var first_corner_a: Vector2i
 				var first_corner_b: Vector2i
@@ -478,17 +475,17 @@ func _run() -> void:
 				var first_edge_offset: Vector2i
 				var second_edge_offset: Vector2i
 				if water_neighbour_offset.x != 0:
-					first_corner_a = Vector2i(int(seam_coordinate), first_cell.z + 1)
-					first_corner_b = Vector2i(int(seam_coordinate), first_cell.z)
-					second_corner_a = Vector2i(int(seam_coordinate), second_cell.z)
-					second_corner_b = Vector2i(int(seam_coordinate), second_cell.z + 1)
+					first_corner_a = Vector2i(int(seam_coordinate), seam_first_cell.z + 1)
+					first_corner_b = Vector2i(int(seam_coordinate), seam_first_cell.z)
+					second_corner_a = Vector2i(int(seam_coordinate), seam_second_cell.z)
+					second_corner_b = Vector2i(int(seam_coordinate), seam_second_cell.z + 1)
 					first_edge_offset = Vector2i(1, 0)
 					second_edge_offset = Vector2i(-1, 0)
 				else:
-					first_corner_a = Vector2i(first_cell.x, int(seam_coordinate))
-					first_corner_b = Vector2i(first_cell.x + 1, int(seam_coordinate))
-					second_corner_a = Vector2i(second_cell.x + 1, int(seam_coordinate))
-					second_corner_b = Vector2i(second_cell.x, int(seam_coordinate))
+					first_corner_a = Vector2i(seam_first_cell.x, int(seam_coordinate))
+					first_corner_b = Vector2i(seam_first_cell.x + 1, int(seam_coordinate))
+					second_corner_a = Vector2i(seam_second_cell.x + 1, int(seam_coordinate))
+					second_corner_b = Vector2i(seam_second_cell.x, int(seam_coordinate))
 					first_edge_offset = Vector2i(0, 1)
 					second_edge_offset = Vector2i(0, -1)
 				var first_a: Vector3 = game.call("_water_surface_corner", first_corner_a, 2)
@@ -527,7 +524,7 @@ func _run() -> void:
 	if water_seams_checked < 1:
 		_fail("no adjacent wet chunks were available for water seam validation")
 		return
-	print("WATER_GLOBAL_CHUNK_SEAMS_PASS adjacent_chunk_pairs=", water_seams_checked)
+	print("WATER_GLOBAL_CHUNK_SEAMS_PASS shared_columns=", water_seams_checked)
 
 	# Chunk-level bank acceptance: the renderer and collider consume the same
 	# welded vertex/index arrays generated once for each chunk.
