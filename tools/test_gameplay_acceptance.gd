@@ -363,7 +363,7 @@ func _run_checks() -> void:
     var fixture_water_keys: Array[Vector3i] = []
     for fixture_position_variant in scene.blocks:
         var fixture_position: Vector3i = fixture_position_variant
-        if str(scene.blocks[fixture_position]) == "water" and fixture_position.x >= 94 and fixture_position.x <= 114 and fixture_position.z >= 94 and fixture_position.z <= 114:
+        if str(scene.blocks[fixture_position]) == "water":
             fixture_water_keys.append(fixture_position)
     for fixture_water_position in fixture_water_keys:
         scene.blocks.erase(fixture_water_position)
@@ -397,6 +397,11 @@ func _run_checks() -> void:
     var bank_colors: PackedColorArray = bank_mesh.get("colors", PackedColorArray())
     var bank_collision_faces := PackedVector3Array()
     var bank_collision_triangles: int = scene.call("_append_chunk_bank_collision", bank_collision_faces, bank_mesh)
+    # Restore the procedural world immediately after capturing the isolated
+    # fixture mesh so later persistence and gameplay checks see the real river.
+    for fixture_water_position in fixture_water_keys:
+        scene.blocks[fixture_water_position] = "water"
+    scene.set("_shoreline_bank_paths_cache_valid", false)
     if bank_vertices.size() < 50 or bank_indices.size() < 300 or bank_colors.size() != bank_vertices.size():
         _fail("stitched chunk shoreline mesh is incomplete: vertices=%d indices=%d colors=%d" % [bank_vertices.size(), bank_indices.size(), bank_colors.size()], 89)
         return
