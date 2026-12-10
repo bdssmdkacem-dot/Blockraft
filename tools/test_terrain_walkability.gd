@@ -518,8 +518,8 @@ func _run() -> void:
 			# chunks. Probe points can be covered by an unrelated nearby triangle
 			# and incorrectly associate it with a different seam edge.
 			var use_x_axis: bool = neighbour_offset.y != 0
-			var first_intervals := _bank_mesh_boundary_intervals(first_vertices, first_indices, boundary_coordinate, use_x_axis)
-			var second_intervals := _bank_mesh_boundary_intervals(second_vertices, second_indices, boundary_coordinate, use_x_axis)
+			var first_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(first_vertices, first_indices, boundary_coordinate, use_x_axis))
+			var second_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(second_vertices, second_indices, boundary_coordinate, use_x_axis))
 			if first_intervals.size() != second_intervals.size():
 				_fail("chunk seam interval count mismatch at %s -> %s first=%s second=%s" % [chunk_key, neighbour_key, str(first_intervals), str(second_intervals)])
 				return
@@ -564,6 +564,35 @@ func _bank_boundary_height_at(edges: Dictionary, coordinate: float, use_x_axis: 
 		return Vector2(1.0, lerpf(a.y, b.y, amount))
 	return Vector2.ZERO
 
+
+
+func _coalesce_collinear_boundary_intervals(source: Array[Vector4]) -> Array[Vector4]:
+	# Adjacent triangles can split the same straight seam at different internal
+	# vertices on either side of a chunk boundary. Compare the geometric
+	# piecewise-linear surface, not incidental triangulation subdivisions.
+	var merged: Array[Vector4] = []
+	const POSITION_EPSILON := 0.00001
+	const HEIGHT_EPSILON := 0.0001
+	for interval in source:
+		if merged.is_empty():
+			merged.append(interval)
+			continue
+		var previous: Vector4 = merged[merged.size() - 1]
+		var gap := interval.x - previous.y
+		if absf(gap) > POSITION_EPSILON:
+			merged.append(interval)
+			continue
+		var combined_span := interval.y - previous.x
+		if combined_span <= POSITION_EPSILON:
+			merged.append(interval)
+			continue
+		var join_amount := clampf((previous.y - previous.x) / combined_span, 0.0, 1.0)
+		var expected_join_height := lerpf(previous.z, interval.w, join_amount)
+		if absf(previous.w - interval.z) <= HEIGHT_EPSILON and absf(previous.w - expected_join_height) <= HEIGHT_EPSILON:
+			merged[merged.size() - 1] = Vector4(previous.x, interval.y, previous.z, interval.w)
+		else:
+			merged.append(interval)
+	return merged
 
 
 func _bank_mesh_boundary_intervals(vertices: PackedVector3Array, indices: PackedInt32Array, boundary_coordinate: float, use_x_axis: bool) -> Array[Vector4]:
