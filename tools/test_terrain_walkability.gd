@@ -453,7 +453,7 @@ func _run() -> void:
 			var first_water_indices: PackedInt32Array = first_water_group.get("indices", PackedInt32Array())
 			var second_water_vertices: PackedVector3Array = second_water_group.get("vertices", PackedVector3Array())
 			var second_water_indices: PackedInt32Array = second_water_group.get("indices", PackedInt32Array())
-			var seam_coordinate := float((water_chunk_key.x + 1) * 16) if water_neighbour_offset.x != 0 else float((water_chunk_key.y + 1) * 16)
+			var seam_coordinate: float = float((water_chunk_key.x + 1) * 16) if water_neighbour_offset.x != 0 else float((water_chunk_key.y + 1) * 16)
 			var seam_uses_x: bool = water_neighbour_offset.y != 0
 			var first_water_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(first_water_vertices, first_water_indices, seam_coordinate, seam_uses_x))
 			var second_water_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(second_water_vertices, second_water_indices, seam_coordinate, seam_uses_x))
