@@ -1284,7 +1284,7 @@ func _marching_squares_shoreline_edges() -> Array:
 		var water_position: Vector3i = position_variant
 		if str(blocks[water_position]) != "water":
 			continue
-		if str(blocks.get(water_position + Vector3i.UP, "")) == "water":
+		if blocks.has(water_position + Vector3i.UP):
 			continue
 		for edge_index in range(4):
 			var neighbour_offset: Vector2i = edge_neighbours[edge_index]
