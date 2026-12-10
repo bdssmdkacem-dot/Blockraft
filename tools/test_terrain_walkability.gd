@@ -440,7 +440,7 @@ func _run() -> void:
 	for water_chunk_key_variant in water_chunk_meshes:
 		var water_chunk_key: Vector2i = water_chunk_key_variant
 		for water_neighbour_offset in [Vector2i(1, 0), Vector2i(0, 1)]:
-			var water_neighbour_key := water_chunk_key + water_neighbour_offset
+			var water_neighbour_key: Vector2i = water_chunk_key + water_neighbour_offset
 			if not water_chunk_meshes.has(water_neighbour_key):
 				continue
 			var first_entry: Dictionary = water_chunk_meshes[water_chunk_key]
@@ -454,7 +454,7 @@ func _run() -> void:
 			var second_water_vertices: PackedVector3Array = second_water_group.get("vertices", PackedVector3Array())
 			var second_water_indices: PackedInt32Array = second_water_group.get("indices", PackedInt32Array())
 			var seam_coordinate := float((water_chunk_key.x + 1) * 16) if water_neighbour_offset.x != 0 else float((water_chunk_key.y + 1) * 16)
-			var seam_uses_x := water_neighbour_offset.y != 0
+			var seam_uses_x: bool = water_neighbour_offset.y != 0
 			var first_water_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(first_water_vertices, first_water_indices, seam_coordinate, seam_uses_x))
 			var second_water_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(second_water_vertices, second_water_indices, seam_coordinate, seam_uses_x))
 			if first_water_intervals.size() != second_water_intervals.size():
