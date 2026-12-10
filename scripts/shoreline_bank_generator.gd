@@ -180,6 +180,7 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 	var rejected_samples: Array[String] = []
 	var generated_quads := 0
 	var joined_paths := 0
+	var maximum_shoreline_simplification_error := 0.0
 	var min_x := float(chunk_origin.x)
 	var max_x := float(chunk_origin.x + chunk_size)
 	var min_z := float(chunk_origin.y)
@@ -193,6 +194,7 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 		var resampled: Dictionary = _resample_path(source_points, source_hints)
 		var points: PackedVector2Array = resampled.points
 		var hints: Array[Vector2] = resampled.hints
+		maximum_shoreline_simplification_error = maxf(maximum_shoreline_simplification_error, float(resampled.maximum_error))
 		if points.size() < 2:
 			continue
 		joined_paths += 1
@@ -346,7 +348,7 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 		"discarded_sliver_count": discarded_slivers,
 		"rejected_triangle_samples": rejected_samples,
 		"generated_quads": generated_quads,
-		"shoreline_simplification_error": 0.0,
+		"shoreline_simplification_error": maximum_shoreline_simplification_error,
 		"connected_path_count": joined_paths,
 		"source_edge_count": source_edge_count,
 		"valid": indices.size() % 3 == 0 and discarded_slivers == 0
