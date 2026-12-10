@@ -532,8 +532,7 @@ func _run() -> void:
 				if absf(first_interval.z - second_interval.z) > 0.0001 or absf(first_interval.w - second_interval.w) > 0.0001:
 					_fail("chunk seam height mismatch at %s -> %s segment=%d first=%s second=%s" % [chunk_key, neighbour_key, interval_index, str(first_interval), str(second_interval)])
 					return
-			covered_seam_samples += first_intervals.size()
-			shared_boundary_edges += covered_seam_samples
+			shared_boundary_edges += first_intervals.size()
 			verified_boundary_pairs += 1
 	if stitched_chunks < 2 or verified_boundary_pairs < 1 or shared_boundary_edges < 2:
 		_fail("chunk-boundary coverage test needs a shared rendered boundary: chunks=%d pairs=%d edges=%d" % [stitched_chunks, verified_boundary_pairs, shared_boundary_edges])
