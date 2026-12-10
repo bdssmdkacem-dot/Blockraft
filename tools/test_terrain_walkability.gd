@@ -421,6 +421,57 @@ func _run() -> void:
 			return
 	print("WATER_INDEXED_SURFACE_PASS vertices=", water_vertices.size(), " triangles=", water_indices.size() / 3)
 
+	# Rebuild the water top mesh independently for each chunk and compare the
+	# actual triangle/plane intersections on both sides of every wet seam.
+	var water_chunk_meshes: Dictionary = {}
+	for water_variant in blocks:
+		var water_position: Vector3i = water_variant
+		if str(blocks[water_position]) != "water" or str(blocks.get(water_position + Vector3i.UP, "")) == "water":
+			continue
+		var water_chunk_key := Vector2i(floori(float(water_position.x) / 16.0), floori(float(water_position.z) / 16.0))
+		if not water_chunk_meshes.has(water_chunk_key):
+			water_chunk_meshes[water_chunk_key] = {"groups": {}, "cells": 0}
+		var chunk_entry: Dictionary = water_chunk_meshes[water_chunk_key]
+		var chunk_groups: Dictionary = chunk_entry["groups"]
+		game.call("_append_exposed_render_faces", chunk_groups, water_position, "water")
+		chunk_entry["groups"] = chunk_groups
+		chunk_entry["cells"] = int(chunk_entry["cells"]) + 1
+	var water_seams_checked := 0
+	for water_chunk_key_variant in water_chunk_meshes:
+		var water_chunk_key: Vector2i = water_chunk_key_variant
+		for water_neighbour_offset in [Vector2i(1, 0), Vector2i(0, 1)]:
+			var water_neighbour_key := water_chunk_key + water_neighbour_offset
+			if not water_chunk_meshes.has(water_neighbour_key):
+				continue
+			var first_entry: Dictionary = water_chunk_meshes[water_chunk_key]
+			var second_entry: Dictionary = water_chunk_meshes[water_neighbour_key]
+			var first_groups: Dictionary = first_entry["groups"]
+			var second_groups: Dictionary = second_entry["groups"]
+			var first_water_group: Dictionary = first_groups.get("water", {})
+			var second_water_group: Dictionary = second_groups.get("water", {})
+			var first_water_vertices: PackedVector3Array = first_water_group.get("vertices", PackedVector3Array())
+			var first_water_indices: PackedInt32Array = first_water_group.get("indices", PackedInt32Array())
+			var second_water_vertices: PackedVector3Array = second_water_group.get("vertices", PackedVector3Array())
+			var second_water_indices: PackedInt32Array = second_water_group.get("indices", PackedInt32Array())
+			var seam_coordinate := float((water_chunk_key.x + 1) * 16) if water_neighbour_offset.x != 0 else float((water_chunk_key.y + 1) * 16)
+			var seam_uses_x := water_neighbour_offset.y != 0
+			var first_water_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(first_water_vertices, first_water_indices, seam_coordinate, seam_uses_x))
+			var second_water_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(second_water_vertices, second_water_indices, seam_coordinate, seam_uses_x))
+			if first_water_intervals.size() != second_water_intervals.size():
+				_fail("water chunk seam interval count mismatch at %s -> %s first=%s second=%s" % [water_chunk_key, water_neighbour_key, str(first_water_intervals), str(second_water_intervals)])
+				return
+			for seam_index in range(first_water_intervals.size()):
+				var first_interval: Vector4 = first_water_intervals[seam_index]
+				var second_interval: Vector4 = second_water_intervals[seam_index]
+				if absf(first_interval.x - second_interval.x) > 0.00001 or absf(first_interval.y - second_interval.y) > 0.00001 or absf(first_interval.z - second_interval.z) > 0.0001 or absf(first_interval.w - second_interval.w) > 0.0001:
+					_fail("water chunk seam geometry mismatch at %s -> %s first=%s second=%s" % [water_chunk_key, water_neighbour_key, str(first_interval), str(second_interval)])
+					return
+			water_seams_checked += 1
+	if water_seams_checked < 1:
+		_fail("no adjacent wet chunks were available for water seam validation")
+		return
+	print("WATER_GLOBAL_CHUNK_SEAMS_PASS adjacent_chunk_pairs=", water_seams_checked)
+
 	# Chunk-level bank acceptance: the renderer and collider consume the same
 	# welded vertex/index arrays generated once for each chunk.
 	var bank_chunk_keys: Dictionary = {}
