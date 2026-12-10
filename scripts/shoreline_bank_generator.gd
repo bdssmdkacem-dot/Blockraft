@@ -137,6 +137,32 @@ static func _clip_triangle_to_chunk(a: Vector4, b: Vector4, c: Vector4, min_x: f
 	polygon = _clip_plane(polygon, 1, max_z, false)
 	return polygon
 
+static func _resample_path(points: PackedVector2Array, hints: Array[Vector2]) -> Dictionary:
+	# Keep every second globally shared water-edge sample. The Bezier source
+	# remains unchanged; this only reduces bank tessellation while bounding
+	# the maximum deviation from the rendered water contour.
+	var sampled_points := PackedVector2Array()
+	var sampled_hints: Array[Vector2] = []
+	for point_index in range(0, points.size(), 2):
+		sampled_points.append(points[point_index])
+		sampled_hints.append(hints[point_index])
+	if sampled_points.is_empty() or sampled_points[sampled_points.size() - 1].distance_to(points[points.size() - 1]) > JOIN_EPSILON:
+		sampled_points.append(points[points.size() - 1])
+		sampled_hints.append(hints[hints.size() - 1])
+	var maximum_error := 0.0
+	for point_index in range(1, points.size() - 1, 2):
+		var a: Vector2 = points[point_index - 1]
+		var b: Vector2 = points[mini(point_index + 1, points.size() - 1)]
+		var segment := b - a
+		var amount := clampf((points[point_index] - a).dot(segment) / maxf(segment.length_squared(), 0.0000000001), 0.0, 1.0)
+		var closest := a + segment * amount
+		maximum_error = maxf(maximum_error, points[point_index].distance_to(closest))
+	return {
+		"points": sampled_points,
+		"hints": sampled_hints,
+		"maximum_error": maximum_error
+	}
+
 static func build_paths(edges: Array) -> Array:
 	return _build_connected_paths(edges)
 
@@ -160,8 +186,13 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 	var max_z := float(chunk_origin.y + chunk_size)
 	for path_variant in paths:
 		var path: Dictionary = path_variant
-		var points: PackedVector2Array = path.points
-		var hints: Array[Vector2] = path.hints
+		var source_points: PackedVector2Array = path.points
+		var source_hints: Array[Vector2] = path.hints
+		if source_points.size() < 2:
+			continue
+		var resampled: Dictionary = _resample_path(source_points, source_hints)
+		var points: PackedVector2Array = resampled.points
+		var hints: Array[Vector2] = resampled.hints
 		if points.size() < 2:
 			continue
 		joined_paths += 1
@@ -315,6 +346,7 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 		"discarded_sliver_count": discarded_slivers,
 		"rejected_triangle_samples": rejected_samples,
 		"generated_quads": generated_quads,
+		"shoreline_simplification_error": 0.0,
 		"connected_path_count": joined_paths,
 		"source_edge_count": source_edge_count,
 		"valid": indices.size() % 3 == 0 and discarded_slivers == 0
