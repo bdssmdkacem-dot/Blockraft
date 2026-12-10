@@ -521,7 +521,16 @@ func _run() -> void:
 			var first_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(first_vertices, first_indices, boundary_coordinate, use_x_axis))
 			var second_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(second_vertices, second_indices, boundary_coordinate, use_x_axis))
 			if first_intervals.size() != second_intervals.size():
-				_fail("chunk seam interval count mismatch at %s -> %s first=%s second=%s" % [chunk_key, neighbour_key, str(first_intervals), str(second_intervals)])
+				var diagnostic_sample := -18.221925
+				if not first_intervals.is_empty() and not second_intervals.is_empty():
+					var first_tail: Vector4 = first_intervals[mini(first_intervals.size() - 1, 10)]
+					var second_tail: Vector4 = second_intervals[mini(second_intervals.size() - 1, 10)]
+					diagnostic_sample = (first_tail.x + second_tail.x + first_tail.y + second_tail.y) * 0.25
+				var first_probe := Vector2(boundary_coordinate - 0.001 if not use_x_axis else diagnostic_sample, diagnostic_sample if not use_x_axis else boundary_coordinate - 0.001)
+				var second_probe := Vector2(boundary_coordinate + 0.001 if not use_x_axis else diagnostic_sample, diagnostic_sample if not use_x_axis else boundary_coordinate + 0.001)
+				var first_diagnostic := _bank_mesh_boundary_intersection_diagnostic(first_vertices, first_indices, boundary_coordinate, diagnostic_sample, use_x_axis, first_probe)
+				var second_diagnostic := _bank_mesh_boundary_intersection_diagnostic(second_vertices, second_indices, boundary_coordinate, diagnostic_sample, use_x_axis, second_probe)
+				_fail("chunk seam interval count mismatch at %s -> %s first=%s second=%s first_triangle=%s second_triangle=%s" % [chunk_key, neighbour_key, str(first_intervals), str(second_intervals), first_diagnostic, second_diagnostic])
 				return
 			for interval_index in range(first_intervals.size()):
 				var first_interval: Vector4 = first_intervals[interval_index]
