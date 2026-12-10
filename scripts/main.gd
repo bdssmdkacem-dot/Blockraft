@@ -1267,71 +1267,44 @@ func _shoreline_is_water_sample(x: int, z: int) -> bool:
 
 
 func _marching_squares_shoreline_edges() -> Array:
-	# Extract one global isocontour from the water occupancy scalar field.
-	# The contour is sampled at cell centres and interpolated at the 0.5
-	# wet/dry threshold; it is not assembled from exposed voxel-face edges.
+	# Extract the bank centreline from the exact exposed curves used by the
+	# rendered water surface. Water and bank no longer maintain separate
+	# marching-squares and per-cell shoreline definitions.
 	var contour_edges: Array = []
-	var corner_offsets: Array[Vector2i] = [
-		Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)
+	var edge_corners: Array = [
+		[Vector2i(0, 0), Vector2i(0, 1)],
+		[Vector2i(0, 1), Vector2i(1, 1)],
+		[Vector2i(1, 1), Vector2i(1, 0)],
+		[Vector2i(1, 0), Vector2i(0, 0)]
 	]
-	var side_corners: Array[Vector2i] = [
-		Vector2i(0, 1), Vector2i(1, 2), Vector2i(2, 3), Vector2i(3, 0)
+	var edge_neighbours: Array[Vector2i] = [
+		Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1)
 	]
-	var segment_table := {
-		1: [[3, 0]], 2: [[0, 1]], 3: [[3, 1]], 4: [[1, 2]],
-		6: [[0, 2]], 7: [[3, 2]], 8: [[2, 3]], 9: [[0, 2]],
-		11: [[1, 2]], 12: [[1, 3]], 13: [[0, 1]], 14: [[3, 0]]
-	}
-	for cell_x in range(-WORLD_RADIUS, WORLD_RADIUS - 1):
-		for cell_z in range(-WORLD_RADIUS, WORLD_RADIUS - 1):
-			var wet: Array[bool] = []
-			var wet_count := 0
-			var wet_centroid := Vector2.ZERO
-			var dry_centroid := Vector2.ZERO
-			for corner_offset in corner_offsets:
-				var sample_x := cell_x + corner_offset.x
-				var sample_z := cell_z + corner_offset.y
-				var is_wet := _shoreline_is_water_sample(sample_x, sample_z)
-				wet.append(is_wet)
-				if is_wet:
-					wet_count += 1
-					wet_centroid += Vector2(sample_x, sample_z)
-				else:
-					dry_centroid += Vector2(sample_x, sample_z)
-			if wet_count == 0 or wet_count == 4:
+	for position_variant in blocks:
+		var water_position: Vector3i = position_variant
+		if str(blocks[water_position]) != "water":
+			continue
+		if str(blocks.get(water_position + Vector3i.UP, "")) == "water":
+			continue
+		for edge_index in range(4):
+			var neighbour_offset: Vector2i = edge_neighbours[edge_index]
+			var neighbour := water_position + Vector3i(neighbour_offset.x, 0, neighbour_offset.y)
+			if str(blocks.get(neighbour, "")) == "water":
 				continue
-			var case_index := 0
-			for corner_index in range(4):
-				if wet[corner_index]:
-					case_index |= 1 << corner_index
-			var segments: Array = segment_table.get(case_index, [])
-			if case_index == 5:
-				# Resolve the diagonal ambiguity consistently in world space.
-				segments = [[3, 2], [0, 1]]
-			elif case_index == 10:
-				segments = [[3, 0], [1, 2]]
-			if segments.is_empty():
-				continue
-			wet_centroid /= float(wet_count)
-			dry_centroid /= float(4 - wet_count)
-			var landward := (dry_centroid - wet_centroid).normalized()
-			if landward.length_squared() < 0.0001:
-				continue
-			var side_points: Array[Vector2] = []
-			for side in side_corners:
-				var first_corner: int = side.x
-				var second_corner: int = side.y
-				var first_wet: bool = wet[first_corner]
-				var second_wet: bool = wet[second_corner]
-				var first_point := Vector2(cell_x + corner_offsets[first_corner].x + 0.5, cell_z + corner_offsets[first_corner].y + 0.5)
-				var second_point := Vector2(cell_x + corner_offsets[second_corner].x + 0.5, cell_z + corner_offsets[second_corner].y + 0.5)
-				var crossing := first_point.lerp(second_point, 0.5) if first_wet != second_wet else (first_point + second_point) * 0.5
-				side_points.append(crossing)
-			for segment in segments:
-				var points := PackedVector2Array([side_points[int(segment[0])], side_points[int(segment[1])]])
-				contour_edges.append({"points": points, "landward": landward})
+			var corner_a: Vector2i = edge_corners[edge_index][0]
+			var corner_b: Vector2i = edge_corners[edge_index][1]
+			var a := _water_surface_corner(Vector2i(water_position.x + corner_a.x, water_position.z + corner_a.y), water_position.y)
+			var b := _water_surface_corner(Vector2i(water_position.x + corner_b.x, water_position.z + corner_b.y), water_position.y)
+			var curve := _water_surface_edge_points(a, b, neighbour_offset, WATER_EDGE_BULGE, WATER_EDGE_CURVE_SEGMENTS)
+			var points := PackedVector2Array()
+			for curve_point in curve:
+				points.append(Vector2(curve_point.x, curve_point.z))
+			if points.size() >= 2:
+				contour_edges.append({
+					"points": points,
+					"landward": Vector2(neighbour_offset.x, neighbour_offset.y)
+				})
 	return contour_edges
-
 
 func _smooth_global_shoreline_paths(paths: Array) -> Array:
 	# Two deterministic corner-cutting passes remove the half-cell marching
@@ -1379,9 +1352,8 @@ func _build_global_shoreline_bank_paths() -> Dictionary:
 	# immutable world-space surface; they never derive independent shorelines.
 	var shoreline_edges := _marching_squares_shoreline_edges()
 	var global_paths := ShorelineBankGenerator.build_paths(shoreline_edges)
-	var smooth_paths := _smooth_global_shoreline_paths(global_paths)
 	return {
-		"paths": smooth_paths,
+		"paths": global_paths,
 		"source_edge_count": shoreline_edges.size()
 	}
 
