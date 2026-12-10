@@ -281,7 +281,13 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 							vertices.append(position)
 							normals.append(Vector3.UP)
 							colors.append(color_at.call(sample.w, bank_width))
-						polygon_indices.append(int(vertex_lookup[key]))
+						var resolved_index: int = int(vertex_lookup[key])
+						if polygon_indices.is_empty() or polygon_indices[polygon_indices.size() - 1] != resolved_index:
+							polygon_indices.append(resolved_index)
+					if polygon_indices.size() > 2 and polygon_indices[0] == polygon_indices[polygon_indices.size() - 1]:
+						polygon_indices.remove_at(polygon_indices.size() - 1)
+					if polygon_indices.size() < 3:
+						continue
 					# Ear-clip the convex clipped polygon. A fixed fan can create
 					# extra diagonals lying on the chunk boundary when its root happens
 					# to be on that boundary; the opposite chunk then gets a different
