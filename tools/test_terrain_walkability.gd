@@ -387,7 +387,7 @@ func _run() -> void:
 		var water_position: Vector3i = water_variant
 		if str(blocks[water_position]) != "water" or water_position.x < -14 or water_position.x > 14 or water_position.z < -27 or water_position.z > -6:
 			continue
-		if str(blocks.get(water_position + Vector3i.UP, "")) == "water":
+		if blocks.has(water_position + Vector3i.UP):
 			continue
 		for edge_index in range(4):
 			if str(blocks.get(water_position + edge_neighbours[edge_index], "")) == "water":
