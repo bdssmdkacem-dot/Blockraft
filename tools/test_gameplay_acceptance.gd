@@ -387,10 +387,26 @@ func _run_checks() -> void:
     scene.terrain_corner_heights[Vector2i(100, 101)] = 2.84
     scene.terrain_corner_heights[Vector2i(101, 100)] = 4.0
     scene.terrain_corner_heights[Vector2i(101, 101)] = 4.0
-    # The fixture mutates global water occupancy after the live world's path
-    # cache may already have been populated. Rebuild the contour so this
-    # synthetic fixture exercises the same source-of-truth pipeline as startup.
+    # Select only the two exposed curves that border this synthetic land
+    # cell. The full procedural world is intentionally cleared above, but the
+    # fixture's other six water-cell edges are not part of this bank assertion.
     scene.set("_shoreline_bank_paths_cache_valid", false)
+    var extracted_fixture_edges: Array = scene.call("_water_surface_shoreline_edges")
+    var fixture_shoreline_edges: Array = []
+    for edge_variant in extracted_fixture_edges:
+        var edge: Dictionary = edge_variant
+        var edge_cell: Vector3i = edge.get("water_cell", Vector3i.ZERO)
+        var edge_landward: Vector2 = edge.get("landward", Vector2.ZERO)
+        if (edge_cell == bank_water_fixture and edge_landward == Vector2(1, 0)) or (edge_cell == bank_second_water_fixture and edge_landward == Vector2(0, 1)):
+            fixture_shoreline_edges.append(edge)
+    if fixture_shoreline_edges.size() != 2:
+        _fail("synthetic shoreline fixture did not expose its two intended edges: %d" % fixture_shoreline_edges.size(), 97)
+        return
+    var bank_generator_script = load("res://scripts/shoreline_bank_generator.gd")
+    var fixture_paths: Array = bank_generator_script.build_paths(fixture_shoreline_edges)
+    scene.set("_shoreline_bank_paths_cache", fixture_paths)
+    scene.set("_shoreline_bank_source_edge_count", fixture_shoreline_edges.size())
+    scene.set("_shoreline_bank_paths_cache_valid", true)
     var bank_mesh: Dictionary = scene.call("_build_chunk_integrated_bank_surface", Vector2i(6, 6))
     var bank_vertices: PackedVector3Array = bank_mesh.get("vertices", PackedVector3Array())
     var bank_indices: PackedInt32Array = bank_mesh.get("indices", PackedInt32Array())
