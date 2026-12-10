@@ -1600,35 +1600,39 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		if local_triangles.size() < 3:
 			return
 		var water_tint := Color("#1d5366").lerp(Color("#367d83"), 0.16)
-		var base_index := vertices.size()
-		group["vertices"] = vertices + water_vertices
-		var water_normals := PackedVector3Array()
-		var water_colors := PackedColorArray()
-		var water_indices := PackedInt32Array()
-		for _vertex_index in range(water_vertices.size()):
-			water_normals.append(Vector3.UP)
-			water_colors.append(water_tint)
+		# All water cells in a chunk contribute to one indexed surface. Shared
+		# interior-edge samples are welded by global position, so adjacent cell
+		# polygons become a connected topology rather than overlapping islands.
+		var water_vertex_lookup: Dictionary = group.get("water_vertex_lookup", {})
+		var water_vertex_indices := PackedInt32Array()
+		for water_vertex in water_vertices:
+			var water_key := Vector3i(roundi(water_vertex.x * 100000.0), roundi(water_vertex.y * 100000.0), roundi(water_vertex.z * 100000.0))
+			if not water_vertex_lookup.has(water_key):
+				water_vertex_lookup[water_key] = vertices.size()
+				vertices.append(water_vertex)
+				normals.append(Vector3.UP)
+				colors.append(water_tint)
+			water_vertex_indices.append(int(water_vertex_lookup[water_key]))
 		for triangle_index in range(0, local_triangles.size(), 3):
 			var ia := int(local_triangles[triangle_index])
 			var ib := int(local_triangles[triangle_index + 1])
 			var ic := int(local_triangles[triangle_index + 2])
 			var geometric_normal := (water_vertices[ib] - water_vertices[ia]).cross(water_vertices[ic] - water_vertices[ia])
-			# Polygon triangulation can retain near-collinear sliver triangles at
-			# Bezier joins. Do not submit zero-area faces to the renderer; the
-			# acceptance test separately verifies that the remaining triangles
-			# still cover the complete polygon area within a tight tolerance.
+			# Reject only numerically degenerate faces; polygon coverage is
+			# independently checked by the water-surface acceptance test.
 			if geometric_normal.length_squared() < 0.0000000001:
 				continue
 			if geometric_normal.dot(Vector3.UP) > 0.0:
 				var swap_index := ib
 				ib = ic
 				ic = swap_index
-			water_indices.append_array(PackedInt32Array([base_index + ia, base_index + ib, base_index + ic]))
-		group["normals"] = normals + water_normals
-		group["colors"] = colors + water_colors
-		group["indices"] = indices + water_indices
+			indices.append_array(PackedInt32Array([water_vertex_indices[ia], water_vertex_indices[ib], water_vertex_indices[ic]]))
+		group["vertices"] = vertices
+		group["normals"] = normals
+		group["colors"] = colors
+		group["indices"] = indices
+		group["water_vertex_lookup"] = water_vertex_lookup
 		groups[kind] = group
-		var water_top := y + 1.0
 		return
 	var terrain_column := Vector2i(pos.x, pos.z)
 	var smooth_surface := kind in TERRAIN_SURFACE_KINDS and terrain_surface_heights.has(terrain_column) and is_equal_approx(float(terrain_surface_heights[terrain_column]), y + 1.0)
