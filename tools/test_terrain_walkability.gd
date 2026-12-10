@@ -514,53 +514,24 @@ func _run() -> void:
 					second_edges[second_edge_key] = PackedVector3Array([second_a, second_b])
 			if first_edges.is_empty() and second_edges.is_empty():
 				continue
-			# Compare both sides of the seam only where the bank surface actually
-			# occupies both chunks. A shoreline/bank outer edge may legitimately
-			# terminate on a chunk boundary and must not be mistaken for a gap.
-			var use_x_axis: bool = neighbour_offset.y != 0
-			var seam_samples: Array[float] = []
-			for edge_points_variant in first_edges.values():
-				var edge_points: PackedVector3Array = edge_points_variant
-				seam_samples.append(edge_points[0].x if use_x_axis else edge_points[0].z)
-				seam_samples.append(edge_points[1].x if use_x_axis else edge_points[1].z)
-			for edge_points_variant in second_edges.values():
-				var edge_points: PackedVector3Array = edge_points_variant
-				seam_samples.append(edge_points[0].x if use_x_axis else edge_points[0].z)
-				seam_samples.append(edge_points[1].x if use_x_axis else edge_points[1].z)
-			if seam_samples.is_empty():
-				continue
-			seam_samples.sort()
-			var unique_seam_samples: Array[float] = []
-			for sample_value in seam_samples:
-				if unique_seam_samples.is_empty() or absf(sample_value - unique_seam_samples[unique_seam_samples.size() - 1]) > 0.00001:
-					unique_seam_samples.append(sample_value)
-			var seam_probe_samples: Array[float] = unique_seam_samples.duplicate()
-			for sample_index in range(unique_seam_samples.size() - 1):
-				seam_probe_samples.append((unique_seam_samples[sample_index] + unique_seam_samples[sample_index + 1]) * 0.5)
-			var covered_seam_samples := 0
-			for sample_value in seam_probe_samples:
-				var seam_point := Vector2(sample_value, boundary_coordinate) if use_x_axis else Vector2(boundary_coordinate, sample_value)
-				var first_inside := _bank_mesh_covers_xz(first_vertices, first_indices, seam_point - Vector2(neighbour_offset) * 0.02)
-				var second_inside := _bank_mesh_covers_xz(second_vertices, second_indices, seam_point + Vector2(neighbour_offset) * 0.02)
-				if not first_inside and not second_inside:
-					continue
-				var first_height := _bank_mesh_boundary_height_at(first_vertices, first_indices, boundary_coordinate, sample_value, use_x_axis)
-				var second_height := _bank_mesh_boundary_height_at(second_vertices, second_indices, boundary_coordinate, sample_value, use_x_axis)
-				if first_inside and is_zero_approx(first_height.x):
-					var first_diag := _bank_mesh_boundary_intersection_diagnostic(first_vertices, first_indices, boundary_coordinate, sample_value, use_x_axis, seam_point - Vector2(neighbour_offset) * 0.02)
-					_fail("first chunk bank seam intersection missing at %s -> %s coordinate=%.5f probe=%s intersection=%s" % [chunk_key, neighbour_key, sample_value, str(seam_point - Vector2(neighbour_offset) * 0.02), first_diag])
-					return
-				if second_inside and is_zero_approx(second_height.x):
-					var second_diag := _bank_mesh_boundary_intersection_diagnostic(second_vertices, second_indices, boundary_coordinate, sample_value, use_x_axis, seam_point + Vector2(neighbour_offset) * 0.02)
-					_fail("second chunk bank seam intersection missing at %s -> %s coordinate=%.5f probe=%s intersection=%s" % [chunk_key, neighbour_key, sample_value, str(seam_point + Vector2(neighbour_offset) * 0.02), second_diag])
-					return
-				if first_inside and second_inside and absf(first_height.y - second_height.y) > 0.0001:
-					_fail("chunk seam height mismatch at %s -> %s coordinate=%.5f first_y=%.6f second_y=%.6f" % [chunk_key, neighbour_key, sample_value, first_height.y, second_height.y])
-					return
-				covered_seam_samples += 1
-			if covered_seam_samples == 0 and not first_edges.is_empty() and not second_edges.is_empty():
-				_fail("adjacent chunks have no bank coverage on either side of seam %s -> %s" % [chunk_key, neighbour_key])
+			# Compare the actual triangle/plane intersection segments from both
+			# chunks. Probe points can be covered by an unrelated nearby triangle
+			# and incorrectly associate it with a different seam edge.
+			var first_intervals := _bank_mesh_boundary_intervals(first_vertices, first_indices, boundary_coordinate, use_x_axis)
+			var second_intervals := _bank_mesh_boundary_intervals(second_vertices, second_indices, boundary_coordinate, use_x_axis)
+			if first_intervals.size() != second_intervals.size():
+				_fail("chunk seam interval count mismatch at %s -> %s first=%s second=%s" % [chunk_key, neighbour_key, str(first_intervals), str(second_intervals)])
 				return
+			for interval_index in range(first_intervals.size()):
+				var first_interval: Vector4 = first_intervals[interval_index]
+				var second_interval: Vector4 = second_intervals[interval_index]
+				if absf(first_interval.x - second_interval.x) > 0.00001 or absf(first_interval.y - second_interval.y) > 0.00001:
+					_fail("chunk seam segment mismatch at %s -> %s segment=%d first=%s second=%s" % [chunk_key, neighbour_key, interval_index, str(first_interval), str(second_interval)])
+					return
+				if absf(first_interval.z - second_interval.z) > 0.0001 or absf(first_interval.w - second_interval.w) > 0.0001:
+					_fail("chunk seam height mismatch at %s -> %s segment=%d first=%s second=%s" % [chunk_key, neighbour_key, interval_index, str(first_interval), str(second_interval)])
+					return
+			covered_seam_samples += first_intervals.size()
 			shared_boundary_edges += covered_seam_samples
 			verified_boundary_pairs += 1
 	if stitched_chunks < 2 or verified_boundary_pairs < 1 or shared_boundary_edges < 2:
@@ -593,6 +564,47 @@ func _bank_boundary_height_at(edges: Dictionary, coordinate: float, use_x_axis: 
 		return Vector2(1.0, lerpf(a.y, b.y, amount))
 	return Vector2.ZERO
 
+
+
+func _bank_mesh_boundary_intervals(vertices: PackedVector3Array, indices: PackedInt32Array, boundary_coordinate: float, use_x_axis: bool) -> Array[Vector4]:
+	# Each result is (low coordinate, high coordinate, height at low, height at high).
+	# These are the real intersections of rendered triangles with the chunk plane.
+	var segments: Array[Vector4] = []
+	const PLANE_EPSILON := 0.00001
+	for triangle_offset in range(0, indices.size(), 3):
+		var points: Array[Vector3] = [vertices[indices[triangle_offset]], vertices[indices[triangle_offset + 1]], vertices[indices[triangle_offset + 2]]]
+		var intersections: Array[Vector3] = []
+		for edge_index in range(3):
+			var a: Vector3 = points[edge_index]
+			var b: Vector3 = points[(edge_index + 1) % 3]
+			var av := a.z if use_x_axis else a.x
+			var bv := b.z if use_x_axis else b.x
+			if absf(av - boundary_coordinate) <= PLANE_EPSILON:
+				intersections.append(a)
+			if absf(bv - boundary_coordinate) <= PLANE_EPSILON:
+				intersections.append(b)
+			if (av < boundary_coordinate and bv > boundary_coordinate) or (av > boundary_coordinate and bv < boundary_coordinate):
+				intersections.append(a.lerp(b, (boundary_coordinate - av) / (bv - av)))
+		if intersections.size() < 2:
+			continue
+		var low_point: Vector3 = intersections[0]
+		var high_point: Vector3 = intersections[0]
+		for point in intersections:
+			var value := point.x if use_x_axis else point.z
+			var low_value := low_point.x if use_x_axis else low_point.z
+			var high_value := high_point.x if use_x_axis else high_point.z
+			if value < low_value:
+				low_point = point
+			if value > high_value:
+				high_point = point
+		if absf((high_point.x if use_x_axis else high_point.z) - (low_point.x if use_x_axis else low_point.z)) > PLANE_EPSILON:
+			segments.append(Vector4(low_point.x if use_x_axis else low_point.z, high_point.x if use_x_axis else high_point.z, low_point.y, high_point.y))
+	segments.sort_custom(func(a: Vector4, b: Vector4) -> bool:
+		if not is_equal_approx(a.x, b.x):
+			return a.x < b.x
+		return a.y < b.y
+	)
+	return segments
 
 func _bank_mesh_boundary_height_at(vertices: PackedVector3Array, indices: PackedInt32Array, boundary_coordinate: float, sample_coordinate: float, use_x_axis: bool) -> Vector2:
 	# Intersect the actual triangulated surface with the shared chunk plane.
