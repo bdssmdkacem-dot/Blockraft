@@ -1266,7 +1266,7 @@ func _shoreline_is_water_sample(x: int, z: int) -> bool:
 	return str(blocks.get(water_pos, "")) == "water" and not blocks.has(water_pos + Vector3i.UP)
 
 
-func _marching_squares_shoreline_edges() -> Array:
+func _water_surface_shoreline_edges() -> Array:
 	# Extract the bank centreline from the exact exposed curves used by the
 	# rendered water surface. Water and bank no longer maintain separate
 	# marching-squares and per-cell shoreline definitions.
@@ -1306,51 +1306,11 @@ func _marching_squares_shoreline_edges() -> Array:
 				})
 	return contour_edges
 
-func _smooth_global_shoreline_paths(paths: Array) -> Array:
-	# Two deterministic corner-cutting passes remove the half-cell marching
-	# contour's angular transitions while retaining one shared global path.
-	var smoothed_paths: Array = []
-	for path_variant in paths:
-		var path: Dictionary = path_variant
-		var points: PackedVector2Array = path.get("points", PackedVector2Array())
-		var hints: Array[Vector2] = path.get("hints", [])
-		if points.size() < 3:
-			smoothed_paths.append(path)
-			continue
-		var closed := points[0].distance_to(points[points.size() - 1]) <= 0.0001
-		for _pass in range(2):
-			var next_points := PackedVector2Array()
-			var next_hints: Array[Vector2] = []
-			if not closed:
-				next_points.append(points[0])
-				next_hints.append(hints[0])
-			var segment_count := points.size() - 1
-			for segment_index in range(segment_count):
-				var a: Vector2 = points[segment_index]
-				var b: Vector2 = points[segment_index + 1]
-				var hint_a: Vector2 = hints[segment_index]
-				var hint_b: Vector2 = hints[segment_index + 1]
-				next_points.append(a.lerp(b, 0.25))
-				next_hints.append((hint_a + hint_b).normalized())
-				next_points.append(a.lerp(b, 0.75))
-				next_hints.append((hint_a + hint_b).normalized())
-			if not closed:
-				next_points.append(points[points.size() - 1])
-				next_hints.append(hints[hints.size() - 1])
-			else:
-				next_points.append(next_points[0])
-				next_hints.append(next_hints[0])
-			points = next_points
-			hints = next_hints
-		smoothed_paths.append({"points": points, "hints": hints})
-	return smoothed_paths
-
-
 func _build_global_shoreline_bank_paths() -> Dictionary:
-	# The entire world contour is extracted once from the occupancy field,
-	# joined and smoothed before any chunk is built. Chunks only clip this
-	# immutable world-space surface; they never derive independent shorelines.
-	var shoreline_edges := _marching_squares_shoreline_edges()
+	# The entire world contour is extracted once from the rendered water edges
+	# and joined before any chunk is built. Chunks only clip this immutable
+	# world-space surface; they never derive independent shorelines.
+	var shoreline_edges := _water_surface_shoreline_edges()
 	var global_paths := ShorelineBankGenerator.build_paths(shoreline_edges)
 	return {
 		"paths": global_paths,
