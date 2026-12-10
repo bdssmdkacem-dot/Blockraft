@@ -240,6 +240,12 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 			var row_b: Array[Vector4] = []
 			for cross_index in range(cross_segments + 1):
 				var fraction := float(cross_index) / float(cross_segments)
+				# Concentrate the first cross-section sample inside the wet
+				# transition band; spread the remaining samples across sand/grass.
+				if cross_segments >= 3 and cross_index == 1:
+					fraction = 0.125
+				elif cross_segments >= 3 and cross_index >= 2:
+					fraction = lerpf(0.30, 1.0, float(cross_index - 2) / float(cross_segments - 2))
 				var distance := bank_width * fraction
 				var point_a := first_shore + first_offset * distance
 				var point_b := second_shore + second_offset * distance
