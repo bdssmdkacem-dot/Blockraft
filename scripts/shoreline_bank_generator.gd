@@ -249,10 +249,11 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 				var distance := bank_width * fraction
 				var point_a := first_shore + first_offset * distance
 				var point_b := second_shore + second_offset * distance
-				var blend_limit := maxf(minf(0.40, bank_width), 0.0001)
-				var blend_t := clampf(distance / blend_limit, 0.0, 1.0)
-				# Quintic smootherstep keeps the wet edge close to the water plane
-				# while still reaching the terrain height exactly at the bank rim.
+				var wet_edge_width := 0.08
+				var blend_limit := maxf(minf(0.40, bank_width), wet_edge_width + 0.0001)
+				var blend_t := clampf((distance - wet_edge_width) / (blend_limit - wet_edge_width), 0.0, 1.0)
+				# Keep the wet strip level with the water plane; raise the surface
+				# only across the sand/grass transition, reaching terrain at the rim.
 				var blend := blend_t * blend_t * blend_t * (blend_t * (blend_t * 6.0 - 15.0) + 10.0)
 				var height_a := lerpf(3.0, float(terrain_height.call(point_a.x, point_a.y)) + 0.012, blend)
 				var height_b := lerpf(3.0, float(terrain_height.call(point_b.x, point_b.y)) + 0.012, blend)
