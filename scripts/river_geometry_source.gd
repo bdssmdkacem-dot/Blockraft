@@ -69,6 +69,7 @@ static func _append_polygon_triangles(surface: Dictionary, polygon: Array[Vector
 		var p2: Vector3 = polygon[fan_index + 1]
 		var points := [p0, p1, p2]
 		var world_points: Array[Vector3] = []
+		var vertex_distances: Array[float] = []
 		for point in points:
 			var world_x: float = point.x
 			var world_z: float = point.y
@@ -78,6 +79,7 @@ static func _append_polygon_triangles(surface: Dictionary, polygon: Array[Vector
 				var target_height := float(terrain_height.call(world_x, world_z))
 				world_y = lerpf(WATER_LEVEL, target_height, smoothstep(0.0, BANK_WIDTH, clampf(distance, 0.0, BANK_WIDTH)))
 			world_points.append(Vector3(world_x, world_y, world_z))
+			vertex_distances.append(distance)
 		var a: Vector3 = world_points[0]
 		var b: Vector3 = world_points[1]
 		var c: Vector3 = world_points[2]
@@ -88,14 +90,18 @@ static func _append_polygon_triangles(surface: Dictionary, polygon: Array[Vector
 			var swap := b
 			b = c
 			c = swap
+			var distance_swap := vertex_distances[1]
+			vertex_distances[1] = vertex_distances[2]
+			vertex_distances[2] = distance_swap
 		var base := vertices.size()
 		vertices.append_array(PackedVector3Array([a, b, c]))
 		normals.append_array(PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP]))
-		var color := Color("#245d70")
-		if material_kind == "wet_silt":
-			var blend := clampf((p0.z + p1.z + p2.z) / (3.0 * BANK_WIDTH), 0.0, 1.0)
-			color = Color("#879486").lerp(Color("#b19d74"), smoothstep(0.05, 0.8, blend)).lerp(Color("#54764b"), smoothstep(0.65, 1.0, blend) * 0.35)
-		colors.append_array(PackedColorArray([color, color, color]))
+		for distance in vertex_distances:
+			var color := Color("#245d70")
+			if material_kind == "wet_silt":
+				var blend := clampf(distance / BANK_WIDTH, 0.0, 1.0)
+				color = Color("#879486").lerp(Color("#b19d74"), smoothstep(0.05, 0.8, blend)).lerp(Color("#54764b"), smoothstep(0.65, 1.0, blend) * 0.35)
+			colors.append(color)
 		indices.append_array(PackedInt32Array([base, base + 1, base + 2]))
 	surface["vertices"] = vertices
 	surface["normals"] = normals
