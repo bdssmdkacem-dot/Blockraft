@@ -12,15 +12,15 @@ func _initialize() -> void:
 func _run() -> void:
 	var edges: Array = [
 		{
-			"points": PackedVector2Array([Vector2(14.0, 5.0), Vector2(15.0, 5.0), Vector2(16.0, 5.0)]),
+			"points": PackedVector2Array([Vector2(14.0, 5.0), Vector2(14.7, 5.0), Vector2(15.4, 5.0)]),
 			"landward": Vector2(0.0, 1.0)
 		},
 		{
-			"points": PackedVector2Array([Vector2(16.0, 5.0), Vector2(17.0, 5.0), Vector2(18.0, 5.0)]),
+			"points": PackedVector2Array([Vector2(15.4, 5.0), Vector2(16.2, 5.0), Vector2(17.0, 5.0)]),
 			"landward": Vector2(0.0, 1.0)
 		},
 		{
-			"points": PackedVector2Array([Vector2(18.0, 5.0), Vector2(18.0, 6.0), Vector2(18.0, 7.0)]),
+			"points": PackedVector2Array([Vector2(17.0, 5.0), Vector2(17.0, 6.0), Vector2(17.0, 7.0)]),
 			"landward": Vector2(-1.0, 0.0)
 		}
 	]
