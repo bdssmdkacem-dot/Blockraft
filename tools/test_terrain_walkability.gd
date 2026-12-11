@@ -319,8 +319,8 @@ func _run() -> void:
 	for material_key in ["water", "bank"]:
 		var left_surface: Dictionary = left_chunk[material_key]
 		var right_surface: Dictionary = right_chunk[material_key]
-		var left_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(left_surface["vertices"], left_surface["indices"], 0.0, true))
-		var right_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(right_surface["vertices"], right_surface["indices"], 0.0, true))
+		var left_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(left_surface["vertices"], left_surface["indices"], 0.0, false))
+		var right_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(right_surface["vertices"], right_surface["indices"], 0.0, false))
 		if left_intervals.size() != right_intervals.size():
 			_fail("%s chunk seam interval count differs: left=%s right=%s" % [material_key, str(left_intervals), str(right_intervals)])
 			return
