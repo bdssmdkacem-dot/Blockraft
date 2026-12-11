@@ -121,6 +121,8 @@ static func build_chunk_surface(chunk_key: Vector2i, chunk_size: int, world_radi
 	var min_z := maxi(origin_z, -world_radius)
 	var max_x := mini(origin_x + chunk_size, world_radius)
 	var max_z := mini(origin_z + chunk_size, world_radius)
+	if max_x <= min_x or max_z <= min_z:
+		return {"water": water, "bank": bank}
 	var gx0 := floori(float(min_x) / sample_step)
 	var gz0 := floori(float(min_z) / sample_step)
 	var gx1 := ceili(float(max_x) / sample_step)
