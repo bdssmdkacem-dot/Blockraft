@@ -1,11 +1,11 @@
 extends RefCounted
 ## Deterministic connected-shoreline bank tessellator.
 ## Input edges are global XZ Bezier polylines with a landward direction.
-## Geometry is built in global space first, then clipped to each chunk rectangle.
+## Global triangles are assigned whole to exactly one deterministic chunk owner.
 
 const JOIN_EPSILON := 0.0001
 const VERTEX_QUANTIZATION := 100000.0
-const AREA_EPSILON_SQUARED := 0.00000000000001
+const MIN_TRIANGLE_AREA_SQUARED := 0.0000000001
 
 static func _point_key(point: Vector2) -> Vector2i:
 	return Vector2i(roundi(point.x * VERTEX_QUANTIZATION), roundi(point.y * VERTEX_QUANTIZATION))
@@ -83,60 +83,6 @@ static func _joined_landward(hints: Array[Vector2], index: int, closed: bool) ->
 		average = current
 	return average.normalized()
 
-static func _clip_plane(polygon: Array[Vector4], axis: int, boundary: float, keep_greater: bool) -> Array[Vector4]:
-	var output: Array[Vector4] = []
-	if polygon.is_empty():
-		return output
-	var previous: Vector4 = polygon[polygon.size() - 1]
-	var previous_value := previous.x if axis == 0 else previous.z
-	var previous_inside := previous_value >= boundary if keep_greater else previous_value <= boundary
-	for current in polygon:
-		var current_value := current.x if axis == 0 else current.z
-		var current_inside := current_value >= boundary if keep_greater else current_value <= boundary
-		if current_inside != previous_inside:
-			var denominator := current_value - previous_value
-			if absf(denominator) > 0.0000001:
-				var amount := clampf((boundary - previous_value) / denominator, 0.0, 1.0)
-				output.append(previous.lerp(current, amount))
-		if current_inside:
-			output.append(current)
-		previous = current
-		previous_value = current_value
-		previous_inside = current_inside
-	var cleaned: Array[Vector4] = []
-	for point in output:
-		if cleaned.is_empty() or Vector2(point.x, point.z).distance_to(Vector2(cleaned[cleaned.size() - 1].x, cleaned[cleaned.size() - 1].z)) > 0.000001:
-			cleaned.append(point)
-	if cleaned.size() > 2 and Vector2(cleaned[0].x, cleaned[0].z).distance_to(Vector2(cleaned[cleaned.size() - 1].x, cleaned[cleaned.size() - 1].z)) <= 0.000001:
-		cleaned.pop_back()
-	# Clipping a triangle against successive chunk planes can leave collinear
-	# vertices on a boundary. Remove them before fan triangulation so the mesh
-	# never emits zero-area faces to either rendering or collision.
-	var removed_collinear := true
-	while removed_collinear and cleaned.size() >= 3:
-		removed_collinear = false
-		for point_index in range(cleaned.size()):
-			var previous_sample: Vector4 = cleaned[(point_index - 1 + cleaned.size()) % cleaned.size()]
-			var current: Vector4 = cleaned[point_index]
-			var next: Vector4 = cleaned[(point_index + 1) % cleaned.size()]
-			var edge_a := Vector2(current.x - previous_sample.x, current.z - previous_sample.z)
-			var edge_b := Vector2(next.x - current.x, next.z - current.z)
-			# Keep genuine near-collinear shoreline vertices. A broad 1e-5 cross-product
-			# cutoff removed different seam points on opposite clip directions.
-			if absf(edge_a.cross(edge_b)) <= 0.0000000001 and edge_a.dot(edge_b) >= -0.0000000001:
-				cleaned.remove_at(point_index)
-				removed_collinear = true
-				break
-	return cleaned
-
-static func _clip_triangle_to_chunk(a: Vector4, b: Vector4, c: Vector4, min_x: float, max_x: float, min_z: float, max_z: float) -> Array[Vector4]:
-	var polygon: Array[Vector4] = [a, b, c]
-	polygon = _clip_plane(polygon, 0, min_x, true)
-	polygon = _clip_plane(polygon, 0, max_x, false)
-	polygon = _clip_plane(polygon, 1, min_z, true)
-	polygon = _clip_plane(polygon, 1, max_z, false)
-	return polygon
-
 static func _resample_path(points: PackedVector2Array, hints: Array[Vector2]) -> Dictionary:
 	# Keep every second globally shared water-edge sample. The Bezier source
 	# remains unchanged; this only reduces bank tessellation while bounding
@@ -180,6 +126,8 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 	var discarded_slivers := 0
 	var rejected_samples: Array[String] = []
 	var generated_quads := 0
+	var assigned_triangle_count := 0
+	var seam_crossing_triangle_count := 0
 	var joined_paths := 0
 	var maximum_shoreline_simplification_error := 0.0
 	var min_x := float(chunk_origin.x)
@@ -267,25 +215,32 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 				var d: Vector4 = row_a[cross_index + 1]
 				var triangles: Array = [[a, b, c], [a, c, d]]
 				for triangle in triangles:
-					var clipped := _clip_triangle_to_chunk(triangle[0], triangle[1], triangle[2], min_x, max_x, min_z, max_z)
-					if clipped.size() < 3:
+					# Keep the original global triangle intact. Clipping it to a
+					# chunk rectangle manufactured tiny boundary slivers which had
+					# no useful visual area and could fail collision/render QA.
+					var sample_a: Vector4 = triangle[0]
+					var sample_b: Vector4 = triangle[1]
+					var sample_c: Vector4 = triangle[2]
+					var source_a := Vector3(sample_a.x, sample_a.y, sample_a.z)
+					var source_b := Vector3(sample_b.x, sample_b.y, sample_b.z)
+					var source_c := Vector3(sample_c.x, sample_c.y, sample_c.z)
+					var source_normal := (source_b - source_a).cross(source_c - source_a)
+					if source_normal.length_squared() < MIN_TRIANGLE_AREA_SQUARED or absf(source_normal.y) < 0.0000001:
+						discarded_slivers += 1
+						if rejected_samples.size() < 8:
+							rejected_samples.append("global source triangle below surface contract a=%s b=%s c=%s normal=%s area_squared=%.12f" % [str(source_a), str(source_b), str(source_c), str(source_normal), source_normal.length_squared()])
 						continue
-					# Clipping the same global triangle from opposite chunk sides can
-					# rotate the polygon's first vertex. Canonicalize the fan root so
-					# both chunks emit identical subdivisions along their shared edge.
-					var canonical_start := 0
-					for candidate_index in range(1, clipped.size()):
-						var candidate: Vector4 = clipped[candidate_index]
-						var current: Vector4 = clipped[canonical_start]
-						var candidate_key := Vector3i(roundi(candidate.x * VERTEX_QUANTIZATION), roundi(candidate.z * VERTEX_QUANTIZATION), roundi(candidate.y * VERTEX_QUANTIZATION))
-						var current_key := Vector3i(roundi(current.x * VERTEX_QUANTIZATION), roundi(current.z * VERTEX_QUANTIZATION), roundi(current.y * VERTEX_QUANTIZATION))
-						if candidate_key.x < current_key.x or (candidate_key.x == current_key.x and candidate_key.y < current_key.y) or (candidate_key.x == current_key.x and candidate_key.y == current_key.y and candidate_key.z < current_key.z):
-							canonical_start = candidate_index
-					var ordered_clipped: Array[Vector4] = []
-					for order_index in range(clipped.size()):
-						ordered_clipped.append(clipped[(canonical_start + order_index) % clipped.size()])
-					var polygon_indices := PackedInt32Array()
-					for sample in ordered_clipped:
+					# The centroid is the unique ownership key on the global chunk
+					# lattice. Neighbouring chunks never clip or duplicate this face.
+					var centroid_x := (sample_a.x + sample_b.x + sample_c.x) / 3.0
+					var centroid_z := (sample_a.z + sample_b.z + sample_c.z) / 3.0
+					var owner_x := floori(centroid_x / float(chunk_size)) * chunk_size
+					var owner_z := floori(centroid_z / float(chunk_size)) * chunk_size
+					if owner_x != chunk_origin.x or owner_z != chunk_origin.y:
+						continue
+					var triangle_samples: Array[Vector4] = [sample_a, sample_b, sample_c]
+					var triangle_indices := PackedInt32Array()
+					for sample in triangle_samples:
 						var position := Vector3(sample.x, sample.y, sample.z)
 						var key := Vector3i(roundi(position.x * VERTEX_QUANTIZATION), roundi(position.y * VERTEX_QUANTIZATION), roundi(position.z * VERTEX_QUANTIZATION))
 						if not vertex_lookup.has(key):
@@ -294,67 +249,31 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 							normals.append(Vector3.UP)
 							colors.append(color_at.call(sample.w, bank_width))
 							vertex_distances.append(sample.w)
-						var resolved_index: int = int(vertex_lookup[key])
-						if polygon_indices.is_empty() or polygon_indices[polygon_indices.size() - 1] != resolved_index:
-							polygon_indices.append(resolved_index)
-					if polygon_indices.size() > 2 and polygon_indices[0] == polygon_indices[polygon_indices.size() - 1]:
-						polygon_indices.remove_at(polygon_indices.size() - 1)
-					if polygon_indices.size() < 3:
+						triangle_indices.append(int(vertex_lookup[key]))
+					var ia: int = triangle_indices[0]
+					var ib: int = triangle_indices[1]
+					var ic: int = triangle_indices[2]
+					var emitted_normal := (vertices[ib] - vertices[ia]).cross(vertices[ic] - vertices[ia])
+					if emitted_normal.length_squared() < MIN_TRIANGLE_AREA_SQUARED or absf(emitted_normal.y) < 0.0000001:
+						discarded_slivers += 1
+						if rejected_samples.size() < 8:
+							rejected_samples.append("welded global triangle below surface contract indices=%s normal=%s area_squared=%.12f" % [str(triangle_indices), str(emitted_normal), emitted_normal.length_squared()])
 						continue
-					# Ear-clip the convex clipped polygon. A fixed fan can create
-					# extra diagonals lying on the chunk boundary when its root happens
-					# to be on that boundary; the opposite chunk then gets a different
-					# seam subdivision. Ear clipping preserves polygon boundary edges.
-					var remaining := polygon_indices.duplicate()
-					while remaining.size() > 3:
-						var best_ear := -1
-						var best_area := 0.0
-						var best_normal := Vector3.ZERO
-						for ear_index in range(remaining.size()):
-							var prev_index: int = remaining[(ear_index - 1 + remaining.size()) % remaining.size()]
-							var current_index: int = remaining[ear_index]
-							var next_index: int = remaining[(ear_index + 1) % remaining.size()]
-							var ear_normal := (vertices[current_index] - vertices[prev_index]).cross(vertices[next_index] - vertices[prev_index])
-							var ear_area := absf(ear_normal.y)
-							if ear_area > best_area:
-								best_area = ear_area
-								best_ear = ear_index
-								best_normal = ear_normal
-						if best_ear < 0 or best_area * best_area < AREA_EPSILON_SQUARED:
-							discarded_slivers += 1
-							if rejected_samples.size() < 8:
-								rejected_samples.append("unable to find nondegenerate ear polygon=%s" % str(remaining))
-							break
-						var prev_index: int = remaining[(best_ear - 1 + remaining.size()) % remaining.size()]
-						var current_index: int = remaining[best_ear]
-						var next_index: int = remaining[(best_ear + 1) % remaining.size()]
-						var ia := prev_index
-						var ib := current_index
-						var ic := next_index
-						var normal := best_normal
-						if normal.y > 0.0:
-							var swap_index := ib
-							ib = ic
-							ic = swap_index
-						indices.append_array(PackedInt32Array([ia, ib, ic]))
-						footprint_area += absf(normal.y) * 0.5
-						remaining.remove_at(best_ear)
-					if remaining.size() == 3:
-						var ia: int = remaining[0]
-						var ib: int = remaining[1]
-						var ic: int = remaining[2]
-						var normal := (vertices[ib] - vertices[ia]).cross(vertices[ic] - vertices[ia])
-						if normal.length_squared() < AREA_EPSILON_SQUARED:
-							discarded_slivers += 1
-							if rejected_samples.size() < 8:
-								rejected_samples.append("a=%s b=%s c=%s normal=%s" % [str(vertices[ia]), str(vertices[ib]), str(vertices[ic]), str(normal)])
-						else:
-							if normal.y > 0.0:
-								var swap_index := ib
-								ib = ic
-								ic = swap_index
-							indices.append_array(PackedInt32Array([ia, ib, ic]))
-							footprint_area += absf(normal.y) * 0.5
+					if emitted_normal.y > 0.0:
+						var swap_index := ib
+						ib = ic
+						ic = swap_index
+					indices.append_array(PackedInt32Array([ia, ib, ic]))
+					footprint_area += absf(emitted_normal.y) * 0.5
+					assigned_triangle_count += 1
+					var triangle_min_x := minf(sample_a.x, minf(sample_b.x, sample_c.x))
+					var triangle_max_x := maxf(sample_a.x, maxf(sample_b.x, sample_c.x))
+					var triangle_min_z := minf(sample_a.z, minf(sample_b.z, sample_c.z))
+					var triangle_max_z := maxf(sample_a.z, maxf(sample_b.z, sample_c.z))
+					var crosses_x_seam := triangle_min_x < float(owner_x) or triangle_max_x > float(owner_x + chunk_size)
+					var crosses_z_seam := triangle_min_z < float(owner_z) or triangle_max_z > float(owner_z + chunk_size)
+					if crosses_x_seam or crosses_z_seam:
+						seam_crossing_triangle_count += 1
 					generated_quads += 1
 	return {
 		"vertices": vertices,
@@ -368,8 +287,10 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 		"discarded_sliver_count": discarded_slivers,
 		"rejected_triangle_samples": rejected_samples,
 		"generated_quads": generated_quads,
+		"assigned_triangle_count": assigned_triangle_count,
+		"seam_crossing_triangle_count": seam_crossing_triangle_count,
 		"shoreline_simplification_error": maximum_shoreline_simplification_error,
 		"connected_path_count": joined_paths,
 		"source_edge_count": source_edge_count,
-		"valid": indices.size() % 3 == 0 and discarded_slivers == 0
+		"valid": indices.size() % 3 == 0 and assigned_triangle_count == indices.size() / 3 and discarded_slivers == 0
 	}
