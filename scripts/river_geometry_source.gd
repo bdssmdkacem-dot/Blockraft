@@ -96,13 +96,15 @@ static func _append_polygon_triangles(surface: Dictionary, polygon: Array[Vector
 		var base := vertices.size()
 		vertices.append_array(PackedVector3Array([a, b, c]))
 		normals.append_array(PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP]))
-		for distance in vertex_distances:
+		for vertex_index in range(vertex_distances.size()):
+			var distance: float = vertex_distances[vertex_index]
 			var color := Color("#245d70")
 			if material_kind == "wet_silt":
 				var blend := clampf(distance / BANK_WIDTH, 0.0, 1.0)
 				var wet_to_sand := smoothstep(0.08, 0.58, blend)
 				var sand_to_grass := smoothstep(0.48, 1.0, blend)
-				var color_noise := (sin(world_x * 0.83 + world_z * 0.37) + cos(world_z * 0.71 - world_x * 0.19)) * 0.025
+				var color_point: Vector3 = world_points[vertex_index]
+				var color_noise := (sin(color_point.x * 0.83 + color_point.z * 0.37) + cos(color_point.z * 0.71 - color_point.x * 0.19)) * 0.025
 				color = Color("#607a71").lerp(Color("#968767"), wet_to_sand)
 				color = color.lerp(Color("#426b45"), sand_to_grass * 0.68)
 				color = color.lightened(color_noise)
