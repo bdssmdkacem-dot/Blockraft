@@ -1205,80 +1205,6 @@ func _terrain_collision_height_at(world_x: float, world_z: float) -> float:
 	return h00 + (h10 - h00) * u + (h11 - h10) * v
 
 
-func _shoreline_cardinal_water_side(x: int, z: int) -> Vector3i:
-	for side in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
-		if _column_contains_water(x + side.x, z + side.z):
-			return side
-	return Vector3i.ZERO
-
-
-func _shoreline_cell_has_water_neighbor(x: int, z: int) -> bool:
-	for offset in [Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1)]:
-		if _column_contains_water(x + offset.x, z + offset.y):
-			return true
-	return false
-
-
-func _shoreline_is_water_sample(x: int, z: int) -> bool:
-	var water_pos := Vector3i(x, 2, z)
-	return str(blocks.get(water_pos, "")) == "water" and not blocks.has(water_pos + Vector3i.UP)
-
-
-func _column_has_water_at_or_above(x: int, z: int, from_y: int) -> bool:
-	# Water is filled upward to y=2. A lower bank block can face a wet column
-	# even when there is no water voxel at that exact block height.
-	for water_y in range(maxi(from_y, MIN_Y), 3):
-		if str(blocks.get(Vector3i(x, water_y, z), "")) == "water":
-			return true
-	return false
-
-func _column_contains_water(x: int, z: int) -> bool:
-	# A bank's vertical face can start at y=3 while the adjacent water volume
-	# ends at that same top plane. Check the complete water column, not only
-	# water at or above the face's base height.
-	for water_y in range(MIN_Y, 3):
-		if str(blocks.get(Vector3i(x, water_y, z), "")) == "water":
-			return true
-	return false
-
-func _bank_face_has_direct_water_neighbor(x: int, z: int, side: Vector3i) -> bool:
-	# A vertical face is replaced only when the water column is directly across
-	# that face. Diagonal occupancy rounds the visible contour but must never
-	# erase a full cardinal wall or its collision.
-	if absi(side.x) + absi(side.z) != 1:
-		return false
-	return _column_contains_water(x + side.x, z + side.z)
-
-func _bank_face_has_diagonal_water_neighbor(x: int, z: int, side: Vector3i) -> bool:
-	# Diagonal water affects top-face tint/contour only; it is not a neighbour
-	# of this vertical face and cannot authorize removing that face.
-	if absi(side.x) + absi(side.z) != 1:
-		return false
-	var diagonal_offsets: Array[Vector3i] = []
-	if side.x != 0:
-		diagonal_offsets = [side + Vector3i(0, 0, -1), side + Vector3i(0, 0, 1)]
-	else:
-		diagonal_offsets = [side + Vector3i(-1, 0, 0), side + Vector3i(1, 0, 0)]
-	for offset in diagonal_offsets:
-		if _column_contains_water(x + offset.x, z + offset.z):
-			return true
-	return false
-
-func _bank_face_has_water_neighbor(x: int, z: int, side: Vector3i) -> bool:
-	# Compatibility alias for callers that mean a true face-adjacent column.
-	return _bank_face_has_direct_water_neighbor(x, z, side)
-
-func _terrain_top_touches_water(x: int, z: int) -> bool:
-	# Curved water corners also wash over diagonal land cells. Include all
-	# eight surrounding columns so exposed top faces use the same wet transition.
-	for ox in [-1, 0, 1]:
-		for oz in [-1, 0, 1]:
-			if ox == 0 and oz == 0:
-				continue
-			if _column_contains_water(x + ox, z + oz):
-				return true
-	return false
-
 func _new_owned_surface_group() -> Dictionary:
 	# Each material batch owns its buffers. Never alias a shoreline group to a
 	# voxel-material dictionary: the two generators have different geometry
@@ -1343,15 +1269,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 	for face in faces:
 		var neighbor: Vector3i = pos + face[0]
 		var neighbor_exists: bool = blocks.has(neighbor)
-		var neighbor_kind := str(blocks.get(neighbor, ""))
 		var visible := not neighbor_exists
-		# Keep the bank's real vertical face so the terrain remains watertight.
-		# The adjacent-water tint below renders this narrow face as pale wet silt
-		# rather than the dark brown soil stripe; hiding it exposed sky-blue gaps.
-		if kind != "water" and neighbor_kind == "water":
-			visible = true
-		if kind == "water" and neighbor_exists:
-			visible = false
 		if not visible:
 			continue
 		var a: Vector3 = face[1]
@@ -1359,6 +1277,14 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		var c: Vector3 = face[3]
 		var d: Vector3 = face[4]
 		var normal: Vector3 = face[5]
+		# The old voxel retaining walls are not part of the river surface.
+		# Suppress any vertical terrain face intersecting the analytic water/bank
+		# envelope; the global ribbon is the only visible shoreline transition.
+		if kind in TERRAIN_SURFACE_KINDS and absf(normal.y) < 0.5:
+			var face_center_x := (a.x + b.x + c.x + d.x) * 0.25
+			var face_center_z := (a.z + b.z + c.z + d.z) * 0.25
+			if RiverGeometrySource.signed_distance_to_water_union(face_center_x, face_center_z, float(WORLD_RADIUS)) <= 0.34:
+				continue
 		# Render water as a continuous horizontal surface. Its exposed voxel side
 		# walls created dark, jagged blue cliffs along every shoreline step; the
 		# underlying water voxels and terrain collision remain unchanged.
@@ -1419,93 +1345,16 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 			tint = tint.lightened(0.035)
 		elif absf(normal.y) < 0.5:
 			tint = tint.darkened(0.045)
-		# Pale sand/gravel side faces exposed directly to the waterline were
-		# creating repeated beige vertical stripes. Keep the faces watertight,
-		# but render them in the existing dirt batch with a muted wet-earth tint.
-		var wet_bank_side := Vector3i(roundi(normal.x), 0, roundi(normal.z))
-		var wet_bank_wall := kind in TERRAIN_SURFACE_KINDS and absf(normal.y) < 0.5 and _bank_face_has_direct_water_neighbor(pos.x, pos.z, wet_bank_side)
-		if wet_bank_wall:
-			# Preserve the retaining wall to seal the narrow gap below the bank
-			# ribbon, but tint it as wet earth rather than exposed brown soil.
-			tint = Color("#85896c").lerp(Color("#a1a07b"), fine_biome * 0.22) * variation
-		# The reddish band was often the *top* of a low dirt/sand bank block,
-		# not its vertical wall. Route every ground top that touches a water
-		# column into the dedicated unshaded silt batch.
-		var wet_shore_face := false
-		var wet_shore_offset := Vector3i.ZERO
-		if smooth_surface and kind in TERRAIN_SURFACE_KINDS and normal.y > 0.5 and pos.y <= 3 and _shoreline_cardinal_water_side(pos.x, pos.z) != Vector3i.ZERO:
-			wet_shore_face = true
-			# Prefer a cardinal wet edge for the vertex gradient. If the only
-			# contact is diagonal, choose its dominant axis consistently.
-			var found_cardinal_water := false
-			for water_offset in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
-				if _column_contains_water(pos.x + water_offset.x, pos.z + water_offset.z):
-					wet_shore_offset = water_offset
-					found_cardinal_water = true
-					break
-			if not found_cardinal_water:
-				for diagonal_x in [-1, 1]:
-					for diagonal_z in [-1, 1]:
-						if _column_contains_water(pos.x + diagonal_x, pos.z + diagonal_z):
-							wet_shore_offset = Vector3i(diagonal_x, 0, 0)
-							found_cardinal_water = true
-							break
-					if found_cardinal_water:
-						break
-			# The visible brown strip was the native dirt top of a wet bank cell.
-			# Give every water-facing top a continuous olive/grass transition
-			# rather than blending back to the original brown dirt vertex colour.
-			tint = Color("#a0a77f").lerp(Color("#adb083"), fine_biome * 0.24) * variation * 1.02
-		# Vertical bank walls keep their authored terrain material. The narrow
-		# shoreline ribbon and exposed ground tops carry the wet-silt transition.
-		# Fade the water colour toward a soft turquoise at exposed shoreline
-		# edges. The fade is vertex-coloured on the existing top quad: it adds no
-		# geometry, collision, water voxels, draw calls, or chunk rebuild work.
 		var color_a := tint
 		var color_b := tint
 		var color_c := tint
 		var color_d := tint
-		# Blend a water-facing ground top across its existing four vertices.
-		# The wet edge stays silt-coloured while the landward edge returns toward
-		# the original grass/sand tint, avoiding a uniform pale one-cell shelf.
-		# Keep the terrain top beneath the stitched ribbon. This fills any part
-		# of a shoreline voxel not covered by the narrow bank transition mesh.
-		if kind == "water" and normal.y > 0.5:
-			var shore_tint := Color("#668c83")
-			if str(blocks.get(pos + Vector3i(-1, 0, 0), "")) != "water":
-				color_a = tint.lerp(shore_tint, 0.08)
-				color_b = tint.lerp(shore_tint, 0.22)
-			if str(blocks.get(pos + Vector3i(1, 0, 0), "")) != "water":
-				color_c = tint.lerp(shore_tint, 0.34)
-				color_d = tint.lerp(shore_tint, 0.34)
-			if str(blocks.get(pos + Vector3i(0, 0, -1), "")) != "water":
-				color_a = color_a.lerp(shore_tint, 0.34)
-				color_d = color_d.lerp(shore_tint, 0.34)
-			if str(blocks.get(pos + Vector3i(0, 0, 1), "")) != "water":
-				color_b = color_b.lerp(shore_tint, 0.34)
-				color_c = color_c.lerp(shore_tint, 0.34)
-		# Route only wet-bank faces into the pale sand batch. This reuses the
-		# shoreline mesh's existing material and adds no extra chunk draw call.
 		var target_group_name := kind
 		var target_vertices: PackedVector3Array = vertices
 		var target_normals: PackedVector3Array = normals
 		var target_colors: PackedColorArray = colors
 		var target_indices: PackedInt32Array = indices
 		var output_group: Dictionary = {}
-		if wet_bank_wall:
-			target_group_name = "wet_silt"
-			output_group = _get_or_create_owned_surface_group(groups, target_group_name)
-			target_vertices = output_group["vertices"]
-			target_normals = output_group["normals"]
-			target_colors = output_group["colors"]
-			target_indices = output_group["indices"]
-		elif wet_shore_face and normal.y > 0.5 and kind != "wet_silt":
-			target_group_name = "wet_silt"
-			output_group = _get_or_create_owned_surface_group(groups, target_group_name)
-			target_vertices = output_group["vertices"]
-			target_normals = output_group["normals"]
-			target_colors = output_group["colors"]
-			target_indices = output_group["indices"]
 		var base_index := target_vertices.size()
 		if smoothed_face:
 			# A warped quad is two non-coplanar triangles. Give each triangle its
