@@ -492,12 +492,12 @@ func _run_checks() -> void:
             for vertex in first_chunk[material_key]["vertices"]:
                 var on_plane := absf(vertex.x - float(seam["coordinate"])) <= 0.00001 if seam["axis"] == "x" else absf(vertex.z - float(seam["coordinate"])) <= 0.00001
                 if on_plane:
-                    var along := vertex.z if seam["axis"] == "x" else vertex.x
+                    var along: float = vertex.z if seam["axis"] == "x" else vertex.x
                     first_keys["%.5f:%.5f" % [along, vertex.y]] = true
             for vertex in second_chunk[material_key]["vertices"]:
                 var on_plane := absf(vertex.x - float(seam["coordinate"])) <= 0.00001 if seam["axis"] == "x" else absf(vertex.z - float(seam["coordinate"])) <= 0.00001
                 if on_plane:
-                    var along := vertex.z if seam["axis"] == "x" else vertex.x
+                    var along: float = vertex.z if seam["axis"] == "x" else vertex.x
                     second_keys["%.5f:%.5f" % [along, vertex.y]] = true
             if first_keys != second_keys:
                 _fail("%s %s chunk seam vertex sets differ: first=%s second=%s" % [material_key, seam["axis"], str(first_keys), str(second_keys)], 112)
