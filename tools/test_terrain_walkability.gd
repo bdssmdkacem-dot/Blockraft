@@ -359,7 +359,7 @@ func _run() -> void:
 		for offset in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
 			var face_center_x := float(position.x) + 0.5 + float(offset.x) * 0.5
 			var face_center_z := float(position.z) + 0.5 + float(offset.z) * 0.5
-			if RiverGeometrySource.signed_distance_to_water_union(face_center_x, face_center_z, 56.0) > 0.34:
+			if RiverGeometrySource.signed_distance_to_water_union(face_center_x, face_center_z, 56.0) > RiverGeometrySource.BANK_WIDTH + 0.05:
 				continue
 			if blocks.has(position + offset):
 				continue
