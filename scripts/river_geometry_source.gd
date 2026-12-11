@@ -29,7 +29,7 @@ static func signed_distance_to_water_union(x: float, z: float, world_radius: flo
 	var lake_distance := Vector2(x + 22.0, z - 18.0).length() - sqrt(55.0)
 	result = minf(result, lake_distance)
 	if absf(x) > world_radius or absf(z) > world_radius:
-		result = maxf(result, minf(absf(x) - world_radius, absf(z) - world_radius))
+		result = maxf(result, maxf(absf(x) - world_radius, absf(z) - world_radius))
 	return result
 
 static func _clip_polygon_by_distance(source: Array[Vector3], threshold: float, keep_less: bool) -> Array[Vector3]:

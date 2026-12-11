@@ -8,9 +8,7 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	var height_calls := 0
 	var height_fn := func(_x: float, _z: float) -> float:
-		height_calls += 1
 		return 3.2
 	var chunk_keys := [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]
 	var total_water_triangles := 0
@@ -46,13 +44,19 @@ func _run() -> void:
 	_expect(total_bank_triangles > 0, "no continuous bank geometry reached the four central chunks")
 	_expect(total_water_area > 20.0, "water union area is implausibly small")
 	_expect(total_bank_area > 1.0, "bank transition area is implausibly small")
-	_expect(height_calls > 0, "bank surface did not use the live terrain height source")
+	var has_interpolated_bank_height := false
+	for key in chunk_keys:
+		var bank_surface: Dictionary = RiverGeometrySource.build_chunk_surface(key, CHUNK_SIZE, WORLD_RADIUS, 0.5, height_fn)["bank"]
+		for vertex in bank_surface["vertices"]:
+			if vertex.y > 3.0001 and vertex.y < 3.1999:
+				has_interpolated_bank_height = true
+				break
+	_expect(has_interpolated_bank_height, "bank surface did not interpolate from the live terrain height source")
 	var left: Dictionary = RiverGeometrySource.build_chunk_surface(Vector2i(0, 0), CHUNK_SIZE, WORLD_RADIUS, 0.5, height_fn)
 	var right: Dictionary = RiverGeometrySource.build_chunk_surface(Vector2i(1, 0), CHUNK_SIZE, WORLD_RADIUS, 0.5, height_fn)
 	_expect(not (left["water"]["indices"] as PackedInt32Array).is_empty(), "left chunk has no water coverage")
 	_expect(not (right["water"]["indices"] as PackedInt32Array).is_empty(), "right chunk has no water coverage")
-	if get_root().has_method("quit"):
-		print("RIVER_GLOBAL_GEOMETRY_PASS water_triangles=", total_water_triangles, " bank_triangles=", total_bank_triangles, " water_area=", total_water_area, " bank_area=", total_bank_area)
+	print("RIVER_GLOBAL_GEOMETRY_PASS water_triangles=", total_water_triangles, " bank_triangles=", total_bank_triangles, " water_area=", total_water_area, " bank_area=", total_bank_area)
 	quit(0)
 
 func _expect(condition: bool, message: String) -> void:

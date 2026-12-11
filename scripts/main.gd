@@ -1070,6 +1070,7 @@ func _load_chunk(ck: Vector2i) -> void:
 	_append_generated_surface_group(render_groups, "wet_silt", river_surface["bank"])
 	var river_bank_faces := RiverGeometrySource.collision_faces_from_surface(river_surface["bank"])
 	collision_faces.append_array(river_bank_faces)
+	collision_face_count += river_bank_faces.size() / 3
 	print("RIVER_GLOBAL_CHUNK_PASS chunk=", root.name, " water_triangles=", (river_surface["water"]["indices"] as PackedInt32Array).size() / 3, " bank_triangles=", (river_surface["bank"]["indices"] as PackedInt32Array).size() / 3)
 	var render_triangles := 0
 	var render_vertex_bytes := 0
@@ -1202,22 +1203,6 @@ func _terrain_collision_height_at(world_x: float, world_z: float) -> float:
 	if v >= u:
 		return h00 + (h01 - h00) * v + (h11 - h01) * u
 	return h00 + (h10 - h00) * u + (h11 - h10) * v
-
-
-func _shoreline_bank_color_at(distance: float, total_width: float) -> Color:
-	var wet_color := Color("#80958a")
-	var sand_color := Color("#c7b47f")
-	var grass_color := Color("#4a7748")
-	var meadow_color := Color("#527d48")
-	if distance < 0.08:
-		return wet_color.lerp(sand_color, smoothstep(0.0, 0.08, distance))
-	if distance < 0.08 + WATER_BANK_SAND_WIDTH:
-		return sand_color.lerp(grass_color, smoothstep(0.08, 0.08 + WATER_BANK_SAND_WIDTH, distance))
-	return grass_color.lerp(meadow_color, smoothstep(0.08 + WATER_BANK_SAND_WIDTH, maxf(total_width, 0.081 + WATER_BANK_SAND_WIDTH), distance) * 0.72)
-
-
-func _shoreline_bank_sand_width() -> float:
-	return WATER_BANK_SAND_WIDTH
 
 
 func _shoreline_cardinal_water_side(x: int, z: int) -> Vector3i:
@@ -1624,12 +1609,12 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	var smooth_surface := kind in TERRAIN_SURFACE_KINDS and terrain_surface_heights.has(terrain_column) and is_equal_approx(float(terrain_surface_heights[terrain_column]), y + 1.0)
 
 	# The chunk-level stitched bank mesh replaces the natural ground top face.
-	# Keep water-facing vertical walls in both render and collision: the bank
-	# ribbon is a top transition, not a substitute for the terrain retaining wall.
-	if not blocks.has(pos + Vector3i(1, 0, 0)) or str(blocks.get(pos + Vector3i(1, 0, 0), "")) == "water":
+	# Vertical cell faces against the analytic water union are not collision
+	# surfaces. The continuous bank triangles below are the sole shoreline ramp.
+	if not blocks.has(pos + Vector3i(1, 0, 0)):
 		_append_surface_aware_collision_quad(faces, Vector3(x + 1, y, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(-1, 0, 0)) or str(blocks.get(pos + Vector3i(-1, 0, 0), "")) == "water":
+	if not blocks.has(pos + Vector3i(-1, 0, 0)):
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y, z + 1), Vector3(x, y + 1, z + 1), Vector3(x, y + 1, z), smooth_surface, y)
 		count += 1
 	# Keep the terrain's collision-backed top beneath the shoreline ribbon.
@@ -1641,10 +1626,10 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	if not blocks.has(pos + Vector3i(0, -1, 0)) or str(blocks.get(pos + Vector3i(0, -1, 0), "")) == "water":
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x + 1, y, z), Vector3(x + 1, y, z + 1), Vector3(x, y, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(0, 0, 1)) or str(blocks.get(pos + Vector3i(0, 0, 1), "")) == "water":
+	if not blocks.has(pos + Vector3i(0, 0, 1)):
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z + 1), Vector3(x + 1, y, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x, y + 1, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(0, 0, -1)) or str(blocks.get(pos + Vector3i(0, 0, -1), "")) == "water":
+	if not blocks.has(pos + Vector3i(0, 0, -1)):
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y + 1, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y, z), smooth_surface, y)
 		count += 1
 	return count
@@ -1732,7 +1717,6 @@ func remove_block(pos: Vector3i) -> void:
 	if mining_fx and mining_fx.has_method("play_break"):
 		mining_fx.play_break(Vector3(pos), kind)
 	blocks.erase(pos)
-	_shoreline_bank_paths_cache_valid = false
 	_refresh_terrain_surface_column(pos.x, pos.z)
 	_rebuild_chunk(_chunk_key_from_world(pos.x, pos.z))
 	# A boundary edit can expose faces in the neighboring chunk.
@@ -1746,7 +1730,6 @@ func place_block(pos: Vector3i, kind: String = "dirt") -> void:
 	if blocks.has(pos) or pos.y < MIN_Y or pos.y > 80: return
 	if player and player.global_position.distance_to(Vector3(pos) + Vector3(0.5, 0.5, 0.5)) < 1.8: return
 	blocks[pos] = kind
-	_shoreline_bank_paths_cache_valid = false
 	_refresh_terrain_surface_column(pos.x, pos.z)
 	var ck := _chunk_key_from_world(pos.x, pos.z)
 	_rebuild_chunk(ck)
