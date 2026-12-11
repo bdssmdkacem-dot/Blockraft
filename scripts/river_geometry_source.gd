@@ -5,7 +5,7 @@ extends RefCounted
 ## each complete lattice triangle belongs to exactly one chunk.
 
 const WATER_LEVEL := 3.0
-const BANK_WIDTH := 0.26
+const BANK_WIDTH := 3.25
 const FIELD_EPSILON := 0.000001
 
 static func primary_centerline(x: float) -> float:
