@@ -5,7 +5,7 @@ extends RefCounted
 ## each complete lattice triangle belongs to exactly one chunk.
 
 const WATER_LEVEL := 3.0
-const BANK_WIDTH := 0.34
+const BANK_WIDTH := 0.26
 const FIELD_EPSILON := 0.000001
 
 static func primary_centerline(x: float) -> float:
@@ -100,7 +100,12 @@ static func _append_polygon_triangles(surface: Dictionary, polygon: Array[Vector
 			var color := Color("#245d70")
 			if material_kind == "wet_silt":
 				var blend := clampf(distance / BANK_WIDTH, 0.0, 1.0)
-				color = Color("#879486").lerp(Color("#b19d74"), smoothstep(0.05, 0.8, blend)).lerp(Color("#54764b"), smoothstep(0.65, 1.0, blend) * 0.35)
+				var wet_to_sand := smoothstep(0.08, 0.58, blend)
+				var sand_to_grass := smoothstep(0.48, 1.0, blend)
+				var color_noise := (sin(world_x * 0.83 + world_z * 0.37) + cos(world_z * 0.71 - world_x * 0.19)) * 0.025
+				color = Color("#607a71").lerp(Color("#968767"), wet_to_sand)
+				color = color.lerp(Color("#426b45"), sand_to_grass * 0.68)
+				color = color.lightened(color_noise)
 			colors.append(color)
 		indices.append_array(PackedInt32Array([base, base + 1, base + 2]))
 	surface["vertices"] = vertices
