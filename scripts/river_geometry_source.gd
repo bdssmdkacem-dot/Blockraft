@@ -94,7 +94,7 @@ static func _append_polygon_triangles(surface: Dictionary, polygon: Array[Vector
 		var color := Color("#245d70")
 		if material_kind == "wet_silt":
 			var blend := clampf((p0.z + p1.z + p2.z) / (3.0 * BANK_WIDTH), 0.0, 1.0)
-			color = Color("#80958a").lerp(Color("#c7b47f"), 0.22).lerp(Color("#4a7748"), smoothstep(0.12, 1.0, blend))
+			color = Color("#879486").lerp(Color("#b19d74"), smoothstep(0.05, 0.8, blend)).lerp(Color("#54764b"), smoothstep(0.65, 1.0, blend) * 0.35)
 		colors.append_array(PackedColorArray([color, color, color]))
 		indices.append_array(PackedInt32Array([base, base + 1, base + 2]))
 	surface["vertices"] = vertices
