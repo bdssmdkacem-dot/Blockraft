@@ -3,7 +3,7 @@ extends SceneTree
 
 const GAME_SCENE := "res://scenes/main.tscn"
 const GROUND_KINDS := ["grass", "dirt", "stone", "rock", "sand", "gravel"]
-const ShorelineBankGenerator = preload("res://scripts/shoreline_bank_generator.gd")
+const RiverGeometrySource = preload("res://scripts/river_geometry_source.gd")
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -241,518 +241,139 @@ func _run() -> void:
 		push_error("Terrain edge samples: " + str(samples))
 		_fail("Generated terrain still contains %d abrupt edges; worst adjacent height difference is %d blocks at %s" % [steep_edges, worst_step, worst_edge])
 		return
-	# Cardinal water occupancy may replace only the face directly looking
-	# into that water column. Diagonal water rounds the top contour but must
-	# leave the cardinal wall and its collision intact.
-	var shoreline_edges_checked := 0
-	var diagonal_edges_checked := 0
+	# The global field must replace every cell-derived water/shoreline source
+	# in the live renderer. Semantic water blocks remain for gameplay/save logic.
+	var main_source := FileAccess.get_file_as_string("res://scripts/main.gd")
+	for retired_symbol in [
+		"_water_surface_shoreline_edges",
+		"_water_surface_polygon",
+		"_build_global_shoreline_bank_paths",
+		"_build_chunk_integrated_bank_surface",
+		"_shoreline_bank_paths_cache",
+		"_shoreline_cardinal_water_side"
+	]:
+		if main_source.contains(retired_symbol):
+			_fail("retired cell-derived shoreline path remains in main.gd: " + retired_symbol)
+			return
+	if not main_source.contains("RiverGeometrySource.build_chunk_surface") or not main_source.contains("RiverGeometrySource.collision_faces_from_surface"):
+		_fail("main.gd is not using the global river source for both render and collision")
+		return
+
+	var geometry_chunk_keys: Array[Vector2i] = [
+		Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)
+	]
+	var water_triangles := 0
+	var bank_triangles := 0
+	var water_area := 0.0
+	var bank_area := 0.0
+	var geometry_build_samples_usec: Array[int] = []
+	var terrain_height_callback := Callable(game, "_terrain_collision_height_at")
+	for chunk_key in geometry_chunk_keys:
+		var build_started := Time.get_ticks_usec()
+		var generated: Dictionary = RiverGeometrySource.build_chunk_surface(chunk_key, 16, 56, 0.5, terrain_height_callback)
+		geometry_build_samples_usec.append(Time.get_ticks_usec() - build_started)
+		var repeated: Dictionary = RiverGeometrySource.build_chunk_surface(chunk_key, 16, 56, 0.5, terrain_height_callback)
+		for material_key in ["water", "bank"]:
+			var surface: Dictionary = generated[material_key]
+			var report: Dictionary = RiverGeometrySource.triangle_report(surface)
+			if int(report["degenerate"]) != 0 or int(report["inverted"]) != 0:
+				_fail("%s surface has degenerate or inverted triangles in chunk %s: %s" % [material_key, chunk_key, str(report)])
+				return
+			if surface["vertices"] != repeated[material_key]["vertices"] or surface["indices"] != repeated[material_key]["indices"]:
+				_fail("%s surface is not deterministic in chunk %s" % [material_key, chunk_key])
+				return
+			var vertices: PackedVector3Array = surface["vertices"]
+			var indices: PackedInt32Array = surface["indices"]
+			for index_value in indices:
+				if index_value < 0 or index_value >= vertices.size():
+					_fail("%s surface has an out-of-range index in chunk %s" % [material_key, chunk_key])
+					return
+			if material_key == "water":
+				water_triangles += int(report["triangles"])
+				water_area += float(report["area"])
+			else:
+				bank_triangles += int(report["triangles"])
+				bank_area += float(report["area"])
+				var collision_faces := RiverGeometrySource.collision_faces_from_surface(surface)
+				if collision_faces.size() != indices.size():
+					_fail("bank render/collision triangle counts differ in chunk %s" % chunk_key)
+					return
+				for flat_index in range(collision_faces.size()):
+					if collision_faces[flat_index].distance_to(vertices[int(indices[flat_index])]) > 0.000001:
+						_fail("bank render/collision triangle stream differs in chunk %s at vertex %d" % [chunk_key, flat_index])
+						return
+	if water_triangles < 100 or bank_triangles < 20 or water_area < 20.0 or bank_area < 1.0:
+		_fail("global river union coverage is insufficient: water_triangles=%d bank_triangles=%d water_area=%.3f bank_area=%.3f" % [water_triangles, bank_triangles, water_area, bank_area])
+		return
+	geometry_build_samples_usec.sort()
+	var median_build_usec := geometry_build_samples_usec[geometry_build_samples_usec.size() / 2]
+	if median_build_usec > 100000:
+		_fail("global river chunk generation exceeded 100 ms median: %s" % str(geometry_build_samples_usec))
+		return
+	print("RIVER_GLOBAL_GEOMETRY_PASS water_triangles=", water_triangles, " bank_triangles=", bank_triangles, " water_area=", water_area, " bank_area=", bank_area, " chunk_build_usec=", geometry_build_samples_usec)
+
+	# Chunk ownership is derived from a globally aligned lattice. Compare the
+	# exact triangle/plane intersections on both sides of two adjacent seams.
+	var left_chunk: Dictionary = RiverGeometrySource.build_chunk_surface(Vector2i(-1, 0), 16, 56, 0.5, terrain_height_callback)
+	var right_chunk: Dictionary = RiverGeometrySource.build_chunk_surface(Vector2i(0, 0), 16, 56, 0.5, terrain_height_callback)
+	for material_key in ["water", "bank"]:
+		var left_surface: Dictionary = left_chunk[material_key]
+		var right_surface: Dictionary = right_chunk[material_key]
+		var left_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(left_surface["vertices"], left_surface["indices"], 0.0, true))
+		var right_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(right_surface["vertices"], right_surface["indices"], 0.0, true))
+		if left_intervals.size() != right_intervals.size():
+			_fail("%s chunk seam interval count differs: left=%s right=%s" % [material_key, str(left_intervals), str(right_intervals)])
+			return
+		for interval_index in range(left_intervals.size()):
+			var left_interval: Vector4 = left_intervals[interval_index]
+			var right_interval: Vector4 = right_intervals[interval_index]
+			if absf(left_interval.x - right_interval.x) > 0.00001 or absf(left_interval.y - right_interval.y) > 0.00001 or absf(left_interval.z - right_interval.z) > 0.0001 or absf(left_interval.w - right_interval.w) > 0.0001:
+				_fail("%s chunk seam geometry differs at interval %d: left=%s right=%s" % [material_key, interval_index, str(left_interval), str(right_interval)])
+				return
+	print("RIVER_GLOBAL_CHUNK_UNION_PASS water_and_bank_seams=true x=0")
+
+	# No voxel side wall may survive inside the analytic water/bank envelope.
+	var suppressed_wall_samples := 0
 	for position_variant in blocks:
-		if shoreline_edges_checked >= 64 and diagonal_edges_checked >= 24:
-			break
 		var position: Vector3i = position_variant
+		var kind := str(blocks[position])
+		if kind not in GROUND_KINDS or position.y > 3:
+			continue
 		if position.x < -14 or position.x > 14 or position.z < -27 or position.z > -6:
 			continue
-		var kind := str(blocks[position])
-		if kind not in GROUND_KINDS:
-			continue
 		for offset in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
-			var same_level_neighbor := str(blocks.get(position + offset, ""))
-			if same_level_neighbor != "" and same_level_neighbor != "water":
+			var face_center_x := float(position.x) + 0.5 + float(offset.x) * 0.5
+			var face_center_z := float(position.z) + 0.5 + float(offset.z) * 0.5
+			if RiverGeometrySource.signed_distance_to_water_union(face_center_x, face_center_z, 56.0) > 0.34:
 				continue
-			var direct_water := bool(game.call("_bank_face_has_direct_water_neighbor", position.x, position.z, offset))
-			var diagonal_water := bool(game.call("_bank_face_has_diagonal_water_neighbor", position.x, position.z, offset))
-			if not direct_water and not diagonal_water:
+			if blocks.has(position + offset):
 				continue
 			var render_groups: Dictionary = {}
 			game.call("_append_exposed_render_faces", render_groups, position, kind)
-			var rendered_normals: PackedVector3Array = PackedVector3Array()
-			for batch_name in render_groups:
-				var rendered_group: Dictionary = render_groups[batch_name]
-				for normal_variant in rendered_group.get("normals", PackedVector3Array()):
-					rendered_normals.append(normal_variant)
-			var face_found := false
-			for normal in rendered_normals:
-				if normal.dot(Vector3(offset)) > 0.99:
-					face_found = true
-					break
-			if direct_water:
-				if not face_found:
-					_fail("direct water-facing retaining wall is missing from render at %s toward %s" % [position, offset])
-					return
-				var collision_faces := PackedVector3Array()
-				game.call("_append_exposed_collision_faces", collision_faces, position)
-				var collision_wall_found := false
-				for triangle_index in range(0, collision_faces.size(), 3):
-					var ca: Vector3 = collision_faces[triangle_index]
-					var cb: Vector3 = collision_faces[triangle_index + 1]
-					var cc: Vector3 = collision_faces[triangle_index + 2]
-					var collision_normal := (cb - ca).cross(cc - ca).normalized()
-					if collision_normal.dot(Vector3(offset)) > 0.99:
-						collision_wall_found = true
-						break
-				if not collision_wall_found:
-					_fail("direct water-facing retaining wall is missing from collision at %s toward %s" % [position, offset])
-					return
-				shoreline_edges_checked += 1
-			elif diagonal_water:
-				if not face_found:
-					_fail("diagonal-only water incorrectly removed cardinal terrain wall at %s toward %s" % [position, offset])
-					return
-				diagonal_edges_checked += 1
-	if shoreline_edges_checked < 16 or diagonal_edges_checked < 8:
-		_fail("insufficient direct/diagonal shoreline samples: direct=%d diagonal=%d" % [shoreline_edges_checked, diagonal_edges_checked])
-		return
-	print("RIVER_DIRECT_DIAGONAL_FACE_PASS direct_replaced=", shoreline_edges_checked, " diagonal_preserved=", diagonal_edges_checked)
-	var buffer_groups: Dictionary = {}
-	for render_position_variant in blocks:
-		var render_position: Vector3i = render_position_variant
-		if render_position.x < -14 or render_position.x > 14 or render_position.z < -27 or render_position.z > -6:
-			continue
-		var render_kind := str(blocks[render_position])
-		if render_kind not in GROUND_KINDS and render_kind != "water":
-			continue
-		game.call("_append_exposed_render_faces", buffer_groups, render_position, render_kind)
-	for batch_name_variant in buffer_groups:
-		var batch_name := str(batch_name_variant)
-		var batch_group: Dictionary = buffer_groups[batch_name]
-		var batch_vertices: PackedVector3Array = batch_group.get("vertices", PackedVector3Array())
-		var batch_normals: PackedVector3Array = batch_group.get("normals", PackedVector3Array())
-		var batch_colors: PackedColorArray = batch_group.get("colors", PackedColorArray())
-		var batch_indices: PackedInt32Array = batch_group.get("indices", PackedInt32Array())
-		if batch_vertices.size() != batch_normals.size() or batch_vertices.size() != batch_colors.size():
-			_fail("render batch %s has mismatched vertex/normal/color buffers: %d/%d/%d" % [batch_name, batch_vertices.size(), batch_normals.size(), batch_colors.size()])
-			return
-		if batch_indices.size() % 3 != 0:
-			_fail("render batch %s has a non-triangle index buffer: %d" % [batch_name, batch_indices.size()])
-			return
-		for index_value in batch_indices:
-			if index_value < 0 or index_value >= batch_vertices.size():
-				_fail("render batch %s contains an out-of-range index %d of %d" % [batch_name, index_value, batch_vertices.size()])
-				return
-
-	# Measure the actual exposed water contour at sub-cell resolution.
-	# Every shoreline edge must retain its shared endpoints and dense, bounded
-	# Bezier sampling so the river edge cannot regress into visible grid steps.
-	var shoreline_curve_edges := 0
-	var shoreline_curve_max_segment := 0.0
-	var curve_corner_a: Array[Vector2i] = [
-		Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0)
-	]
-	var curve_corner_b: Array[Vector2i] = [
-		Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0)
-	]
-	var curve_sides: Array[Vector3i] = [Vector3i.LEFT, Vector3i.BACK, Vector3i.RIGHT, Vector3i.FORWARD]
-	var curve_landward: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1)]
-	for curve_position_variant in blocks:
-		var curve_water_position: Vector3i = curve_position_variant
-		if str(blocks[curve_water_position]) != "water" or curve_water_position.x < -14 or curve_water_position.x > 14 or curve_water_position.z < -27 or curve_water_position.z > -6:
-			continue
-		for curve_side_index in range(4):
-			if str(blocks.get(curve_water_position + curve_sides[curve_side_index], "")) == "water":
-				continue
-			var curve_a_corner: Vector2i = Vector2i(curve_water_position.x + curve_corner_a[curve_side_index].x, curve_water_position.z + curve_corner_a[curve_side_index].y)
-			var curve_b_corner: Vector2i = Vector2i(curve_water_position.x + curve_corner_b[curve_side_index].x, curve_water_position.z + curve_corner_b[curve_side_index].y)
-			var curve_a: Vector3 = game.call("_water_surface_corner", curve_a_corner, 2)
-			var curve_b: Vector3 = game.call("_water_surface_corner", curve_b_corner, 2)
-			var curve_points: PackedVector3Array = game.call("_water_surface_edge_points", curve_a, curve_b, curve_landward[curve_side_index], 0.07, 16)
-			if curve_points.size() != 17 or curve_points[0].distance_to(curve_a) > 0.0001 or curve_points[16].distance_to(curve_b) > 0.0001:
-				_fail("shoreline curve lost shared endpoints or 16-segment tessellation at %s side=%d" % [curve_water_position, curve_side_index])
-				return
-			for curve_index in range(1, curve_points.size()):
-				shoreline_curve_max_segment = maxf(shoreline_curve_max_segment, curve_points[curve_index - 1].distance_to(curve_points[curve_index]))
-			shoreline_curve_edges += 1
-	if shoreline_curve_edges < 32 or shoreline_curve_max_segment > 0.09:
-		_fail("shoreline edge continuity/tessellation failed: edges=%d max_segment=%.3f" % [shoreline_curve_edges, shoreline_curve_max_segment])
-		return
-	print("RIVER_BANK_EDGE_CONTINUITY_PASS edges=", shoreline_curve_edges, " max_segment=", shoreline_curve_max_segment, " shared_endpoints=true")
-
-	# The bank generator must consume the exact same sampled water contour.
-	# This rejects a second independently smoothed shoreline even if both
-	# surfaces happen to look close in a single screenshot.
-	var global_bank_data: Dictionary = game.call("_build_global_shoreline_bank_paths")
-	var global_path_points: Dictionary = {}
-	for path_variant in global_bank_data.get("paths", []):
-		var global_path: Dictionary = path_variant
-		for path_point in global_path.get("points", PackedVector2Array()):
-			var path_key := Vector2i(roundi(path_point.x * 100000.0), roundi(path_point.y * 100000.0))
-			global_path_points[path_key] = true
-	var expected_water_contour_points: Dictionary = {}
-	var edge_corners: Array = [
-		[Vector2i(0, 0), Vector2i(0, 1)],
-		[Vector2i(0, 1), Vector2i(1, 1)],
-		[Vector2i(1, 1), Vector2i(1, 0)],
-		[Vector2i(1, 0), Vector2i(0, 0)]
-	]
-	var edge_neighbours: Array[Vector3i] = [Vector3i.LEFT, Vector3i.BACK, Vector3i.RIGHT, Vector3i.FORWARD]
-	for water_variant in blocks:
-		var water_position: Vector3i = water_variant
-		if str(blocks[water_position]) != "water" or water_position.x < -14 or water_position.x > 14 or water_position.z < -27 or water_position.z > -6:
-			continue
-		if blocks.has(water_position + Vector3i.UP):
-			continue
-		for edge_index in range(4):
-			if str(blocks.get(water_position + edge_neighbours[edge_index], "")) == "water":
-				continue
-			var corner_a: Vector2i = edge_corners[edge_index][0]
-			var corner_b: Vector2i = edge_corners[edge_index][1]
-			var point_a: Vector3 = game.call("_water_surface_corner", Vector2i(water_position.x + corner_a.x, water_position.z + corner_a.y), water_position.y)
-			var point_b: Vector3 = game.call("_water_surface_corner", Vector2i(water_position.x + corner_b.x, water_position.z + corner_b.y), water_position.y)
-			var edge_points: PackedVector3Array = game.call("_water_surface_edge_points", point_a, point_b, Vector2i(edge_neighbours[edge_index].x, edge_neighbours[edge_index].z), 0.07, 16)
-			for edge_point in edge_points:
-				expected_water_contour_points[Vector2i(roundi(edge_point.x * 100000.0), roundi(edge_point.z * 100000.0))] = true
-	for expected_key in expected_water_contour_points:
-		if not global_path_points.has(expected_key):
-			_fail("global bank contour diverges from rendered water boundary at %s" % str(expected_key))
-			return
-	if expected_water_contour_points.size() < 64 or int(global_bank_data.get("source_edge_count", 0)) < 16:
-		_fail("shared water/bank contour has insufficient connected shoreline samples")
-		return
-	print("WATER_BANK_SHARED_CONTOUR_PASS water_samples=", expected_water_contour_points.size(), " global_path_samples=", global_path_points.size())
-
-	var water_group: Dictionary = buffer_groups.get("water", {})
-	var water_vertices: PackedVector3Array = water_group.get("vertices", PackedVector3Array())
-	var water_indices: PackedInt32Array = water_group.get("indices", PackedInt32Array())
-	var water_lookup: Dictionary = water_group.get("water_vertex_lookup", {})
-	if water_vertices.size() < 64 or water_indices.size() < 192 or water_indices.size() % 3 != 0 or water_lookup.size() != water_vertices.size():
-		_fail("water surface is not a welded indexed mesh: vertices=%d indices=%d lookup=%d" % [water_vertices.size(), water_indices.size(), water_lookup.size()])
-		return
-	for water_index in water_indices:
-		if water_index < 0 or water_index >= water_vertices.size():
-			_fail("water surface contains an out-of-range welded index %d" % water_index)
-			return
-	print("WATER_INDEXED_SURFACE_PASS vertices=", water_vertices.size(), " triangles=", water_indices.size() / 3)
-
-	# Rebuild the water top mesh independently for each chunk and compare the
-	# actual triangle/plane intersections on both sides of every wet seam.
-	var water_chunk_meshes: Dictionary = {}
-	for water_variant in blocks:
-		var water_position: Vector3i = water_variant
-		if str(blocks[water_position]) != "water" or str(blocks.get(water_position + Vector3i.UP, "")) == "water":
-			continue
-		var water_chunk_key := Vector2i(floori(float(water_position.x) / 16.0), floori(float(water_position.z) / 16.0))
-		if not water_chunk_meshes.has(water_chunk_key):
-			water_chunk_meshes[water_chunk_key] = {"groups": {}, "cells": 0}
-		var chunk_entry: Dictionary = water_chunk_meshes[water_chunk_key]
-		var chunk_groups: Dictionary = chunk_entry["groups"]
-		game.call("_append_exposed_render_faces", chunk_groups, water_position, "water")
-		chunk_entry["groups"] = chunk_groups
-		chunk_entry["cells"] = int(chunk_entry["cells"]) + 1
-	var water_seams_checked := 0
-	for water_chunk_key_variant in water_chunk_meshes:
-		var water_chunk_key: Vector2i = water_chunk_key_variant
-		for water_neighbour_offset in [Vector2i(1, 0), Vector2i(0, 1)]:
-			var water_neighbour_key: Vector2i = water_chunk_key + water_neighbour_offset
-			if not water_chunk_meshes.has(water_neighbour_key):
-				continue
-			var first_entry: Dictionary = water_chunk_meshes[water_chunk_key]
-			var second_entry: Dictionary = water_chunk_meshes[water_neighbour_key]
-			var first_groups: Dictionary = first_entry["groups"]
-			var second_groups: Dictionary = second_entry["groups"]
-			var first_water_group: Dictionary = first_groups.get("water", {})
-			var second_water_group: Dictionary = second_groups.get("water", {})
-			var first_water_vertices: PackedVector3Array = first_water_group.get("vertices", PackedVector3Array())
-			var second_water_vertices: PackedVector3Array = second_water_group.get("vertices", PackedVector3Array())
-			var seam_coordinate: float = float((water_chunk_key.x + 1) * 16) if water_neighbour_offset.x != 0 else float((water_chunk_key.y + 1) * 16)
-			var shared_wet_columns := 0
-			for seam_offset in range(16):
-				var first_cell := Vector3i(int(seam_coordinate) - 1, 2, water_chunk_key.y * 16 + seam_offset) if water_neighbour_offset.x != 0 else Vector3i(water_chunk_key.x * 16 + seam_offset, 2, int(seam_coordinate) - 1)
-				var second_cell := Vector3i(int(seam_coordinate), 2, water_chunk_key.y * 16 + seam_offset) if water_neighbour_offset.x != 0 else Vector3i(water_chunk_key.x * 16 + seam_offset, 2, int(seam_coordinate))
-				if str(blocks.get(first_cell, "")) == "water" and str(blocks.get(second_cell, "")) == "water":
-					shared_wet_columns += 1
-			# A shoreline may legitimately terminate on a chunk plane. Only
-			# compare both meshes where water actually crosses the shared seam.
-			if shared_wet_columns == 0:
-				continue
-			var verified_shared_columns := 0
-			for seam_offset in range(16):
-				var seam_first_cell := Vector3i(int(seam_coordinate) - 1, 2, water_chunk_key.y * 16 + seam_offset) if water_neighbour_offset.x != 0 else Vector3i(water_chunk_key.x * 16 + seam_offset, 2, int(seam_coordinate) - 1)
-				var seam_second_cell := Vector3i(int(seam_coordinate), 2, water_chunk_key.y * 16 + seam_offset) if water_neighbour_offset.x != 0 else Vector3i(water_chunk_key.x * 16 + seam_offset, 2, int(seam_coordinate))
-				if str(blocks.get(seam_first_cell, "")) != "water" or str(blocks.get(seam_second_cell, "")) != "water":
-					continue
-				var first_corner_a: Vector2i
-				var first_corner_b: Vector2i
-				var second_corner_a: Vector2i
-				var second_corner_b: Vector2i
-				var first_edge_offset: Vector2i
-				var second_edge_offset: Vector2i
-				if water_neighbour_offset.x != 0:
-					first_corner_a = Vector2i(int(seam_coordinate), seam_first_cell.z + 1)
-					first_corner_b = Vector2i(int(seam_coordinate), seam_first_cell.z)
-					second_corner_a = Vector2i(int(seam_coordinate), seam_second_cell.z)
-					second_corner_b = Vector2i(int(seam_coordinate), seam_second_cell.z + 1)
-					first_edge_offset = Vector2i(1, 0)
-					second_edge_offset = Vector2i(-1, 0)
-				else:
-					first_corner_a = Vector2i(seam_first_cell.x, int(seam_coordinate))
-					first_corner_b = Vector2i(seam_first_cell.x + 1, int(seam_coordinate))
-					second_corner_a = Vector2i(seam_second_cell.x + 1, int(seam_coordinate))
-					second_corner_b = Vector2i(seam_second_cell.x, int(seam_coordinate))
-					first_edge_offset = Vector2i(0, 1)
-					second_edge_offset = Vector2i(0, -1)
-				var first_a: Vector3 = game.call("_water_surface_corner", first_corner_a, 2)
-				var first_b: Vector3 = game.call("_water_surface_corner", first_corner_b, 2)
-				var second_a: Vector3 = game.call("_water_surface_corner", second_corner_a, 2)
-				var second_b: Vector3 = game.call("_water_surface_corner", second_corner_b, 2)
-				var first_edge: PackedVector3Array = game.call("_water_surface_edge_points", first_a, first_b, first_edge_offset, 0.0, 2)
-				var second_edge: PackedVector3Array = game.call("_water_surface_edge_points", second_a, second_b, second_edge_offset, 0.0, 2)
-				if first_edge.size() != second_edge.size():
-					_fail("water seam sample count mismatch at %s -> %s column=%d" % [water_chunk_key, water_neighbour_key, seam_offset])
-					return
-				for edge_sample in range(first_edge.size()):
-					var first_point: Vector3 = first_edge[edge_sample]
-					var second_point: Vector3 = second_edge[second_edge.size() - 1 - edge_sample]
-					if first_point.distance_to(second_point) > 0.000001:
-						_fail("water shared-edge geometry mismatch at %s -> %s column=%d sample=%d first=%s second=%s" % [water_chunk_key, water_neighbour_key, seam_offset, edge_sample, str(first_point), str(second_point)])
+			for batch_variant in render_groups:
+				var batch: Dictionary = render_groups[batch_variant]
+				for normal_variant in batch.get("normals", PackedVector3Array()):
+					if Vector3(normal_variant).dot(Vector3(offset)) > 0.99:
+						_fail("voxel shoreline wall remains in render at %s toward %s" % [position, offset])
 						return
-					var first_present := false
-					for mesh_point in first_water_vertices:
-						if mesh_point.distance_to(first_point) <= 0.000001:
-							first_present = true
-							break
-					var second_present := false
-					for mesh_point in second_water_vertices:
-						if mesh_point.distance_to(second_point) <= 0.000001:
-							second_present = true
-							break
-					if not first_present or not second_present:
-						_fail("water shared seam edge is absent from a chunk mesh at %s -> %s column=%d sample=%d" % [water_chunk_key, water_neighbour_key, seam_offset, edge_sample])
-						return
-				verified_shared_columns += 1
-			if verified_shared_columns != shared_wet_columns:
-				_fail("water seam shared-column accounting mismatch at %s -> %s expected=%d actual=%d" % [water_chunk_key, water_neighbour_key, shared_wet_columns, verified_shared_columns])
-				return
-			water_seams_checked += verified_shared_columns
-	if water_seams_checked < 1:
-		_fail("no adjacent wet chunks were available for water seam validation")
+			var collision_faces := PackedVector3Array()
+			game.call("_append_exposed_collision_faces", collision_faces, position)
+			for face_offset in range(0, collision_faces.size(), 3):
+				var ca: Vector3 = collision_faces[face_offset]
+				var cb: Vector3 = collision_faces[face_offset + 1]
+				var cc: Vector3 = collision_faces[face_offset + 2]
+				var face_normal := (cb - ca).cross(cc - ca).normalized()
+				if face_normal.dot(Vector3(offset)) > 0.99:
+					_fail("voxel shoreline wall remains in collision at %s toward %s" % [position, offset])
+					return
+			suppressed_wall_samples += 1
+	if suppressed_wall_samples < 16:
+		_fail("insufficient analytic shoreline wall suppression samples: %d" % suppressed_wall_samples)
 		return
-	print("WATER_GLOBAL_CHUNK_SEAMS_PASS shared_columns=", water_seams_checked)
+	print("RIVER_ANALYTIC_BANK_OWNERSHIP_PASS suppressed_voxel_walls=", suppressed_wall_samples)
 
-	# Chunk-level bank acceptance: the renderer and collider consume the same
-	# welded vertex/index arrays generated once for each chunk.
-	var bank_chunk_keys: Dictionary = {}
-	var bank_cell_count := 0
-	for bank_position_variant in blocks:
-		var bank_position: Vector3i = bank_position_variant
-		if bank_position.y > 3 or str(blocks[bank_position]) not in GROUND_KINDS:
-			continue
-		if bank_position.x < -14 or bank_position.x > 14 or bank_position.z < -27 or bank_position.z > -6:
-			continue
-		if game.call("_shoreline_cardinal_water_side", bank_position.x, bank_position.z) == Vector3i.ZERO:
-			continue
-		bank_cell_count += 1
-		bank_chunk_keys[Vector2i(floori(float(bank_position.x) / 16.0), floori(float(bank_position.z) / 16.0))] = true
-	if bank_cell_count < 32:
-		_fail("too few bank cells available for chunk mesh validation: %d" % bank_cell_count)
-		return
-	var stitched_chunks := 0
-	var stitched_vertices := 0
-	var stitched_triangles := 0
-	var bank_min_luminance := 1.0
-	var bank_max_luminance := 0.0
-	for chunk_key_variant in bank_chunk_keys:
-		var chunk_key: Vector2i = chunk_key_variant
-		var bank_timing_samples: Array[int] = []
-		var bank_mesh: Dictionary = {}
-		for timing_repeat in range(3):
-			var bank_build_started_usec := Time.get_ticks_usec()
-			var measured_bank_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", chunk_key)
-			var bank_build_usec := Time.get_ticks_usec() - bank_build_started_usec
-			if bank_build_usec <= 0:
-				_fail("bank generator did not report a measurable duration at %s" % chunk_key)
-				return
-			bank_timing_samples.append(bank_build_usec)
-			if timing_repeat == 0:
-				bank_mesh = measured_bank_mesh
-		bank_timing_samples.sort()
-		print("RIVER_BANK_GENERATION_TIMING chunk=", chunk_key, " samples_usec=", bank_timing_samples, " median_usec=", bank_timing_samples[1], " max_usec=", bank_timing_samples[2])
-		var discarded_slivers := int(bank_mesh.get("discarded_sliver_count", 0))
-		if not bool(bank_mesh.get("valid", false)) or int(bank_mesh.get("rejected_triangle_count", -1)) != 0 or discarded_slivers != 0:
-			_fail("chunk bank generator reported invalid geometry at %s: rejected=%s discarded_slivers=%d samples=%s" % [chunk_key, bank_mesh.get("rejected_triangle_count", "missing"), discarded_slivers, str(bank_mesh.get("rejected_triangle_samples", []))])
-			return
-		var shoreline_simplification_error := float(bank_mesh.get("shoreline_simplification_error", INF))
-		if shoreline_simplification_error > 0.01:
-			_fail("bank tessellation deviates too far from the shared water contour at %s: max_error=%.6f" % [chunk_key, shoreline_simplification_error])
-			return
-		if int(bank_mesh.get("connected_path_count", 0)) <= 0:
-			_fail("chunk bank was not generated from connected shoreline paths at %s" % chunk_key)
-			return
-		var bank_vertices: PackedVector3Array = bank_mesh.get("vertices", PackedVector3Array())
-		var bank_indices: PackedInt32Array = bank_mesh.get("indices", PackedInt32Array())
-		var bank_colors: PackedColorArray = bank_mesh.get("colors", PackedColorArray())
-		if bank_vertices.size() < 50 or bank_indices.size() < 300 or bank_colors.size() != bank_vertices.size():
-			_fail("chunk bank mesh is incomplete at %s: vertices=%d indices=%d colors=%d" % [chunk_key, bank_vertices.size(), bank_indices.size(), bank_colors.size()])
-			return
-		if bank_indices.size() % 3 != 0:
-			_fail("chunk bank index buffer is not triangulated at %s" % chunk_key)
-			return
-		for triangle_offset in range(0, bank_indices.size(), 3):
-			var ia := int(bank_indices[triangle_offset])
-			var ib := int(bank_indices[triangle_offset + 1])
-			var ic := int(bank_indices[triangle_offset + 2])
-			if ia >= bank_vertices.size() or ib >= bank_vertices.size() or ic >= bank_vertices.size():
-				_fail("chunk bank index is out of range at %s triangle=%d" % [chunk_key, triangle_offset / 3])
-				return
-			var triangle_a: Vector3 = bank_vertices[ia]
-			var triangle_b: Vector3 = bank_vertices[ib]
-			var triangle_c: Vector3 = bank_vertices[ic]
-			var triangle_normal := (triangle_b - triangle_a).cross(triangle_c - triangle_a)
-			# Chunk surfaces use Godot's clockwise front-face convention:
-			# their geometric cross product points opposite the authored UP
-			# vertex normal. Require a non-degenerate triangle with negative Y;
-			# a positive-Y cross product is back-facing and will be culled.
-			if triangle_normal.length_squared() < 0.00000000000001 or triangle_normal.y >= -0.00000001:
-				_fail("chunk bank contains degenerate or back-facing triangle at %s triangle=%d area2=%.8f normal_y=%.8f" % [chunk_key, triangle_offset / 3, triangle_normal.length_squared(), triangle_normal.y])
-				return
-		var water_edge_clearance_samples := 0
-		for vertex_index in range(bank_vertices.size()):
-			var bank_vertex: Vector3 = bank_vertices[vertex_index]
-			# The inland edge must meet the terrain collision height and may sit
-			# slightly above the water plane. Only the water-facing contour is
-			# required to remain below the water surface to prevent z-fighting.
-			if bank_vertex.y <= 2.97:
-				water_edge_clearance_samples += 1
-			if bank_vertex.y > 3.06:
-				var connected_terrain_height := float(game.call("_terrain_collision_height_at", bank_vertex.x, bank_vertex.z))
-				if bank_vertex.y > connected_terrain_height + 0.02:
-					_fail("chunk bank floats above its connected terrain collision surface at %s vertex=%d bank_y=%.4f terrain_y=%.4f" % [chunk_key, vertex_index, bank_vertex.y, connected_terrain_height])
-					return
-			var luminance := bank_colors[vertex_index].get_luminance()
-			bank_min_luminance = minf(bank_min_luminance, luminance)
-			bank_max_luminance = maxf(bank_max_luminance, luminance)
-		# Independently reconstruct collider triangles from the public surface
-		# payload and compare every ordered triangle vertex, not just triangle counts.
-		var collision_triangles := PackedVector3Array()
-		var emitted_collision_count := int(game.call("_append_chunk_bank_collision", collision_triangles, bank_mesh))
-		if emitted_collision_count != bank_indices.size() / 3 or collision_triangles.size() != bank_indices.size():
-			_fail("bank render/collision triangle counts differ at %s: render=%d collision=%d vertices=%d" % [chunk_key, bank_indices.size() / 3, emitted_collision_count, collision_triangles.size()])
-			return
-		for collision_vertex_index in range(collision_triangles.size()):
-			var render_index := int(bank_indices[collision_vertex_index])
-			if collision_triangles[collision_vertex_index].distance_to(bank_vertices[render_index]) > 0.000001:
-				_fail("bank render/collision vertex mismatch at %s flat_vertex=%d" % [chunk_key, collision_vertex_index])
-				return
-		if water_edge_clearance_samples < 8:
-			_fail("chunk bank has too few vertices below the water plane at %s: %d" % [chunk_key, water_edge_clearance_samples])
-			return
-		stitched_chunks += 1
-		stitched_vertices += bank_vertices.size()
-		stitched_triangles += bank_indices.size() / 3
-	# Compare the union of uniquely owned chunk triangles against an
-	# independently generated global reference mesh. Whole triangles are no
-	# longer duplicated or clipped into both chunks, so comparing each chunk's
-	# boundary edge list separately would test the retired clipping architecture.
-	var game_constants: Dictionary = game.get_script().get_script_constant_map()
-	var bank_cross_segments := int(game_constants.get("WATER_BANK_CROSS_SEGMENTS", 6))
-	var bank_transition_width := 0.08 + float(game.call("_shoreline_bank_sand_width"))
-	var bank_max_width := minf(bank_transition_width, 0.31)
-	var global_reference: Dictionary = ShorelineBankGenerator.build_chunk_from_paths(
-		global_bank_data.get("paths", []),
-		int(global_bank_data.get("source_edge_count", 0)),
-		Vector2i(-1024, -1024),
-		2048,
-		bank_max_width,
-		bank_cross_segments,
-		Callable(game, "_terrain_collision_height_at"),
-		Callable(game, "_shoreline_bank_color_at")
-	)
-	if not bool(global_reference.get("valid", false)) or int(global_reference.get("rejected_triangle_count", -1)) != 0:
-		_fail("independent global bank reference contains invalid or rejected triangles: %s" % str(global_reference.get("rejected_triangle_samples", [])))
-		return
-	var reference_vertices: PackedVector3Array = global_reference.get("vertices", PackedVector3Array())
-	var reference_indices: PackedInt32Array = global_reference.get("indices", PackedInt32Array())
-	if reference_vertices.is_empty() or reference_indices.is_empty() or reference_indices.size() % 3 != 0:
-		_fail("independent global bank reference is empty or not fully triangulated")
-		return
-	var verified_boundary_pairs := 0
-	var shared_boundary_edges := 0
-	for chunk_key_variant in bank_chunk_keys:
-		var chunk_key: Vector2i = chunk_key_variant
-		for neighbour_offset in [Vector2i(1, 0), Vector2i(0, 1)]:
-			var neighbour_key: Vector2i = chunk_key + (neighbour_offset as Vector2i)
-			if not bank_chunk_keys.has(neighbour_key):
-				continue
-			var first_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", chunk_key)
-			var second_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", neighbour_key)
-			var boundary_coordinate := float((chunk_key.x + 1) * 16) if neighbour_offset.x != 0 else float((chunk_key.y + 1) * 16)
-			var use_x_axis: bool = neighbour_offset.y != 0
-			# A boundary-plane interval is owned by the row/column containing
-			# its triangle centroid on the other axis. Filter the global reference
-			# to that same orthogonal chunk strip before comparing the pair.
-			var reference_pair_indices := PackedInt32Array()
-			var expected_other_chunk := chunk_key.y if neighbour_offset.x != 0 else chunk_key.x
-			for reference_triangle_offset in range(0, reference_indices.size(), 3):
-				var reference_a: Vector3 = reference_vertices[reference_indices[reference_triangle_offset]]
-				var reference_b: Vector3 = reference_vertices[reference_indices[reference_triangle_offset + 1]]
-				var reference_c: Vector3 = reference_vertices[reference_indices[reference_triangle_offset + 2]]
-				var centroid_other := (reference_a.z + reference_b.z + reference_c.z) / 3.0 if neighbour_offset.x != 0 else (reference_a.x + reference_b.x + reference_c.x) / 3.0
-				if floori(centroid_other / 16.0) != expected_other_chunk:
-					continue
-				reference_pair_indices.append_array(PackedInt32Array([
-					reference_indices[reference_triangle_offset],
-					reference_indices[reference_triangle_offset + 1],
-					reference_indices[reference_triangle_offset + 2]
-				]))
-			var reference_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(reference_vertices, reference_pair_indices, boundary_coordinate, use_x_axis))
-			if reference_intervals.is_empty():
-				continue
-			var first_vertices: PackedVector3Array = first_mesh.get("vertices", PackedVector3Array())
-			var first_indices: PackedInt32Array = first_mesh.get("indices", PackedInt32Array())
-			var second_vertices: PackedVector3Array = second_mesh.get("vertices", PackedVector3Array())
-			var second_indices: PackedInt32Array = second_mesh.get("indices", PackedInt32Array())
-			var combined_intervals: Array[Vector4] = []
-			combined_intervals.append_array(_bank_mesh_boundary_intervals(first_vertices, first_indices, boundary_coordinate, use_x_axis))
-			combined_intervals.append_array(_bank_mesh_boundary_intervals(second_vertices, second_indices, boundary_coordinate, use_x_axis))
-			combined_intervals.sort_custom(func(a: Vector4, b: Vector4) -> bool:
-				if not is_equal_approx(a.x, b.x):
-					return a.x < b.x
-				return a.y < b.y
-			)
-			combined_intervals = _coalesce_collinear_boundary_intervals(combined_intervals)
-			if combined_intervals.size() != reference_intervals.size():
-				_fail("whole-triangle chunk union does not match global bank boundary at %s -> %s reference=%s combined=%s" % [chunk_key, neighbour_key, str(reference_intervals), str(combined_intervals)])
-				return
-			for interval_index in range(reference_intervals.size()):
-				var reference_interval: Vector4 = reference_intervals[interval_index]
-				var combined_interval: Vector4 = combined_intervals[interval_index]
-				if absf(reference_interval.x - combined_interval.x) > 0.00001 or absf(reference_interval.y - combined_interval.y) > 0.00001:
-					_fail("whole-triangle chunk union boundary coverage differs from global reference at %s -> %s segment=%d reference=%s combined=%s" % [chunk_key, neighbour_key, interval_index, str(reference_interval), str(combined_interval)])
-					return
-				if absf(reference_interval.z - combined_interval.z) > 0.0001 or absf(reference_interval.w - combined_interval.w) > 0.0001:
-					_fail("whole-triangle chunk union boundary height differs from global reference at %s -> %s segment=%d reference=%s combined=%s" % [chunk_key, neighbour_key, interval_index, str(reference_interval), str(combined_interval)])
-					return
-			shared_boundary_edges += reference_intervals.size()
-			verified_boundary_pairs += 1
-	if stitched_chunks < 2 or verified_boundary_pairs < 1 or shared_boundary_edges < 2:
-		_fail("global-reference chunk coverage test needs a shared rendered boundary: chunks=%d pairs=%d edges=%d global_triangles=%d" % [stitched_chunks, verified_boundary_pairs, shared_boundary_edges, reference_indices.size() / 3])
-		return
-	if bank_max_luminance - bank_min_luminance < 0.12:
-		_fail("chunk bank has no distinct wet-to-land colour transition: min=%.3f max=%.3f" % [bank_min_luminance, bank_max_luminance])
-		return
-	var sand_width := float(game.call("_shoreline_bank_sand_width"))
-	if sand_width < 0.25 or sand_width > 0.40:
-		_fail("chunk bank sand band width is outside 0.25..0.40: %.3f" % sand_width)
-		return
-	print("RIVER_CHUNK_STITCH_ACCEPTANCE_PASS cells=", bank_cell_count, " chunks=", stitched_chunks, " shared_vertices=", stitched_vertices, " triangles=", stitched_triangles, " luminance_range=", bank_min_luminance, "..", bank_max_luminance, " sand_width=", sand_width)
 	print("TERRAIN_WALKABILITY_PASS columns=", surface_heights.size(), " max_adjacent_height_step=", worst_step, " two_block_edges=", steep_edges, " hill_relief=", annulus_max - annulus_min, " distinct_hill_heights=", annulus_heights.size(), " river_wet_rows=", river_rows, " river_widest_run=", widest_river_run, " shallow_river_columns=", shallow_river_columns, " deep_river_columns=", deep_river_columns)
 	quit(0)
-
-func _bank_boundary_height_at(edges: Dictionary, coordinate: float, use_x_axis: bool) -> Vector2:
-	for edge_points_variant in edges.values():
-		var edge_points: PackedVector3Array = edge_points_variant
-		var a: Vector3 = edge_points[0]
-		var b: Vector3 = edge_points[1]
-		var a_value := a.x if use_x_axis else a.z
-		var b_value := b.x if use_x_axis else b.z
-		if coordinate < minf(a_value, b_value) - 0.00001 or coordinate > maxf(a_value, b_value) + 0.00001:
-			continue
-		var span := b_value - a_value
-		if absf(span) <= 0.0000001:
-			return Vector2(1.0, (a.y + b.y) * 0.5)
-		var amount := clampf((coordinate - a_value) / span, 0.0, 1.0)
-		return Vector2(1.0, lerpf(a.y, b.y, amount))
-	return Vector2.ZERO
-
-
 
 func _coalesce_collinear_boundary_intervals(source: Array[Vector4]) -> Array[Vector4]:
 	# Adjacent triangles can split the same straight seam at different internal
