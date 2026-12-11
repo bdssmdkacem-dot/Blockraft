@@ -234,8 +234,8 @@ static func build_chunk_from_paths(paths: Array, source_edge_count: int, chunk_o
 					# lattice. Neighbouring chunks never clip or duplicate this face.
 					var centroid_x := (sample_a.x + sample_b.x + sample_c.x) / 3.0
 					var centroid_z := (sample_a.z + sample_b.z + sample_c.z) / 3.0
-					var owner_x := floori(centroid_x / float(chunk_size)) * chunk_size
-					var owner_z := floori(centroid_z / float(chunk_size)) * chunk_size
+					var owner_x := chunk_origin.x + floori((centroid_x - float(chunk_origin.x)) / float(chunk_size)) * chunk_size
+					var owner_z := chunk_origin.y + floori((centroid_z - float(chunk_origin.y)) / float(chunk_size)) * chunk_size
 					if owner_x != chunk_origin.x or owner_z != chunk_origin.y:
 						continue
 					var triangle_samples: Array[Vector4] = [sample_a, sample_b, sample_c]
