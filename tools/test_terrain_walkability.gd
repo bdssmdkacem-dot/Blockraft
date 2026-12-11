@@ -3,6 +3,7 @@ extends SceneTree
 
 const GAME_SCENE := "res://scenes/main.tscn"
 const GROUND_KINDS := ["grass", "dirt", "stone", "rock", "sand", "gravel"]
+const ShorelineBankGenerator = preload("res://scripts/shoreline_bank_generator.gd")
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -636,6 +637,32 @@ func _run() -> void:
 		stitched_chunks += 1
 		stitched_vertices += bank_vertices.size()
 		stitched_triangles += bank_indices.size() / 3
+	# Compare the union of uniquely owned chunk triangles against an
+	# independently generated global reference mesh. Whole triangles are no
+	# longer duplicated or clipped into both chunks, so comparing each chunk's
+	# boundary edge list separately would test the retired clipping architecture.
+	var game_constants: Dictionary = game.get_script().get_script_constant_map()
+	var bank_cross_segments := int(game_constants.get("WATER_BANK_CROSS_SEGMENTS", 6))
+	var bank_transition_width := 0.08 + float(game.call("_shoreline_bank_sand_width"))
+	var bank_max_width := minf(bank_transition_width, 0.31)
+	var global_reference: Dictionary = ShorelineBankGenerator.build_chunk_from_paths(
+		global_bank_data.get("paths", []),
+		int(global_bank_data.get("source_edge_count", 0)),
+		Vector2i(-1024, -1024),
+		2048,
+		bank_max_width,
+		bank_cross_segments,
+		Callable(game, "_terrain_collision_height_at"),
+		Callable(game, "_shoreline_bank_color_at")
+	)
+	if not bool(global_reference.get("valid", false)) or int(global_reference.get("rejected_triangle_count", -1)) != 0:
+		_fail("independent global bank reference contains invalid or rejected triangles: %s" % str(global_reference.get("rejected_triangle_samples", [])))
+		return
+	var reference_vertices: PackedVector3Array = global_reference.get("vertices", PackedVector3Array())
+	var reference_indices: PackedInt32Array = global_reference.get("indices", PackedInt32Array())
+	if reference_vertices.is_empty() or reference_indices.is_empty() or reference_indices.size() % 3 != 0:
+		_fail("independent global bank reference is empty or not fully triangulated")
+		return
 	var verified_boundary_pairs := 0
 	var shared_boundary_edges := 0
 	for chunk_key_variant in bank_chunk_keys:
@@ -647,74 +674,39 @@ func _run() -> void:
 			var first_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", chunk_key)
 			var second_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", neighbour_key)
 			var boundary_coordinate := float((chunk_key.x + 1) * 16) if neighbour_offset.x != 0 else float((chunk_key.y + 1) * 16)
-			var first_vertices: PackedVector3Array = first_mesh["vertices"]
-			var first_indices: PackedInt32Array = first_mesh["indices"]
-			var second_vertices: PackedVector3Array = second_mesh["vertices"]
-			var second_indices: PackedInt32Array = second_mesh["indices"]
-			var first_edges: Dictionary = {}
-			var second_edges: Dictionary = {}
-			for triangle_offset in range(0, first_indices.size(), 3):
-				for edge_offset in range(3):
-					var first_a: Vector3 = first_vertices[first_indices[triangle_offset + edge_offset]]
-					var first_b: Vector3 = first_vertices[first_indices[triangle_offset + ((edge_offset + 1) % 3)]]
-					var first_a_on_boundary := is_equal_approx(first_a.x, boundary_coordinate) if neighbour_offset.x != 0 else is_equal_approx(first_a.z, boundary_coordinate)
-					var first_b_on_boundary := is_equal_approx(first_b.x, boundary_coordinate) if neighbour_offset.x != 0 else is_equal_approx(first_b.z, boundary_coordinate)
-					if not first_a_on_boundary or not first_b_on_boundary:
-						continue
-					var first_key_a := Vector3i(roundi(first_a.x * 10000.0), roundi(first_a.y * 10000.0), roundi(first_a.z * 10000.0))
-					var first_key_b := Vector3i(roundi(first_b.x * 10000.0), roundi(first_b.y * 10000.0), roundi(first_b.z * 10000.0))
-					var first_edge_key := str(first_key_a) + "|" + str(first_key_b) if str(first_key_a) < str(first_key_b) else str(first_key_b) + "|" + str(first_key_a)
-					first_edges[first_edge_key] = PackedVector3Array([first_a, first_b])
-			for triangle_offset in range(0, second_indices.size(), 3):
-				for edge_offset in range(3):
-					var second_a: Vector3 = second_vertices[second_indices[triangle_offset + edge_offset]]
-					var second_b: Vector3 = second_vertices[second_indices[triangle_offset + ((edge_offset + 1) % 3)]]
-					var second_a_on_boundary := is_equal_approx(second_a.x, boundary_coordinate) if neighbour_offset.x != 0 else is_equal_approx(second_a.z, boundary_coordinate)
-					var second_b_on_boundary := is_equal_approx(second_b.x, boundary_coordinate) if neighbour_offset.x != 0 else is_equal_approx(second_b.z, boundary_coordinate)
-					if not second_a_on_boundary or not second_b_on_boundary:
-						continue
-					var second_key_a := Vector3i(roundi(second_a.x * 10000.0), roundi(second_a.y * 10000.0), roundi(second_a.z * 10000.0))
-					var second_key_b := Vector3i(roundi(second_b.x * 10000.0), roundi(second_b.y * 10000.0), roundi(second_b.z * 10000.0))
-					var second_edge_key := str(second_key_a) + "|" + str(second_key_b) if str(second_key_a) < str(second_key_b) else str(second_key_b) + "|" + str(second_key_a)
-					second_edges[second_edge_key] = PackedVector3Array([second_a, second_b])
-			if first_edges.is_empty() and second_edges.is_empty():
-				continue
-			# Compare the actual triangle/plane intersection segments from both
-			# chunks. Probe points can be covered by an unrelated nearby triangle
-			# and incorrectly associate it with a different seam edge.
 			var use_x_axis: bool = neighbour_offset.y != 0
-			var first_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(first_vertices, first_indices, boundary_coordinate, use_x_axis))
-			var second_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(second_vertices, second_indices, boundary_coordinate, use_x_axis))
-			if first_intervals.size() != second_intervals.size():
-				var diagnostic_sample := -18.221925
-				if not first_intervals.is_empty() and not second_intervals.is_empty():
-					var first_tail: Vector4 = first_intervals[mini(first_intervals.size() - 1, 10)]
-					var second_tail: Vector4 = second_intervals[mini(second_intervals.size() - 1, 10)]
-					diagnostic_sample = (first_tail.x + second_tail.x + first_tail.y + second_tail.y) * 0.25
-				var first_probe := Vector2(boundary_coordinate - 0.001 if not use_x_axis else diagnostic_sample, diagnostic_sample if not use_x_axis else boundary_coordinate - 0.001)
-				var second_probe := Vector2(boundary_coordinate + 0.001 if not use_x_axis else diagnostic_sample, diagnostic_sample if not use_x_axis else boundary_coordinate + 0.001)
-				var first_diagnostic := _bank_mesh_boundary_intersection_diagnostic(first_vertices, first_indices, boundary_coordinate, diagnostic_sample, use_x_axis, first_probe)
-				var second_diagnostic := _bank_mesh_boundary_intersection_diagnostic(second_vertices, second_indices, boundary_coordinate, diagnostic_sample, use_x_axis, second_probe)
-				_fail("chunk seam interval count mismatch at %s -> %s first=%s second=%s first_triangle=%s second_triangle=%s" % [chunk_key, neighbour_key, str(first_intervals), str(second_intervals), first_diagnostic, second_diagnostic])
+			var reference_intervals := _bank_mesh_boundary_intervals(reference_vertices, reference_indices, boundary_coordinate, use_x_axis)
+			if reference_intervals.is_empty():
+				continue
+			var first_vertices: PackedVector3Array = first_mesh.get("vertices", PackedVector3Array())
+			var first_indices: PackedInt32Array = first_mesh.get("indices", PackedInt32Array())
+			var second_vertices: PackedVector3Array = second_mesh.get("vertices", PackedVector3Array())
+			var second_indices: PackedInt32Array = second_mesh.get("indices", PackedInt32Array())
+			var combined_intervals: Array[Vector4] = []
+			combined_intervals.append_array(_bank_mesh_boundary_intervals(first_vertices, first_indices, boundary_coordinate, use_x_axis))
+			combined_intervals.append_array(_bank_mesh_boundary_intervals(second_vertices, second_indices, boundary_coordinate, use_x_axis))
+			combined_intervals.sort_custom(func(a: Vector4, b: Vector4) -> bool:
+				if not is_equal_approx(a.x, b.x):
+					return a.x < b.x
+				return a.y < b.y
+			)
+			combined_intervals = _coalesce_collinear_boundary_intervals(combined_intervals)
+			if combined_intervals.size() != reference_intervals.size():
+				_fail("whole-triangle chunk union does not match global bank boundary at %s -> %s reference=%s combined=%s" % [chunk_key, neighbour_key, str(reference_intervals), str(combined_intervals)])
 				return
-			for interval_index in range(first_intervals.size()):
-				var first_interval: Vector4 = first_intervals[interval_index]
-				var second_interval: Vector4 = second_intervals[interval_index]
-				if absf(first_interval.x - second_interval.x) > 0.00001 or absf(first_interval.y - second_interval.y) > 0.00001:
-					var diagnostic_sample := minf(first_interval.x, second_interval.x)
-					var first_probe := Vector2(boundary_coordinate - 0.001 if not use_x_axis else diagnostic_sample, diagnostic_sample if not use_x_axis else boundary_coordinate - 0.001)
-					var second_probe := Vector2(boundary_coordinate + 0.001 if not use_x_axis else diagnostic_sample, diagnostic_sample if not use_x_axis else boundary_coordinate + 0.001)
-					var first_diagnostic := _bank_mesh_boundary_intersection_diagnostic(first_vertices, first_indices, boundary_coordinate, diagnostic_sample, use_x_axis, first_probe)
-					var second_diagnostic := _bank_mesh_boundary_intersection_diagnostic(second_vertices, second_indices, boundary_coordinate, diagnostic_sample, use_x_axis, second_probe)
-					_fail("chunk seam segment mismatch at %s -> %s segment=%d first=%s second=%s first_triangle=%s second_triangle=%s" % [chunk_key, neighbour_key, interval_index, str(first_interval), str(second_interval), first_diagnostic, second_diagnostic])
+			for interval_index in range(reference_intervals.size()):
+				var reference_interval: Vector4 = reference_intervals[interval_index]
+				var combined_interval: Vector4 = combined_intervals[interval_index]
+				if absf(reference_interval.x - combined_interval.x) > 0.00001 or absf(reference_interval.y - combined_interval.y) > 0.00001:
+					_fail("whole-triangle chunk union boundary coverage differs from global reference at %s -> %s segment=%d reference=%s combined=%s" % [chunk_key, neighbour_key, interval_index, str(reference_interval), str(combined_interval)])
 					return
-				if absf(first_interval.z - second_interval.z) > 0.0001 or absf(first_interval.w - second_interval.w) > 0.0001:
-					_fail("chunk seam height mismatch at %s -> %s segment=%d first=%s second=%s" % [chunk_key, neighbour_key, interval_index, str(first_interval), str(second_interval)])
+				if absf(reference_interval.z - combined_interval.z) > 0.0001 or absf(reference_interval.w - combined_interval.w) > 0.0001:
+					_fail("whole-triangle chunk union boundary height differs from global reference at %s -> %s segment=%d reference=%s combined=%s" % [chunk_key, neighbour_key, interval_index, str(reference_interval), str(combined_interval)])
 					return
-			shared_boundary_edges += first_intervals.size()
+			shared_boundary_edges += reference_intervals.size()
 			verified_boundary_pairs += 1
 	if stitched_chunks < 2 or verified_boundary_pairs < 1 or shared_boundary_edges < 2:
-		_fail("chunk-boundary coverage test needs a shared rendered boundary: chunks=%d pairs=%d edges=%d" % [stitched_chunks, verified_boundary_pairs, shared_boundary_edges])
+		_fail("global-reference chunk coverage test needs a shared rendered boundary: chunks=%d pairs=%d edges=%d global_triangles=%d" % [stitched_chunks, verified_boundary_pairs, shared_boundary_edges, reference_indices.size() / 3])
 		return
 	if bank_max_luminance - bank_min_luminance < 0.12:
 		_fail("chunk bank has no distinct wet-to-land colour transition: min=%.3f max=%.3f" % [bank_min_luminance, bank_max_luminance])
