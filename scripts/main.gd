@@ -1527,10 +1527,24 @@ func _terrain_top_touches_water(x: int, z: int) -> bool:
 				return true
 	return false
 
+func _new_owned_surface_group() -> Dictionary:
+	# Each material batch owns its buffers. Never alias a shoreline group to a
+	# voxel-material dictionary: the two generators have different geometry
+	# scales and different triangle validity contracts.
+	return {
+		"vertices": PackedVector3Array(),
+		"normals": PackedVector3Array(),
+		"colors": PackedColorArray(),
+		"indices": PackedInt32Array()
+	}
+
+func _get_or_create_owned_surface_group(groups: Dictionary, group_name: String) -> Dictionary:
+	if not groups.has(group_name):
+		groups[group_name] = _new_owned_surface_group()
+	return groups[group_name]
+
 func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: String, chunk_min_x: int = -2147483648, chunk_max_x: int = 2147483647) -> void:
-	if not groups.has(kind):
-		groups[kind] = {"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "colors": PackedColorArray(), "indices": PackedInt32Array()}
-	var group: Dictionary = groups[kind]
+	var group: Dictionary = _get_or_create_owned_surface_group(groups, kind)
 	var vertices: PackedVector3Array = group["vertices"]
 	var normals: PackedVector3Array = group["normals"]
 	var colors: PackedColorArray = group["colors"]
@@ -1759,18 +1773,14 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		var output_group: Dictionary = {}
 		if wet_bank_wall:
 			target_group_name = "wet_silt"
-			output_group = groups.get("dirt", {})
-			if output_group.is_empty():
-				output_group = {"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "colors": PackedColorArray(), "indices": PackedInt32Array()}
+			output_group = _get_or_create_owned_surface_group(groups, target_group_name)
 			target_vertices = output_group["vertices"]
 			target_normals = output_group["normals"]
 			target_colors = output_group["colors"]
 			target_indices = output_group["indices"]
 		elif wet_shore_face and normal.y > 0.5 and kind != "wet_silt":
 			target_group_name = "wet_silt"
-			output_group = groups.get("wet_silt", {})
-			if output_group.is_empty():
-				output_group = {"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "colors": PackedColorArray(), "indices": PackedInt32Array()}
+			output_group = _get_or_create_owned_surface_group(groups, target_group_name)
 			target_vertices = output_group["vertices"]
 			target_normals = output_group["normals"]
 			target_colors = output_group["colors"]
