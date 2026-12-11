@@ -1,0 +1,172 @@
+extends RefCounted
+## World-space river geometry. This source is deliberately independent of voxel
+## occupancy: analytic water-body fields are unioned before any chunk is built.
+## A globally aligned sub-cell lattice is clipped against the union field, then
+## each complete lattice triangle belongs to exactly one chunk.
+
+const WATER_LEVEL := 3.0
+const BANK_WIDTH := 0.34
+const FIELD_EPSILON := 0.000001
+
+static func primary_centerline(x: float) -> float:
+	return sin(x * 0.052) * 10.2 + cos(x * 0.026) * 4.4 + sin(x * 0.105 + 0.8) * 1.1
+
+static func scenic_centerline(x: float) -> float:
+	return -15.0 - sin(x * 0.084) * 5.4 - cos(x * 0.036) * 1.5 + sin(x * 0.024 + 0.2) * 0.55
+
+static func signed_distance_to_water_union(x: float, z: float, world_radius: float = 56.0) -> float:
+	var radial_distance := Vector2(x, z).length()
+	var result := INF
+	if radial_distance > 7.0:
+		var width := 1.78 + sin(x * 0.064 + z * 0.028) * 0.26 + cos(z * 0.046) * 0.10
+		result = minf(result, absf(z - primary_centerline(x)) - width)
+	if radial_distance > 12.0 and radial_distance < 48.0:
+		var scenic_width := 1.78 + sin(x * 0.064 + z * 0.028) * 0.26 + cos(z * 0.046) * 0.10
+		result = minf(result, absf(z - scenic_centerline(x)) - scenic_width)
+	if radial_distance > 11.0 and z > 0.0:
+		var tributary_center_x := cos(z * 0.13) * 5.0 - 10.0
+		result = minf(result, absf(x - tributary_center_x) - 1.25)
+	var lake_distance := Vector2(x + 22.0, z - 18.0).length() - sqrt(55.0)
+	result = minf(result, lake_distance)
+	if absf(x) > world_radius or absf(z) > world_radius:
+		result = maxf(result, minf(absf(x) - world_radius, absf(z) - world_radius))
+	return result
+
+static func _clip_polygon_by_distance(source: Array[Vector3], threshold: float, keep_less: bool) -> Array[Vector3]:
+	var output: Array[Vector3] = []
+	if source.is_empty():
+		return output
+	for index in range(source.size()):
+		var a: Vector3 = source[index]
+		var b: Vector3 = source[(index + 1) % source.size()]
+		var a_inside := a.z <= threshold + FIELD_EPSILON if keep_less else a.z >= threshold - FIELD_EPSILON
+		var b_inside := b.z <= threshold + FIELD_EPSILON if keep_less else b.z >= threshold - FIELD_EPSILON
+		if a_inside and b_inside:
+			output.append(b)
+		elif a_inside and not b_inside:
+			var denominator := b.z - a.z
+			if absf(denominator) > FIELD_EPSILON:
+				var t := clampf((threshold - a.z) / denominator, 0.0, 1.0)
+				output.append(a.lerp(b, t))
+		elif not a_inside and b_inside:
+			var denominator := b.z - a.z
+			if absf(denominator) > FIELD_EPSILON:
+				var t := clampf((threshold - a.z) / denominator, 0.0, 1.0)
+				output.append(a.lerp(b, t))
+			output.append(b)
+	return output
+
+static func _append_polygon_triangles(surface: Dictionary, polygon: Array[Vector3], material_kind: String, terrain_height: Callable) -> void:
+	if polygon.size() < 3:
+		return
+	var vertices: PackedVector3Array = surface["vertices"]
+	var normals: PackedVector3Array = surface["normals"]
+	var colors: PackedColorArray = surface["colors"]
+	var indices: PackedInt32Array = surface["indices"]
+	for fan_index in range(1, polygon.size() - 1):
+		var p0: Vector3 = polygon[0]
+		var p1: Vector3 = polygon[fan_index]
+		var p2: Vector3 = polygon[fan_index + 1]
+		var points := [p0, p1, p2]
+		var world_points: Array[Vector3] = []
+		for point in points:
+			var world_x := point.x
+			var world_z := point.y
+			var distance := point.z
+			var world_y := WATER_LEVEL
+			if material_kind == "wet_silt":
+				var target_height := float(terrain_height.call(world_x, world_z))
+				world_y = lerpf(WATER_LEVEL, target_height, smoothstep(0.0, BANK_WIDTH, clampf(distance, 0.0, BANK_WIDTH)))
+			world_points.append(Vector3(world_x, world_y, world_z))
+		var a: Vector3 = world_points[0]
+		var b: Vector3 = world_points[1]
+		var c: Vector3 = world_points[2]
+		var cross := (b - a).cross(c - a)
+		if cross.length_squared() < 0.0000000001:
+			continue
+		if cross.y > 0.0:
+			var swap := b
+			b = c
+			c = swap
+		var base := vertices.size()
+		vertices.append_array(PackedVector3Array([a, b, c]))
+		normals.append_array(PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP]))
+		var color := Color("#245d70")
+		if material_kind == "wet_silt":
+			var blend := clampf((p0.z + p1.z + p2.z) / (3.0 * BANK_WIDTH), 0.0, 1.0)
+			color = Color("#80958a").lerp(Color("#c7b47f"), 0.22).lerp(Color("#4a7748"), smoothstep(0.12, 1.0, blend))
+		colors.append_array(PackedColorArray([color, color, color]))
+		indices.append_array(PackedInt32Array([base, base + 1, base + 2]))
+	surface["vertices"] = vertices
+	surface["normals"] = normals
+	surface["colors"] = colors
+	surface["indices"] = indices
+
+static func _empty_surface() -> Dictionary:
+	return {
+		"vertices": PackedVector3Array(),
+		"normals": PackedVector3Array(),
+		"colors": PackedColorArray(),
+		"indices": PackedInt32Array()
+	}
+
+static func build_chunk_surface(chunk_key: Vector2i, chunk_size: int, world_radius: int, sample_step: float, terrain_height: Callable) -> Dictionary:
+	assert(sample_step > 0.0 and is_finite(sample_step))
+	var water := _empty_surface()
+	var bank := _empty_surface()
+	var origin_x := chunk_key.x * chunk_size
+	var origin_z := chunk_key.y * chunk_size
+	var min_x := maxi(origin_x, -world_radius)
+	var min_z := maxi(origin_z, -world_radius)
+	var max_x := mini(origin_x + chunk_size, world_radius)
+	var max_z := mini(origin_z + chunk_size, world_radius)
+	var gx0 := floori(float(min_x) / sample_step)
+	var gz0 := floori(float(min_z) / sample_step)
+	var gx1 := ceili(float(max_x) / sample_step)
+	var gz1 := ceili(float(max_z) / sample_step)
+	for gx in range(gx0, gx1):
+		for gz in range(gz0, gz1):
+			var x0 := float(gx) * sample_step
+			var z0 := float(gz) * sample_step
+			var x1 := x0 + sample_step
+			var z1 := z0 + sample_step
+			var p00 := Vector3(x0, z0, signed_distance_to_water_union(x0, z0, float(world_radius)))
+			var p10 := Vector3(x1, z0, signed_distance_to_water_union(x1, z0, float(world_radius)))
+			var p11 := Vector3(x1, z1, signed_distance_to_water_union(x1, z1, float(world_radius)))
+			var p01 := Vector3(x0, z1, signed_distance_to_water_union(x0, z1, float(world_radius)))
+			for triangle in [[p00, p10, p11], [p00, p11, p01]]:
+				var source: Array[Vector3] = [triangle[0], triangle[1], triangle[2]]
+				var water_polygon := _clip_polygon_by_distance(source, 0.0, true)
+				_append_polygon_triangles(water, water_polygon, "water", terrain_height)
+				var bank_polygon := _clip_polygon_by_distance(source, BANK_WIDTH, true)
+				bank_polygon = _clip_polygon_by_distance(bank_polygon, 0.0, false)
+				_append_polygon_triangles(bank, bank_polygon, "wet_silt", terrain_height)
+	return {"water": water, "bank": bank}
+
+static func collision_faces_from_surface(surface: Dictionary) -> PackedVector3Array:
+	var vertices: PackedVector3Array = surface.get("vertices", PackedVector3Array())
+	var indices: PackedInt32Array = surface.get("indices", PackedInt32Array())
+	var faces := PackedVector3Array()
+	for offset in range(0, indices.size(), 3):
+		faces.append(vertices[indices[offset]])
+		faces.append(vertices[indices[offset + 1]])
+		faces.append(vertices[indices[offset + 2]])
+	return faces
+
+static func triangle_report(surface: Dictionary) -> Dictionary:
+	var vertices: PackedVector3Array = surface.get("vertices", PackedVector3Array())
+	var indices: PackedInt32Array = surface.get("indices", PackedInt32Array())
+	var degenerate := 0
+	var inverted := 0
+	var area := 0.0
+	for offset in range(0, indices.size(), 3):
+		var a: Vector3 = vertices[indices[offset]]
+		var b: Vector3 = vertices[indices[offset + 1]]
+		var c: Vector3 = vertices[indices[offset + 2]]
+		var cross := (b - a).cross(c - a)
+		if cross.length_squared() < 0.0000000001:
+			degenerate += 1
+		if cross.y >= -0.00000001:
+			inverted += 1
+		area += cross.length() * 0.5
+	return {"triangles": indices.size() / 3, "degenerate": degenerate, "inverted": inverted, "area": area}

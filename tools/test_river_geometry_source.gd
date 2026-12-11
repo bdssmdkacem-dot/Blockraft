@@ -1,0 +1,61 @@
+extends SceneTree
+
+const RiverGeometrySource = preload("res://scripts/river_geometry_source.gd")
+const CHUNK_SIZE := 16
+const WORLD_RADIUS := 56
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	var height_calls := 0
+	var height_fn := func(_x: float, _z: float) -> float:
+		height_calls += 1
+		return 3.2
+	var chunk_keys := [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]
+	var total_water_triangles := 0
+	var total_bank_triangles := 0
+	var total_water_area := 0.0
+	var total_bank_area := 0.0
+	for key in chunk_keys:
+		var first: Dictionary = RiverGeometrySource.build_chunk_surface(key, CHUNK_SIZE, WORLD_RADIUS, 0.5, height_fn)
+		var second: Dictionary = RiverGeometrySource.build_chunk_surface(key, CHUNK_SIZE, WORLD_RADIUS, 0.5, height_fn)
+		for material_key in ["water", "bank"]:
+			var surface: Dictionary = first[material_key]
+			var report: Dictionary = RiverGeometrySource.triangle_report(surface)
+			_expect(report["degenerate"] == 0, "%s contains degenerate triangles in %s" % [material_key, key])
+			_expect(report["inverted"] == 0, "%s contains inverted triangles in %s" % [material_key, key])
+			_expect(surface["indices"] == second[material_key]["indices"], "%s indices are nondeterministic in %s" % [material_key, key])
+			_expect(surface["vertices"] == second[material_key]["vertices"], "%s vertices are nondeterministic in %s" % [material_key, key])
+			var collision := RiverGeometrySource.collision_faces_from_surface(surface)
+			var expected_faces := PackedVector3Array()
+			var vertices: PackedVector3Array = surface["vertices"]
+			var indices: PackedInt32Array = surface["indices"]
+			for offset in range(0, indices.size(), 3):
+				expected_faces.append(vertices[indices[offset]])
+				expected_faces.append(vertices[indices[offset + 1]])
+				expected_faces.append(vertices[indices[offset + 2]])
+			_expect(collision == expected_faces, "render/collision triangle stream differs in %s" % material_key)
+			if material_key == "water":
+				total_water_triangles += int(report["triangles"])
+				total_water_area += float(report["area"])
+			else:
+				total_bank_triangles += int(report["triangles"])
+				total_bank_area += float(report["area"])
+	_expect(total_water_triangles > 0, "no global water union reached the four central chunks")
+	_expect(total_bank_triangles > 0, "no continuous bank geometry reached the four central chunks")
+	_expect(total_water_area > 20.0, "water union area is implausibly small")
+	_expect(total_bank_area > 1.0, "bank transition area is implausibly small")
+	_expect(height_calls > 0, "bank surface did not use the live terrain height source")
+	var left: Dictionary = RiverGeometrySource.build_chunk_surface(Vector2i(0, 0), CHUNK_SIZE, WORLD_RADIUS, 0.5, height_fn)
+	var right: Dictionary = RiverGeometrySource.build_chunk_surface(Vector2i(1, 0), CHUNK_SIZE, WORLD_RADIUS, 0.5, height_fn)
+	_expect(not (left["water"]["indices"] as PackedInt32Array).is_empty(), "left chunk has no water coverage")
+	_expect(not (right["water"]["indices"] as PackedInt32Array).is_empty(), "right chunk has no water coverage")
+	if get_root().has_method("quit"):
+		print("RIVER_GLOBAL_GEOMETRY_PASS water_triangles=", total_water_triangles, " bank_triangles=", total_bank_triangles, " water_area=", total_water_area, " bank_area=", total_bank_area)
+	quit(0)
+
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		push_error("RIVER_GLOBAL_GEOMETRY_FAIL: " + message)
+		quit(1)

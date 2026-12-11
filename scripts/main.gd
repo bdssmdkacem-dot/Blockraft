@@ -19,18 +19,9 @@ const SPAWN_SURFACE_Y := 5.0
 const SPAWN_CLEAR_MAX_Y := 80
 const SPAWN_CONTACT_EPSILON := 0.04
 const TERRAIN_SURFACE_KINDS := ["grass", "dirt", "stone", "rock", "sand", "gravel"]
-const ShorelineBankGenerator = preload("res://scripts/shoreline_bank_generator.gd")
-const WATER_EDGE_BULGE := 0.07
-const WATER_EDGE_CURVE_SEGMENTS := 16
-const WATER_BANK_CROSS_SEGMENTS := 6
-const WATER_BANK_GRID_SUBDIVISIONS := 8
-const WATER_BANK_SAND_WIDTH := 0.25
-const WATER_INTERIOR_EDGE_SEGMENTS := 2
+const RiverGeometrySource = preload("res://scripts/river_geometry_source.gd")
 
 var blocks: Dictionary = {}
-var _shoreline_bank_paths_cache: Array = []
-var _shoreline_bank_source_edge_count := 0
-var _shoreline_bank_paths_cache_valid := false
 var starter_forest_tree_bases: Array[Vector3i] = []
 var block_mesh := BoxMesh.new()
 var block_materials: Dictionary = {}
@@ -1068,36 +1059,18 @@ func _load_chunk(ck: Vector2i) -> void:
 					collision_face_count += _append_exposed_collision_faces(collision_faces, pos)
 				_append_exposed_render_faces(render_groups, pos, kind, x0, x0 + CHUNK_SIZE)
 				block_count += 1
-	# Build one chunk-owned bank surface. Adjacent cell patches are welded by
-	# exact quantized world-space position before either renderer or collider
-	# receives the mesh, so internal cell seams share indexed vertices.
-	var bank_generation_started_usec := Time.get_ticks_usec()
-	var bank_surface := _build_chunk_integrated_bank_surface(ck)
-	var bank_generation_usec := Time.get_ticks_usec() - bank_generation_started_usec
-	if not (bank_surface["indices"] as PackedInt32Array).is_empty():
-		var bank_group: Dictionary = render_groups.get("wet_silt", {
-			"vertices": PackedVector3Array(),
-			"normals": PackedVector3Array(),
-			"colors": PackedColorArray(),
-			"indices": PackedInt32Array()
-		})
-		var existing_bank_vertices: PackedVector3Array = bank_group["vertices"]
-		var existing_bank_normals: PackedVector3Array = bank_group["normals"]
-		var existing_bank_colors: PackedColorArray = bank_group["colors"]
-		var existing_bank_indices: PackedInt32Array = bank_group["indices"]
-		var bank_base_index := existing_bank_vertices.size()
-		var rebased_bank_indices := PackedInt32Array()
-		for bank_index in bank_surface["indices"]:
-			rebased_bank_indices.append(bank_base_index + int(bank_index))
-		bank_group["vertices"] = existing_bank_vertices + (bank_surface["vertices"] as PackedVector3Array)
-		bank_group["normals"] = existing_bank_normals + (bank_surface["normals"] as PackedVector3Array)
-		bank_group["colors"] = existing_bank_colors + (bank_surface["colors"] as PackedColorArray)
-		bank_group["indices"] = existing_bank_indices + rebased_bank_indices
-		render_groups["wet_silt"] = bank_group
-		var bank_vertices: PackedVector3Array = bank_surface["vertices"]
-		var bank_indices: PackedInt32Array = bank_surface["indices"]
-		var bank_triangle_count := _append_chunk_bank_collision(collision_faces, bank_surface)
-		print("RIVER_CHUNK_BANK_STITCH_PASS chunk=", root.name, " shared_vertices=", bank_vertices.size(), " triangles=", bank_triangle_count, " bank_generation_usec=", bank_generation_usec)
+	# One independent world-space field generates the complete water union and
+	# both banks before chunk ownership. The exact bank triangle stream below is
+	# shared by rendering and collision; water remains non-solid gameplay space.
+	var river_surface := RiverGeometrySource.build_chunk_surface(
+		ck, CHUNK_SIZE, WORLD_RADIUS, 0.5,
+		Callable(self, "_terrain_collision_height_at")
+	)
+	_append_generated_surface_group(render_groups, "water", river_surface["water"])
+	_append_generated_surface_group(render_groups, "wet_silt", river_surface["bank"])
+	var river_bank_faces := RiverGeometrySource.collision_faces_from_surface(river_surface["bank"])
+	collision_faces.append_array(river_bank_faces)
+	print("RIVER_GLOBAL_CHUNK_PASS chunk=", root.name, " water_triangles=", (river_surface["water"]["indices"] as PackedInt32Array).size() / 3, " bank_triangles=", (river_surface["bank"]["indices"] as PackedInt32Array).size() / 3)
 	var render_triangles := 0
 	var render_vertex_bytes := 0
 	var render_face_quads := 0
@@ -1266,213 +1239,6 @@ func _shoreline_is_water_sample(x: int, z: int) -> bool:
 	return str(blocks.get(water_pos, "")) == "water" and not blocks.has(water_pos + Vector3i.UP)
 
 
-func _water_surface_shoreline_edges() -> Array:
-	# Extract the bank centreline from the exact exposed curves used by the
-	# rendered water surface. Water and bank no longer maintain separate
-	# marching-squares and per-cell shoreline definitions.
-	var contour_edges: Array = []
-	var edge_corners: Array = [
-		[Vector2i(0, 0), Vector2i(0, 1)],
-		[Vector2i(0, 1), Vector2i(1, 1)],
-		[Vector2i(1, 1), Vector2i(1, 0)],
-		[Vector2i(1, 0), Vector2i(0, 0)]
-	]
-	var edge_neighbours: Array[Vector2i] = [
-		Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1)
-	]
-	for position_variant in blocks:
-		var water_position: Vector3i = position_variant
-		if str(blocks[water_position]) != "water":
-			continue
-		if blocks.has(water_position + Vector3i.UP):
-			continue
-		for edge_index in range(4):
-			var neighbour_offset: Vector2i = edge_neighbours[edge_index]
-			var neighbour := water_position + Vector3i(neighbour_offset.x, 0, neighbour_offset.y)
-			if str(blocks.get(neighbour, "")) == "water":
-				continue
-			var corner_a: Vector2i = edge_corners[edge_index][0]
-			var corner_b: Vector2i = edge_corners[edge_index][1]
-			var a := _water_surface_corner(Vector2i(water_position.x + corner_a.x, water_position.z + corner_a.y), water_position.y)
-			var b := _water_surface_corner(Vector2i(water_position.x + corner_b.x, water_position.z + corner_b.y), water_position.y)
-			var curve := _water_surface_edge_points(a, b, neighbour_offset, WATER_EDGE_BULGE, WATER_EDGE_CURVE_SEGMENTS)
-			var points := PackedVector2Array()
-			for curve_point in curve:
-				points.append(Vector2(curve_point.x, curve_point.z))
-			if points.size() >= 2:
-				contour_edges.append({
-					"points": points,
-					"landward": Vector2(neighbour_offset.x, neighbour_offset.y),
-					"water_cell": water_position
-				})
-	return contour_edges
-
-func _build_global_shoreline_bank_paths() -> Dictionary:
-	# The entire world contour is extracted once from the rendered water edges
-	# and joined before any chunk is built. The tessellator assigns each complete
-	# global triangle to one centroid-selected chunk; chunks never clip triangles
-	# or derive independent shorelines.
-	var shoreline_edges := _water_surface_shoreline_edges()
-	var global_paths := ShorelineBankGenerator.build_paths(shoreline_edges)
-	return {
-		"paths": global_paths,
-		"source_edge_count": shoreline_edges.size()
-	}
-
-func _build_chunk_integrated_bank_surface(chunk_key: Vector2i) -> Dictionary:
-	if not _shoreline_bank_paths_cache_valid:
-		var path_cache: Dictionary = _build_global_shoreline_bank_paths()
-		_shoreline_bank_paths_cache = path_cache.get("paths", [])
-		_shoreline_bank_source_edge_count = int(path_cache.get("source_edge_count", 0))
-		_shoreline_bank_paths_cache_valid = true
-	if _shoreline_bank_paths_cache.is_empty():
-		return {
-			"vertices": PackedVector3Array(),
-			"normals": PackedVector3Array(),
-			"colors": PackedColorArray(),
-			"indices": PackedInt32Array(),
-			"footprint_area": 0.0,
-			"surface_area_xz": 0.0,
-			"rejected_triangle_count": 0,
-			"discarded_sliver_count": 0,
-			"connected_path_count": 0,
-			"valid": true
-		}
-	var x0 := chunk_key.x * CHUNK_SIZE
-	var z0 := chunk_key.y * CHUNK_SIZE
-	var bank_transition_width := 0.08 + WATER_BANK_SAND_WIDTH
-	var bank_max_width := minf(bank_transition_width, 0.31)
-	return ShorelineBankGenerator.build_chunk_from_paths(
-		_shoreline_bank_paths_cache,
-		_shoreline_bank_source_edge_count,
-		Vector2i(x0, z0),
-		CHUNK_SIZE,
-		bank_max_width,
-		WATER_BANK_CROSS_SEGMENTS,
-		Callable(self, "_terrain_collision_height_at"),
-		Callable(self, "_shoreline_bank_color_at")
-	)
-
-
-func _append_chunk_bank_collision(faces: PackedVector3Array, bank_surface: Dictionary) -> int:
-	# Collision is emitted from the exact indexed mesh arrays assigned to the
-	# chunk renderer; there is no second surface reconstruction path.
-	var vertices: PackedVector3Array = bank_surface.get("vertices", PackedVector3Array())
-	var indices: PackedInt32Array = bank_surface.get("indices", PackedInt32Array())
-	var triangle_count := 0
-	for triangle_offset in range(0, indices.size(), 3):
-		var a: Vector3 = vertices[indices[triangle_offset]]
-		var b: Vector3 = vertices[indices[triangle_offset + 1]]
-		var c: Vector3 = vertices[indices[triangle_offset + 2]]
-		var triangle_normal := (b - a).cross(c - a)
-		# The renderer and collider must consume identical valid faces. A malformed
-		# face here is a generator contract violation, not something collision may
-		# silently discard while leaving it visible in the render index buffer.
-		assert(triangle_normal.length_squared() >= 0.00000000000001 and triangle_normal.y < -0.00000001, "Invalid bank triangle reached collision generation")
-		faces.append_array(PackedVector3Array([a, b, c]))
-		triangle_count += 1
-	return triangle_count
-
-
-func _water_surface_corner(corner: Vector2i, water_y: int) -> Vector3:
-	# Shared topology-aware rounding: every adjacent water cell and every chunk
-	# derives the exact same corner from the global four-cell neighbourhood.
-	var centroid := Vector2.ZERO
-	var samples := 0
-	for offset in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]:
-		var cell := Vector3i(corner.x + offset.x, water_y, corner.y + offset.y)
-		if str(blocks.get(cell, "")) != "water":
-			continue
-		centroid += Vector2(float(offset.x) + 0.5, float(offset.y) + 0.5)
-		samples += 1
-	var position := Vector2(float(corner.x), float(corner.y))
-	if samples > 0:
-		var inward := centroid / float(samples)
-		if inward.length_squared() > 0.0001:
-			# Keep a generous shared corner cut, then curve each exposed edge
-			# between these points. The shared cut prevents sharp tile tips;
-			# the edge curve removes the remaining straight stair-step contour.
-			var rounding := 0.48 if samples == 1 else (0.42 if samples == 2 else (0.34 if samples == 3 else 0.0))
-			position += inward.normalized() * rounding
-	return Vector3(position.x, float(water_y + 1), position.y)
-
-func _water_boundary_tangent(corner: Vector2i, edge_direction: Vector3, water_y: int) -> Vector3:
-	# Derive one deterministic tangent from the global four-cell water
-	# neighbourhood. Every water cell and every chunk therefore uses the same
-	# tangent at a shared contour corner instead of choosing a per-cell curve.
-	var inward := Vector2.ZERO
-	for offset in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]:
-		var cell := Vector3i(corner.x + offset.x, water_y, corner.y + offset.y)
-		if str(blocks.get(cell, "")) == "water":
-			inward += Vector2(float(offset.x) + 0.5, float(offset.y) + 0.5)
-	if inward.length_squared() < 0.0001:
-		return edge_direction.normalized()
-	inward = inward.normalized()
-	var tangent := Vector3(-inward.y, 0.0, inward.x).normalized()
-	if tangent.dot(edge_direction) < 0.0:
-		tangent = -tangent
-	return tangent
-
-func _water_surface_edge_points(a: Vector3, b: Vector3, landward_offset: Vector2i, bulge: float, segments: int) -> PackedVector3Array:
-	# Cubic Bezier samples share endpoint tangents computed from the global
-	# water occupancy field. Consecutive exposed edges meet with matching
-	# tangents, producing one visually continuous shoreline through cell and
-	# chunk boundaries. Interior edges remain exactly coincident and straight.
-	var offset := Vector3(float(landward_offset.x), 0.0, float(landward_offset.y))
-	if offset.length_squared() > 0.0001:
-		offset = offset.normalized()
-	# Interior water-to-water edges must stay exactly linear: both adjacent
-	# cells emit the same shared seam even when built by different chunks.
-	if bulge <= 0.0001:
-		var straight_points := PackedVector3Array()
-		var straight_segments := maxi(segments, 1)
-		for straight_index in range(straight_segments + 1):
-			straight_points.append(a.lerp(b, float(straight_index) / float(straight_segments)))
-		return straight_points
-	var edge_direction := (b - a).normalized()
-	var corner_a := Vector2i(roundi(a.x), roundi(a.z))
-	var corner_b := Vector2i(roundi(b.x), roundi(b.z))
-	var water_y := roundi(a.y - 1.0)
-	var tangent_a := _water_boundary_tangent(corner_a, edge_direction, water_y)
-	var tangent_b := _water_boundary_tangent(corner_b, edge_direction, water_y)
-	var handle := a.distance_to(b) * 0.28
-	var control_a := a + tangent_a * handle + offset * bulge
-	var control_b := b - tangent_b * handle + offset * bulge
-	var segment_count := maxi(segments, 1)
-	var points := PackedVector3Array()
-	for point_index in range(segment_count + 1):
-		var t := float(point_index) / float(segment_count)
-		var inverse_t := 1.0 - t
-		var point := a * (inverse_t * inverse_t * inverse_t) + control_a * (3.0 * inverse_t * inverse_t * t) + control_b * (3.0 * inverse_t * t * t) + b * (t * t * t)
-		points.append(point)
-	return points
-
-func _water_surface_polygon(pos: Vector3i) -> PackedVector3Array:
-	var corners := [
-		_water_surface_corner(Vector2i(pos.x, pos.z), pos.y),
-		_water_surface_corner(Vector2i(pos.x, pos.z + 1), pos.y),
-		_water_surface_corner(Vector2i(pos.x + 1, pos.z + 1), pos.y),
-		_water_surface_corner(Vector2i(pos.x + 1, pos.z), pos.y)
-	]
-	# Corner order: west, south, east, north. A wet neighbour keeps the shared
-	# edge straight and identical in both chunks; an exposed shoreline edge is
-	# a shared tangent-matched cubic curve.
-	var edge_neighbours := [Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1)]
-	var polygon := PackedVector3Array()
-	for edge_index in range(4):
-		var next_index := (edge_index + 1) % 4
-		var neighbour_offset: Vector2i = edge_neighbours[edge_index]
-		var neighbour := pos + Vector3i(neighbour_offset.x, 0, neighbour_offset.y)
-		var exposed := str(blocks.get(neighbour, "")) != "water"
-		var edge_bulge := WATER_EDGE_BULGE if exposed else 0.0
-		var segments := WATER_EDGE_CURVE_SEGMENTS if exposed else WATER_INTERIOR_EDGE_SEGMENTS
-		var edge_points := _water_surface_edge_points(corners[edge_index], corners[next_index], neighbour_offset, edge_bulge, segments)
-		# The next edge contributes its own starting corner; omit this edge's
-		# final endpoint so every polygon vertex appears exactly once.
-		for point_index in range(edge_points.size() - 1):
-			polygon.append(edge_points[point_index])
-	return polygon
-
 func _column_has_water_at_or_above(x: int, z: int, from_y: int) -> bool:
 	# Water is filled upward to y=2. A lower bank block can face a wet column
 	# even when there is no water voxel at that exact block height.
@@ -1544,6 +1310,30 @@ func _get_or_create_owned_surface_group(groups: Dictionary, group_name: String) 
 		groups[group_name] = _new_owned_surface_group()
 	return groups[group_name]
 
+func _append_generated_surface_group(groups: Dictionary, kind: String, source: Dictionary) -> void:
+	var source_vertices: PackedVector3Array = source.get("vertices", PackedVector3Array())
+	var source_normals: PackedVector3Array = source.get("normals", PackedVector3Array())
+	var source_colors: PackedColorArray = source.get("colors", PackedColorArray())
+	var source_indices: PackedInt32Array = source.get("indices", PackedInt32Array())
+	if source_indices.is_empty():
+		return
+	var group: Dictionary = _get_or_create_owned_surface_group(groups, kind)
+	var vertices: PackedVector3Array = group["vertices"]
+	var normals: PackedVector3Array = group["normals"]
+	var colors: PackedColorArray = group["colors"]
+	var indices: PackedInt32Array = group["indices"]
+	var base := vertices.size()
+	vertices.append_array(source_vertices)
+	normals.append_array(source_normals)
+	colors.append_array(source_colors)
+	for index in source_indices:
+		indices.append(base + int(index))
+	group["vertices"] = vertices
+	group["normals"] = normals
+	group["colors"] = colors
+	group["indices"] = indices
+	groups[kind] = group
+
 func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: String, chunk_min_x: int = -2147483648, chunk_max_x: int = 2147483647) -> void:
 	var group: Dictionary = _get_or_create_owned_surface_group(groups, kind)
 	var vertices: PackedVector3Array = group["vertices"]
@@ -1553,62 +1343,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 	var x := float(pos.x)
 	var y := float(pos.y)
 	var z := float(pos.z)
-	# Emit one exact quad for every exposed water cell. A previous X-run merger
-	# could suppress a cell based on a neighbour outside the current chunk and
-	# made narrow diagonal channels vulnerable to visible gaps at run boundaries.
-	# Per-cell quads share identical edge coordinates, normals and tint, so they
-	# render as one uninterrupted surface while remaining independently owned
-	# by the chunk containing each water cell.
 	if kind == "water":
-		if blocks.has(pos + Vector3i(0, 1, 0)):
-			return
-		var water_boundary := _water_surface_polygon(pos)
-		if water_boundary.size() < 4:
-			return
-		# Triangulate the actual curved outline instead of assuming every
-		# per-cell boundary is convex enough for a centre fan. Concave shoreline
-		# corners can otherwise invert individual fan wedges as tessellation rises.
-		var water_vertices := water_boundary
-		var water_polygon_2d := PackedVector2Array()
-		for boundary_point in water_boundary:
-			water_polygon_2d.append(Vector2(boundary_point.x, boundary_point.z))
-		var local_triangles := Geometry2D.triangulate_polygon(water_polygon_2d)
-		if local_triangles.size() < 3:
-			return
-		var water_tint := Color("#1d5366").lerp(Color("#367d83"), 0.16)
-		# All water cells in a chunk contribute to one indexed surface. Shared
-		# interior-edge samples are welded by global position, so adjacent cell
-		# polygons become a connected topology rather than overlapping islands.
-		var water_vertex_lookup: Dictionary = group.get("water_vertex_lookup", {})
-		var water_vertex_indices := PackedInt32Array()
-		for water_vertex in water_vertices:
-			var water_key := Vector3i(roundi(water_vertex.x * 100000.0), roundi(water_vertex.y * 100000.0), roundi(water_vertex.z * 100000.0))
-			if not water_vertex_lookup.has(water_key):
-				water_vertex_lookup[water_key] = vertices.size()
-				vertices.append(water_vertex)
-				normals.append(Vector3.UP)
-				colors.append(water_tint)
-			water_vertex_indices.append(int(water_vertex_lookup[water_key]))
-		for triangle_index in range(0, local_triangles.size(), 3):
-			var ia := int(local_triangles[triangle_index])
-			var ib := int(local_triangles[triangle_index + 1])
-			var ic := int(local_triangles[triangle_index + 2])
-			var geometric_normal := (water_vertices[ib] - water_vertices[ia]).cross(water_vertices[ic] - water_vertices[ia])
-			# Reject only numerically degenerate faces; polygon coverage is
-			# independently checked by the water-surface acceptance test.
-			if geometric_normal.length_squared() < 0.0000000001:
-				continue
-			if geometric_normal.dot(Vector3.UP) > 0.0:
-				var swap_index := ib
-				ib = ic
-				ic = swap_index
-			indices.append_array(PackedInt32Array([water_vertex_indices[ia], water_vertex_indices[ib], water_vertex_indices[ic]]))
-		group["vertices"] = vertices
-		group["normals"] = normals
-		group["colors"] = colors
-		group["indices"] = indices
-		group["water_vertex_lookup"] = water_vertex_lookup
-		groups[kind] = group
 		return
 	var terrain_column := Vector2i(pos.x, pos.z)
 	var smooth_surface := kind in TERRAIN_SURFACE_KINDS and terrain_surface_heights.has(terrain_column) and is_equal_approx(float(terrain_surface_heights[terrain_column]), y + 1.0)
