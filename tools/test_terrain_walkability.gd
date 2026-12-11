@@ -270,9 +270,9 @@ func _run() -> void:
 	var terrain_height_callback := Callable(game, "_terrain_collision_height_at")
 	for chunk_key in geometry_chunk_keys:
 		var build_started := Time.get_ticks_usec()
-		var generated: Dictionary = RiverGeometrySource.build_chunk_surface(chunk_key, 16, 56, 0.5, terrain_height_callback)
+		var generated: Dictionary = RiverGeometrySource.build_chunk_surface(chunk_key, 16, 56, 0.25, terrain_height_callback)
 		geometry_build_samples_usec.append(Time.get_ticks_usec() - build_started)
-		var repeated: Dictionary = RiverGeometrySource.build_chunk_surface(chunk_key, 16, 56, 0.5, terrain_height_callback)
+		var repeated: Dictionary = RiverGeometrySource.build_chunk_surface(chunk_key, 16, 56, 0.25, terrain_height_callback)
 		for material_key in ["water", "bank"]:
 			var surface: Dictionary = generated[material_key]
 			var report: Dictionary = RiverGeometrySource.triangle_report(surface)
@@ -314,8 +314,8 @@ func _run() -> void:
 
 	# Chunk ownership is derived from a globally aligned lattice. Compare the
 	# exact triangle/plane intersections on both sides of two adjacent seams.
-	var left_chunk: Dictionary = RiverGeometrySource.build_chunk_surface(Vector2i(-1, 0), 16, 56, 0.5, terrain_height_callback)
-	var right_chunk: Dictionary = RiverGeometrySource.build_chunk_surface(Vector2i(0, 0), 16, 56, 0.5, terrain_height_callback)
+	var left_chunk: Dictionary = RiverGeometrySource.build_chunk_surface(Vector2i(-1, 0), 16, 56, 0.25, terrain_height_callback)
+	var right_chunk: Dictionary = RiverGeometrySource.build_chunk_surface(Vector2i(0, 0), 16, 56, 0.25, terrain_height_callback)
 	for material_key in ["water", "bank"]:
 		var left_surface: Dictionary = left_chunk[material_key]
 		var right_surface: Dictionary = right_chunk[material_key]
