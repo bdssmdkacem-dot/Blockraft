@@ -675,7 +675,24 @@ func _run() -> void:
 			var second_mesh: Dictionary = game.call("_build_chunk_integrated_bank_surface", neighbour_key)
 			var boundary_coordinate := float((chunk_key.x + 1) * 16) if neighbour_offset.x != 0 else float((chunk_key.y + 1) * 16)
 			var use_x_axis: bool = neighbour_offset.y != 0
-			var reference_intervals := _bank_mesh_boundary_intervals(reference_vertices, reference_indices, boundary_coordinate, use_x_axis)
+			# A boundary-plane interval is owned by the row/column containing
+			# its triangle centroid on the other axis. Filter the global reference
+			# to that same orthogonal chunk strip before comparing the pair.
+			var reference_pair_indices := PackedInt32Array()
+			var expected_other_chunk := chunk_key.y if neighbour_offset.x != 0 else chunk_key.x
+			for reference_triangle_offset in range(0, reference_indices.size(), 3):
+				var reference_a: Vector3 = reference_vertices[reference_indices[reference_triangle_offset]]
+				var reference_b: Vector3 = reference_vertices[reference_indices[reference_triangle_offset + 1]]
+				var reference_c: Vector3 = reference_vertices[reference_indices[reference_triangle_offset + 2]]
+				var centroid_other := (reference_a.z + reference_b.z + reference_c.z) / 3.0 if neighbour_offset.x != 0 else (reference_a.x + reference_b.x + reference_c.x) / 3.0
+				if floori(centroid_other / 16.0) != expected_other_chunk:
+					continue
+				reference_pair_indices.append_array(PackedInt32Array([
+					reference_indices[reference_triangle_offset],
+					reference_indices[reference_triangle_offset + 1],
+					reference_indices[reference_triangle_offset + 2]
+				]))
+			var reference_intervals := _bank_mesh_boundary_intervals(reference_vertices, reference_pair_indices, boundary_coordinate, use_x_axis)
 			if reference_intervals.is_empty():
 				continue
 			var first_vertices: PackedVector3Array = first_mesh.get("vertices", PackedVector3Array())
