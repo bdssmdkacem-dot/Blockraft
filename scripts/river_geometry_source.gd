@@ -125,23 +125,46 @@ static func build_chunk_surface(chunk_key: Vector2i, chunk_size: int, world_radi
 	var gz0 := floori(float(min_z) / sample_step)
 	var gx1 := ceili(float(max_x) / sample_step)
 	var gz1 := ceili(float(max_z) / sample_step)
-	for gx in range(gx0, gx1):
-		for gz in range(gz0, gz1):
-			var x0 := float(gx) * sample_step
-			var z0 := float(gz) * sample_step
-			var x1 := x0 + sample_step
+	# Cache each globally aligned lattice vertex once. Adjacent cells share the
+	# exact same field sample, reducing SDF evaluations by roughly four times.
+	var grid_width := gx1 - gx0 + 1
+	var grid_height := gz1 - gz0 + 1
+	var field_values := PackedFloat32Array()
+	field_values.resize(grid_width * grid_height)
+	for grid_x in range(grid_width):
+		var world_x := float(gx0 + grid_x) * sample_step
+		for grid_z in range(grid_height):
+			var world_z := float(gz0 + grid_z) * sample_step
+			field_values[grid_x * grid_height + grid_z] = signed_distance_to_water_union(world_x, world_z, float(world_radius))
+	for grid_x in range(grid_width - 1):
+		var x0 := float(gx0 + grid_x) * sample_step
+		var x1 := x0 + sample_step
+		for grid_z in range(grid_height - 1):
+			var z0 := float(gz0 + grid_z) * sample_step
 			var z1 := z0 + sample_step
-			var p00 := Vector3(x0, z0, signed_distance_to_water_union(x0, z0, float(world_radius)))
-			var p10 := Vector3(x1, z0, signed_distance_to_water_union(x1, z0, float(world_radius)))
-			var p11 := Vector3(x1, z1, signed_distance_to_water_union(x1, z1, float(world_radius)))
-			var p01 := Vector3(x0, z1, signed_distance_to_water_union(x0, z1, float(world_radius)))
+			var field_index := grid_x * grid_height + grid_z
+			var p00 := Vector3(x0, z0, field_values[field_index])
+			var p10 := Vector3(x1, z0, field_values[field_index + grid_height])
+			var p11 := Vector3(x1, z1, field_values[field_index + grid_height + 1])
+			var p01 := Vector3(x0, z1, field_values[field_index + 1])
 			for triangle in [[p00, p10, p11], [p00, p11, p01]]:
-				var source: Array[Vector3] = [triangle[0], triangle[1], triangle[2]]
-				var water_polygon := _clip_polygon_by_distance(source, 0.0, true)
-				_append_polygon_triangles(water, water_polygon, "water", terrain_height)
-				var bank_polygon := _clip_polygon_by_distance(source, BANK_WIDTH, true)
-				bank_polygon = _clip_polygon_by_distance(bank_polygon, 0.0, false)
-				_append_polygon_triangles(bank, bank_polygon, "wet_silt", terrain_height)
+				var p0: Vector3 = triangle[0]
+				var p1: Vector3 = triangle[1]
+				var p2: Vector3 = triangle[2]
+				var triangle_min := minf(p0.z, minf(p1.z, p2.z))
+				var triangle_max := maxf(p0.z, maxf(p1.z, p2.z))
+				if triangle_min > BANK_WIDTH:
+					continue
+				var source: Array[Vector3] = [p0, p1, p2]
+				if triangle_min <= 0.0:
+					var water_polygon := source if triangle_max <= 0.0 else _clip_polygon_by_distance(source, 0.0, true)
+					_append_polygon_triangles(water, water_polygon, "water", terrain_height)
+				if triangle_min <= BANK_WIDTH and triangle_max >= 0.0:
+					var bank_polygon: Array[Vector3] = source
+					if triangle_min < 0.0 or triangle_max > BANK_WIDTH:
+						bank_polygon = _clip_polygon_by_distance(bank_polygon, BANK_WIDTH, true)
+						bank_polygon = _clip_polygon_by_distance(bank_polygon, 0.0, false)
+					_append_polygon_triangles(bank, bank_polygon, "wet_silt", terrain_height)
 	return {"water": water, "bank": bank}
 
 static func collision_faces_from_surface(surface: Dictionary) -> PackedVector3Array:
