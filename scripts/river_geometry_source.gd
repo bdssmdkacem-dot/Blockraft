@@ -70,9 +70,9 @@ static func _append_polygon_triangles(surface: Dictionary, polygon: Array[Vector
 		var points := [p0, p1, p2]
 		var world_points: Array[Vector3] = []
 		for point in points:
-			var world_x := point.x
-			var world_z := point.y
-			var distance := point.z
+			var world_x: float = point.x
+			var world_z: float = point.y
+			var distance: float = point.z
 			var world_y := WATER_LEVEL
 			if material_kind == "wet_silt":
 				var target_height := float(terrain_height.call(world_x, world_z))
