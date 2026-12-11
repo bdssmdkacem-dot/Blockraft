@@ -1457,28 +1457,26 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	var terrain_column := Vector2i(pos.x, pos.z)
 	var smooth_surface := kind in TERRAIN_SURFACE_KINDS and terrain_surface_heights.has(terrain_column) and is_equal_approx(float(terrain_surface_heights[terrain_column]), y + 1.0)
 
-	# The chunk-level stitched bank mesh replaces the natural ground top face.
-	# Vertical cell faces against the analytic water union are not collision
-	# surfaces. The continuous bank triangles below are the sole shoreline ramp.
-	if not blocks.has(pos + Vector3i(1, 0, 0)):
+	# Cell side faces are not allowed to recreate the old voxel shoreline wall.
+	# Only retain vertical terrain collision outside the global water/bank field.
+	if not blocks.has(pos + Vector3i(1, 0, 0)) and RiverGeometrySource.signed_distance_to_water_union(x + 1.0, z + 0.5, float(WORLD_RADIUS)) > 0.34:
 		_append_surface_aware_collision_quad(faces, Vector3(x + 1, y, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(-1, 0, 0)):
+	if not blocks.has(pos + Vector3i(-1, 0, 0)) and RiverGeometrySource.signed_distance_to_water_union(x, z + 0.5, float(WORLD_RADIUS)) > 0.34:
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y, z + 1), Vector3(x, y + 1, z + 1), Vector3(x, y + 1, z), smooth_surface, y)
 		count += 1
-	# Keep the terrain's collision-backed top beneath the shoreline ribbon.
-	# The ribbon is a narrow transition overlay and must not create holes where
-	# its footprint stops inside a voxel column.
+	# Preserve horizontal ground collision and the river floor. The continuous
+	# bank triangles are appended from the same indexed payload as the renderer.
 	if not blocks.has(pos + Vector3i(0, 1, 0)) or str(blocks.get(pos + Vector3i(0, 1, 0), "")) == "water":
 		_append_surface_aware_collision_quad(faces, Vector3(x, y + 1, z), Vector3(x, y + 1, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y + 1, z), smooth_surface, y)
 		count += 1
 	if not blocks.has(pos + Vector3i(0, -1, 0)) or str(blocks.get(pos + Vector3i(0, -1, 0), "")) == "water":
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x + 1, y, z), Vector3(x + 1, y, z + 1), Vector3(x, y, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(0, 0, 1)):
+	if not blocks.has(pos + Vector3i(0, 0, 1)) and RiverGeometrySource.signed_distance_to_water_union(x + 0.5, z + 1.0, float(WORLD_RADIUS)) > 0.34:
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z + 1), Vector3(x + 1, y, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x, y + 1, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(0, 0, -1)):
+	if not blocks.has(pos + Vector3i(0, 0, -1)) and RiverGeometrySource.signed_distance_to_water_union(x + 0.5, z, float(WORLD_RADIUS)) > 0.34:
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y + 1, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y, z), smooth_surface, y)
 		count += 1
 	return count
