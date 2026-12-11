@@ -268,37 +268,21 @@ func _run_checks() -> void:
         return
     print("TERRAIN_SMOOTH_MESH_PASS: cached surface columns=", surface_cache.size(), " shared corners=", corner_cache.size(), " fractional slope corners=", fractional_terrain_corners, " blended shoreline corners=", blended_shore_corners.size(), " water columns=", water_surface_columns.size(), " flat water top vertices=", flat_water_top_vertices)
 
-    # Regression: a lower exposed water surface beside a taller water column
-    # must not be culled merely because the neighbouring cell also contains water.
+    # Water voxels remain semantic gameplay data only. They must never emit
+    # their own render polygons; the global world-space source owns all water.
     var stepped_water_probe := Vector3i(1000, 2, 1000)
     var old_stepped_water_probe: Variant = scene.blocks.get(stepped_water_probe, null)
-    var old_left_water: Variant = scene.blocks.get(stepped_water_probe + Vector3i.LEFT, null)
-    var old_left_water_top: Variant = scene.blocks.get(stepped_water_probe + Vector3i.LEFT + Vector3i.UP, null)
     scene.blocks[stepped_water_probe] = "water"
-    scene.blocks[stepped_water_probe + Vector3i.LEFT] = "water"
-    scene.blocks[stepped_water_probe + Vector3i.LEFT + Vector3i.UP] = "water"
     var exposed_water_groups: Dictionary = {}
     scene.call("_append_exposed_render_faces", exposed_water_groups, stepped_water_probe, "water")
-    var exposed_water_group: Dictionary = exposed_water_groups.get("water", {})
-    var exposed_water_vertices: PackedVector3Array = exposed_water_group.get("vertices", PackedVector3Array())
-    var exposed_water_boundary: PackedVector3Array = scene.call("_water_surface_polygon", stepped_water_probe)
-    if exposed_water_vertices.size() != exposed_water_boundary.size() or exposed_water_boundary.size() < 11:
-        _fail("lower water surface lost its curved perimeter beside a taller water column: boundary=%d vertices=%d" % [exposed_water_boundary.size(), exposed_water_vertices.size()], 85)
+    if not exposed_water_groups.is_empty():
+        _fail("semantic water voxel still emitted per-cell render geometry", 85)
         return
-    var rounded_water_vertex_count := 0
-    for water_vertex in exposed_water_vertices:
-        if not is_equal_approx(water_vertex.x, roundf(water_vertex.x)) or not is_equal_approx(water_vertex.z, roundf(water_vertex.z)):
-            rounded_water_vertex_count += 1
-    if rounded_water_vertex_count < 4:
-        _fail("water perimeter did not create enough sub-cell contour vertices: %d" % rounded_water_vertex_count, 55)
-        return
-    if old_stepped_water_probe == null: scene.blocks.erase(stepped_water_probe)
-    else: scene.blocks[stepped_water_probe] = old_stepped_water_probe
-    if old_left_water == null: scene.blocks.erase(stepped_water_probe + Vector3i.LEFT)
-    else: scene.blocks[stepped_water_probe + Vector3i.LEFT] = old_left_water
-    if old_left_water_top == null: scene.blocks.erase(stepped_water_probe + Vector3i.LEFT + Vector3i.UP)
-    else: scene.blocks[stepped_water_probe + Vector3i.LEFT + Vector3i.UP] = old_left_water_top
-    print("WATER_EXPOSED_TOP_REGRESSION_PASS: stepped water columns retain exposed lower top surfaces")
+    if old_stepped_water_probe == null:
+        scene.blocks.erase(stepped_water_probe)
+    else:
+        scene.blocks[stepped_water_probe] = old_stepped_water_probe
+    print("WATER_CELL_RENDER_REMOVAL_PASS semantic_blocks_only=true")
 
     # The generated river must contain a genuinely 4-connected two-dimensional
     # water region; diagonal corner-touching cells do not count as a continuous
@@ -626,47 +610,20 @@ func _run_checks() -> void:
     else:
         scene.blocks[face_test_neighbor] = old_neighbor
     print("CULLED_SURFACE_MESH_ACCEPTANCE_PASS: two adjacent blocks emit ten boundary quads, with the shared face removed")
-    # A single water cell produces a curved 32-point shoreline. Polygon
-    # triangulation may omit negligible collinear slivers, but every emitted
-    # face must be non-degenerate, outward-wound, and collectively cover the
-    # source polygon area within a tight tolerance.
-    var water_test_origin := Vector3i(1000, 100, 1000)
-    var old_water_test: Variant = scene.blocks.get(water_test_origin, null)
-    scene.blocks[water_test_origin] = "water"
-    var water_test_groups: Dictionary = {}
-    scene.call("_append_exposed_render_faces", water_test_groups, water_test_origin, "water")
-    var water_test_group: Dictionary = water_test_groups["water"]
-    var water_test_vertices: PackedVector3Array = water_test_group["vertices"]
-    var water_test_normals: PackedVector3Array = water_test_group["normals"]
-    var water_test_indices: PackedInt32Array = water_test_group["indices"]
-    var water_test_boundary: PackedVector3Array = scene.call("_water_surface_polygon", water_test_origin)
-    if water_test_boundary.size() != 64 or water_test_vertices.size() != water_test_boundary.size() or water_test_normals.size() != water_test_vertices.size() or water_test_indices.size() < (water_test_boundary.size() - 2) * 3 - 3 or water_test_indices.size() % 3 != 0:
-        _fail("isolated water surface must retain its curved perimeter and nearly complete polygon triangulation: boundary=%d vertices=%d normals=%d indices=%d" % [water_test_boundary.size(), water_test_vertices.size(), water_test_normals.size(), water_test_indices.size()], 68)
+    # Independently validate a real global water mesh, not a polygon rebuilt
+    # from one voxel. The source field and chunk lattice must produce valid,
+    # level, deterministic water triangles in the live river region.
+    var global_water_chunk: Dictionary = RiverGeometrySource.build_chunk_surface(Vector2i(0, 0), 16, 56, 0.25, Callable(scene, "_terrain_collision_height_at"))
+    var global_water_surface: Dictionary = global_water_chunk["water"]
+    var global_water_report: Dictionary = RiverGeometrySource.triangle_report(global_water_surface)
+    if int(global_water_report["triangles"]) < 20 or int(global_water_report["degenerate"]) != 0 or int(global_water_report["inverted"]) != 0:
+        _fail("global water surface is empty, degenerate or inverted: %s" % str(global_water_report), 68)
         return
-    var polygon_area := 0.0
-    for point_index in range(water_test_boundary.size()):
-        var current: Vector3 = water_test_boundary[point_index]
-        var next: Vector3 = water_test_boundary[(point_index + 1) % water_test_boundary.size()]
-        polygon_area += current.x * next.z - next.x * current.z
-    polygon_area = absf(polygon_area) * 0.5
-    var triangle_area := 0.0
-    for index_offset in range(0, water_test_indices.size(), 3):
-        var ia := water_test_indices[index_offset]
-        var ib := water_test_indices[index_offset + 1]
-        var ic := water_test_indices[index_offset + 2]
-        var geometric_normal := (water_test_vertices[ib] - water_test_vertices[ia]).cross(water_test_vertices[ic] - water_test_vertices[ia])
-        if geometric_normal.length_squared() < 0.0000000001 or geometric_normal.normalized().dot(water_test_normals[ia]) > -0.99:
-            _fail("water polygon emitted a degenerate or inward-facing triangle", 69)
+    for global_water_vertex in global_water_surface["vertices"]:
+        if not is_equal_approx(global_water_vertex.y, 3.0):
+            _fail("global water surface is not level at y=3.0: %s" % str(global_water_vertex), 69)
             return
-        triangle_area += geometric_normal.length() * 0.5
-    if absf(triangle_area - polygon_area) > maxf(0.001, polygon_area * 0.002):
-        _fail("water polygon triangulation does not cover its curved perimeter: polygon_area=%.5f triangle_area=%.5f" % [polygon_area, triangle_area], 70)
-        return
-    if old_water_test == null:
-        scene.blocks.erase(water_test_origin)
-    else:
-        scene.blocks[water_test_origin] = old_water_test
-    print("WATER_POLYGON_TRIANGULATION_PASS: curved water perimeter is fully covered by non-degenerate polygon triangles")
+    print("GLOBAL_WATER_TRIANGULATION_PASS triangles=", global_water_report["triangles"], " area=", global_water_report["area"])
 
     # Chunk rendering should use a handful of draw batches and one static collision
     # shape, not hundreds of physics bodies for individual voxel blocks.
