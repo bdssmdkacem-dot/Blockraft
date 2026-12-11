@@ -110,6 +110,7 @@ static func _empty_surface() -> Dictionary:
 		"indices": PackedInt32Array()
 	}
 
+## Returns the two non-overlapping clipped surfaces for one deterministic chunk.
 static func build_chunk_surface(chunk_key: Vector2i, chunk_size: int, world_radius: int, sample_step: float, terrain_height: Callable) -> Dictionary:
 	assert(sample_step > 0.0 and is_finite(sample_step))
 	var water := _empty_surface()
