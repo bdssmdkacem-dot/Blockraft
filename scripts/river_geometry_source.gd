@@ -104,8 +104,8 @@ static func _append_polygon_triangles(surface: Dictionary, polygon: Array[Vector
 				var wet_to_sand := smoothstep(0.08, 0.58, blend)
 				var sand_to_grass := smoothstep(0.48, 1.0, blend)
 				var color_point: Vector3 = world_points[vertex_index]
-				var color_noise := (sin(color_point.x * 0.83 + color_point.z * 0.37) + cos(color_point.z * 0.71 - color_point.x * 0.19)) * 0.025
-				color = Color("#607a71").lerp(Color("#968767"), wet_to_sand)
+				var color_noise := (sin(color_point.x * 0.83 + color_point.z * 0.37) + cos(color_point.z * 0.71 - color_point.x * 0.19)) * 0.012
+				color = Color("#526d66").lerp(Color("#786f5b"), wet_to_sand)
 				color = color.lerp(Color("#426b45"), sand_to_grass * 0.68)
 				color = color.lightened(color_noise)
 			colors.append(color)
