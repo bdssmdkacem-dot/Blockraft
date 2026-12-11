@@ -1063,7 +1063,7 @@ func _load_chunk(ck: Vector2i) -> void:
 	# both banks before chunk ownership. The exact bank triangle stream below is
 	# shared by rendering and collision; water remains non-solid gameplay space.
 	var river_surface := RiverGeometrySource.build_chunk_surface(
-		ck, CHUNK_SIZE, WORLD_RADIUS, 0.5,
+		ck, CHUNK_SIZE, WORLD_RADIUS, 0.25,
 		Callable(self, "_terrain_collision_height_at")
 	)
 	_append_generated_surface_group(render_groups, "water", river_surface["water"])
