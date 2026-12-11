@@ -1060,8 +1060,8 @@ func _load_chunk(ck: Vector2i) -> void:
 				_append_exposed_render_faces(render_groups, pos, kind, x0, x0 + CHUNK_SIZE)
 				block_count += 1
 	# One independent world-space field generates the complete water union and
-	# narrow wet-silt/grass transition before chunk ownership. The exact bank
-	# triangle stream below is shared by rendering and collision; water is non-solid.
+	# terrain-matched 3.25-unit wet-silt/grass transition before chunk ownership.
+	# The exact bank triangle stream is shared by rendering and collision.
 	var river_surface := RiverGeometrySource.build_chunk_surface(
 		ck, CHUNK_SIZE, WORLD_RADIUS, 0.25,
 		Callable(self, "_terrain_collision_height_at")
