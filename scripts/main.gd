@@ -1280,11 +1280,8 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		# The old voxel retaining walls are not part of the river surface.
 		# Suppress any vertical terrain face intersecting the analytic water/bank
 		# envelope; the global ribbon is the only visible shoreline transition.
-		if kind in TERRAIN_SURFACE_KINDS and absf(normal.y) < 0.5:
-			var face_center_x := (a.x + b.x + c.x + d.x) * 0.25
-			var face_center_z := (a.z + b.z + c.z + d.z) * 0.25
-			if RiverGeometrySource.signed_distance_to_water_union(face_center_x, face_center_z, float(WORLD_RADIUS)) <= 0.34:
-				continue
+		if kind in TERRAIN_SURFACE_KINDS and absf(normal.y) < 0.5 and not _river_face_is_outside_bank(a, b, c, d):
+			continue
 		# Render water as a continuous horizontal surface. Its exposed voxel side
 		# walls created dark, jagged blue cliffs along every shoreline step; the
 		# underlying water voxels and terrain collision remain unchanged.
@@ -1448,6 +1445,15 @@ func _build_chunk_surface_meshes(parent: Node3D, render_groups: Dictionary) -> v
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(instance)
 
+func _river_face_is_outside_bank(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> bool:
+	# Sample both horizontal endpoints and the midpoint. A one-metre voxel wall
+	# is removed as a whole whenever any part enters the global water/bank field.
+	var samples: Array[Vector3] = [a, b, c, d, (a + c) * 0.5]
+	for point in samples:
+		if RiverGeometrySource.signed_distance_to_water_union(point.x, point.z, float(WORLD_RADIUS)) <= 0.34:
+			return false
+	return true
+
 func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -> int:
 	var x := float(pos.x)
 	var y := float(pos.y)
@@ -1459,10 +1465,10 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 
 	# Cell side faces are not allowed to recreate the old voxel shoreline wall.
 	# Only retain vertical terrain collision outside the global water/bank field.
-	if not blocks.has(pos + Vector3i(1, 0, 0)) and RiverGeometrySource.signed_distance_to_water_union(x + 1.0, z + 0.5, float(WORLD_RADIUS)) > 0.34:
+	if not blocks.has(pos + Vector3i(1, 0, 0)) and _river_face_is_outside_bank(Vector3(x + 1, y, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y, z + 1)):
 		_append_surface_aware_collision_quad(faces, Vector3(x + 1, y, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(-1, 0, 0)) and RiverGeometrySource.signed_distance_to_water_union(x, z + 0.5, float(WORLD_RADIUS)) > 0.34:
+	if not blocks.has(pos + Vector3i(-1, 0, 0)) and _river_face_is_outside_bank(Vector3(x, y, z), Vector3(x, y, z + 1), Vector3(x, y + 1, z + 1), Vector3(x, y + 1, z)):
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y, z + 1), Vector3(x, y + 1, z + 1), Vector3(x, y + 1, z), smooth_surface, y)
 		count += 1
 	# Preserve horizontal ground collision and the river floor. The continuous
@@ -1473,10 +1479,10 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	if not blocks.has(pos + Vector3i(0, -1, 0)) or str(blocks.get(pos + Vector3i(0, -1, 0), "")) == "water":
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x + 1, y, z), Vector3(x + 1, y, z + 1), Vector3(x, y, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(0, 0, 1)) and RiverGeometrySource.signed_distance_to_water_union(x + 0.5, z + 1.0, float(WORLD_RADIUS)) > 0.34:
+	if not blocks.has(pos + Vector3i(0, 0, 1)) and _river_face_is_outside_bank(Vector3(x, y, z + 1), Vector3(x + 1, y, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x, y + 1, z + 1)):
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z + 1), Vector3(x + 1, y, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x, y + 1, z + 1), smooth_surface, y)
 		count += 1
-	if not blocks.has(pos + Vector3i(0, 0, -1)) and RiverGeometrySource.signed_distance_to_water_union(x + 0.5, z, float(WORLD_RADIUS)) > 0.34:
+	if not blocks.has(pos + Vector3i(0, 0, -1)) and _river_face_is_outside_bank(Vector3(x, y, z), Vector3(x, y + 1, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y, z)):
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y + 1, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y, z), smooth_surface, y)
 		count += 1
 	return count
