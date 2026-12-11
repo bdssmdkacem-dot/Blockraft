@@ -1309,8 +1309,9 @@ func _water_surface_shoreline_edges() -> Array:
 
 func _build_global_shoreline_bank_paths() -> Dictionary:
 	# The entire world contour is extracted once from the rendered water edges
-	# and joined before any chunk is built. Chunks only clip this immutable
-	# world-space surface; they never derive independent shorelines.
+	# and joined before any chunk is built. The tessellator assigns each complete
+	# global triangle to one centroid-selected chunk; chunks never clip triangles
+	# or derive independent shorelines.
 	var shoreline_edges := _water_surface_shoreline_edges()
 	var global_paths := ShorelineBankGenerator.build_paths(shoreline_edges)
 	return {
