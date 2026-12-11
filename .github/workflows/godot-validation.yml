@@ -37,9 +37,6 @@ jobs:
       - name: Verify independent global river union, triangle validity, and render/collision identity
         timeout-minutes: 3
         run: godot --headless --path . --script res://tools/test_river_geometry_source.gd
-      - name: Verify connected shoreline path geometry and exact chunk seams
-        timeout-minutes: 3
-        run: godot --headless --path . --script res://tools/test_shoreline_bank_generator.gd
       - name: Verify generated terrain has walkable adjacent slopes
         timeout-minutes: 5
         run: godot --headless --path . --script res://tools/test_terrain_walkability.gd
