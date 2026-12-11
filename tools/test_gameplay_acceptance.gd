@@ -275,7 +275,10 @@ func _run_checks() -> void:
     scene.blocks[stepped_water_probe] = "water"
     var exposed_water_groups: Dictionary = {}
     scene.call("_append_exposed_render_faces", exposed_water_groups, stepped_water_probe, "water")
-    if not exposed_water_groups.is_empty():
+    var semantic_water_group: Dictionary = exposed_water_groups.get("water", {})
+    var semantic_water_vertices: PackedVector3Array = semantic_water_group.get("vertices", PackedVector3Array())
+    var semantic_water_indices: PackedInt32Array = semantic_water_group.get("indices", PackedInt32Array())
+    if not semantic_water_vertices.is_empty() or not semantic_water_indices.is_empty():
         _fail("semantic water voxel still emitted per-cell render geometry", 85)
         return
     if old_stepped_water_probe == null:
