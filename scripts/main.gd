@@ -1450,7 +1450,7 @@ func _river_face_is_outside_bank(a: Vector3, b: Vector3, c: Vector3, d: Vector3)
 	# is removed as a whole whenever any part enters the global water/bank field.
 	var samples: Array[Vector3] = [a, b, c, d, (a + c) * 0.5]
 	for point in samples:
-		if RiverGeometrySource.signed_distance_to_water_union(point.x, point.z, float(WORLD_RADIUS)) <= 0.34:
+		if RiverGeometrySource.signed_distance_to_water_union(point.x, point.z, float(WORLD_RADIUS)) <= RiverGeometrySource.BANK_WIDTH + 0.05:
 			return false
 	return true
 
