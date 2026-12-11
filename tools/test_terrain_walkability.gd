@@ -692,7 +692,7 @@ func _run() -> void:
 					reference_indices[reference_triangle_offset + 1],
 					reference_indices[reference_triangle_offset + 2]
 				]))
-			var reference_intervals := _bank_mesh_boundary_intervals(reference_vertices, reference_pair_indices, boundary_coordinate, use_x_axis)
+			var reference_intervals := _coalesce_collinear_boundary_intervals(_bank_mesh_boundary_intervals(reference_vertices, reference_pair_indices, boundary_coordinate, use_x_axis))
 			if reference_intervals.is_empty():
 				continue
 			var first_vertices: PackedVector3Array = first_mesh.get("vertices", PackedVector3Array())
