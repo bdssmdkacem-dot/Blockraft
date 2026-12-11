@@ -294,6 +294,21 @@ func _run() -> void:
 			else:
 				bank_triangles += int(report["triangles"])
 				bank_area += float(report["area"])
+				var bank_colors: PackedColorArray = surface["colors"]
+				if bank_colors.size() != vertices.size():
+					_fail("bank vertex-color stream does not match the rendered vertex stream in chunk %s" % chunk_key)
+					return
+				var gradient_triangles := 0
+				for color_offset in range(0, bank_colors.size(), 3):
+					var color_a: Color = bank_colors[color_offset]
+					var color_b: Color = bank_colors[color_offset + 1]
+					var color_c: Color = bank_colors[color_offset + 2]
+					var color_delta := absf(color_a.r - color_b.r) + absf(color_a.g - color_b.g) + absf(color_a.b - color_b.b) + absf(color_a.r - color_c.r) + absf(color_a.g - color_c.g) + absf(color_a.b - color_c.b)
+					if color_delta > 0.01:
+						gradient_triangles += 1
+				if gradient_triangles < 5:
+					_fail("bank surface has no continuous per-vertex wet-silt color gradient in chunk %s" % chunk_key)
+					return
 				var collision_faces := RiverGeometrySource.collision_faces_from_surface(surface)
 				if collision_faces.size() != indices.size():
 					_fail("bank render/collision triangle counts differ in chunk %s" % chunk_key)
