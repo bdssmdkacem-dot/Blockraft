@@ -72,8 +72,21 @@ func _run_checks() -> void:
 		if house_node.get_child_count() < 30:
 			_fail("village house is missing its roof, timber frame or facade details", 46)
 			return
-	if world.find_child("River", true, false) == null:
+	var river := world.find_child("River", true, false) as Node3D
+	if river == null:
 		_fail("menu panorama is missing its river and bridge", 38)
+		return
+	var water_surface := river.find_child("ContinuousWaterSurface", true, false) as MeshInstance3D
+	if water_surface == null or not (water_surface.mesh is ArrayMesh):
+		_fail("river must use a continuous generated ribbon mesh, not segmented box slabs", 47)
+		return
+	if water_surface.mesh.get_surface_count() != 1:
+		_fail("continuous river ribbon must contain one indexed surface", 48)
+		return
+	var landscape := world.find_child("Landscape", true, false) as Node3D
+	var rolling_terrain := landscape.find_child("RollingTerrain", true, false) as MeshInstance3D if landscape != null else null
+	if rolling_terrain == null or not (rolling_terrain.mesh is ArrayMesh):
+		_fail("menu landscape must use a generated rolling terrain mesh", 49)
 		return
 	if world.find_child("FloatingIsland", true, false) != null:
 		_fail("menu skyline must not contain detached floating block islands", 28)
