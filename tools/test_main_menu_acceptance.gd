@@ -61,9 +61,17 @@ func _run_checks() -> void:
 		_fail("menu lighting exceeds the visual exposure budget", 36)
 		return
 	var village := world.find_child("Village", true, false) as Node3D
-	if village == null or village.get_child_count() < 35:
-		_fail("village has no layered gabled house silhouettes", 37)
+	if village == null:
+		_fail("village architecture root is missing", 37)
 		return
+	var houses := village.find_children("House_*", "Node3D", true, false)
+	if houses.size() < 6:
+		_fail("village must contain six distinct layered house builds", 37)
+		return
+	for house_node in houses:
+		if house_node.get_child_count() < 30:
+			_fail("village house is missing its roof, timber frame or facade details", 46)
+			return
 	if world.find_child("River", true, false) == null:
 		_fail("menu panorama is missing its river and bridge", 38)
 		return
