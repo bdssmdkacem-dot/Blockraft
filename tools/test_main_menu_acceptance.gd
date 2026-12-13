@@ -46,6 +46,9 @@ func _run_checks() -> void:
 	if world.find_child("SunsetDisc", true, false) == null:
 		_fail("menu sunset focal light is missing", 39)
 		return
+	if world.find_child("MenuSkyDome", true, false) != null:
+		_fail("menu sky must use the scene environment without an intersecting opaque dome", 56)
+		return
 	if world.find_child("GoldenHourSun", true, false) == null:
 		_fail("3D menu world has no key light", 27)
 		return
