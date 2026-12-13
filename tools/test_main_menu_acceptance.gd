@@ -122,7 +122,7 @@ func _run_checks() -> void:
 		_fail("castle must use a grounded, bounded foundation rather than a floating platform", 50)
 		return
 	var foundation_size := (foundation.mesh as BoxMesh).size
-	if foundation_size.x > 19.0 or foundation_size.z > 15.0 or foundation_size.y > 0.5:
+	if foundation_size.x > 15.0 or foundation_size.z > 12.0 or foundation_size.y > 0.5:
 		_fail("castle foundation overwhelms the valley floor and village composition", 51)
 		return
 
