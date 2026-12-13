@@ -182,7 +182,7 @@ func _build_camera_sky_backdrop() -> void:
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 void fragment() {
-	float elevation = clamp(UV.y, 0.0, 1.0);
+	float elevation = 1.0 - clamp(UV.y, 0.0, 1.0);
 	float blend = smoothstep(0.10, 0.96, elevation);
 	vec3 horizon = vec3(0.96, 0.66, 0.47);
 	vec3 zenith = vec3(0.10, 0.31, 0.59);
