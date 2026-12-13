@@ -224,9 +224,11 @@ func _build_landscape() -> void:
 			var slope_z := (_terrain_height(x, z + 0.18) - _terrain_height(x, z - 0.18)) / 0.36
 			vertices.append(Vector3(x, height, z))
 			normals.append(Vector3(-slope_x, 1.0, -slope_z).normalized())
-			var tint := 0.92 + 0.06 * sin(x * 0.19 + z * 0.11) + 0.035 * cos(z * 0.23)
-			var grass := Color(0.17, 0.34, 0.18).lerp(Color(0.34, 0.48, 0.23), clampf((height + 1.5) / 4.0, 0.0, 1.0))
-			colors.append(Color(grass.r * tint, grass.g * tint, grass.b * tint, 1.0))
+			var tint := 0.94 + 0.055 * sin(x * 0.19 + z * 0.11) + 0.035 * cos(z * 0.23)
+			var slope_light := 0.82 + 0.18 * maxf(0.0, normals[ normals.size() - 1 ].dot(Vector3(-0.35, 0.86, 0.36).normalized()))
+			var height_blend := clampf((height + 3.5) / 9.0, 0.0, 1.0)
+			var grass := Color(0.13, 0.29, 0.15).lerp(Color(0.39, 0.55, 0.27), height_blend)
+			colors.append(Color(grass.r * tint * slope_light, grass.g * tint * slope_light, grass.b * tint * slope_light, 1.0))
 			uvs.append(Vector2(float(x_index) / GRID * 14.0, float(z_index) / GRID * 14.0))
 	for z_index in range(GRID):
 		for x_index in range(GRID):
@@ -248,7 +250,7 @@ func _build_landscape() -> void:
 	terrain_instance.mesh = terrain
 	var terrain_material := _material(Color.WHITE, 1.0)
 	terrain_material.vertex_color_use_as_albedo = true
-	terrain_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	terrain_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	terrain_instance.material_override = terrain_material
 	terrain_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
