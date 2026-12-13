@@ -53,6 +53,10 @@ func _run_checks() -> void:
 	if sky_backdrop == null or not (sky_backdrop.mesh is QuadMesh):
 		_fail("menu needs a camera-aligned gradient backdrop behind the 3D valley", 57)
 		return
+	var sky_quad := sky_backdrop.mesh as QuadMesh
+	if sky_quad.size.x < 390.0 or sky_quad.size.y < 230.0:
+		_fail("menu sky backdrop must overscan the viewport to avoid exposed edges", 58)
+		return
 	if world.find_child("GoldenHourSun", true, false) == null:
 		_fail("3D menu world has no key light", 27)
 		return
