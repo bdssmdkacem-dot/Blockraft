@@ -155,26 +155,39 @@ func _setup_camera() -> void:
 	camera.current = true
 	add_child(camera)
 
+func _terrain_height(x: float, z: float) -> float:
+	var rolling := sin(x * 0.043 + z * 0.018) * 1.05
+	rolling += cos(z * 0.052 - x * 0.021) * 0.82
+	rolling += sin((x + z) * 0.031) * 0.56
+	var valley_cut := exp(-pow((x - 2.0) / 15.0, 2.0)) * 0.42
+	return rolling - valley_cut - 0.18
+
 func _build_landscape() -> void:
 	var ground := Node3D.new()
 	ground.name = "Landscape"
 	add_child(ground)
-	# A low-poly rolling terrain grid replaces the single featureless green slab.
+	# Extend well beyond the camera frustum to remove the exposed square island edge.
 	var terrain := ArrayMesh.new()
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
-	const GRID := 28
-	const EXTENT := 40.0
+	const GRID := 72
+	const EXTENT := 110.0
 	for z_index in range(GRID + 1):
 		for x_index in range(GRID + 1):
 			var x := -EXTENT + float(x_index) * (EXTENT * 2.0 / GRID)
 			var z := -EXTENT + float(z_index) * (EXTENT * 2.0 / GRID)
-			var height := sin(x * 0.105) * 0.22 + cos(z * 0.12) * 0.18 + sin((x + z) * 0.07) * 0.12
-			vertices.append(Vector3(x, height - 0.08, z))
-			normals.append(Vector3.UP)
-			uvs.append(Vector2(float(x_index) / GRID * 5.0, float(z_index) / GRID * 5.0))
+			var height := _terrain_height(x, z)
+			var slope_x := (_terrain_height(x + 0.18, z) - _terrain_height(x - 0.18, z)) / 0.36
+			var slope_z := (_terrain_height(x, z + 0.18) - _terrain_height(x, z - 0.18)) / 0.36
+			vertices.append(Vector3(x, height, z))
+			normals.append(Vector3(-slope_x, 1.0, -slope_z).normalized())
+			var tint := 0.92 + 0.06 * sin(x * 0.19 + z * 0.11) + 0.035 * cos(z * 0.23)
+			var grass := Color(0.17, 0.34, 0.18).lerp(Color(0.34, 0.48, 0.23), clampf((height + 1.5) / 4.0, 0.0, 1.0))
+			colors.append(Color(grass.r * tint, grass.g * tint, grass.b * tint, 1.0))
+			uvs.append(Vector2(float(x_index) / GRID * 14.0, float(z_index) / GRID * 14.0))
 	for z_index in range(GRID):
 		for x_index in range(GRID):
 			var a := z_index * (GRID + 1) + x_index
@@ -186,15 +199,19 @@ func _build_landscape() -> void:
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
 	terrain.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var terrain_instance := MeshInstance3D.new()
 	terrain_instance.name = "RollingTerrain"
 	terrain_instance.mesh = terrain
-	terrain_instance.material_override = _material(MAT_GRASS, 0.96)
+	var terrain_material := _material(Color.WHITE, 1.0)
+	terrain_material.vertex_color_use_as_albedo = true
+	terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	terrain_instance.material_override = terrain_material
+	terrain_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ground.add_child(terrain_instance)
-	# Low, irregular grass shoulders soften the transition into the foreground.
 
 func _build_horizon_layers() -> void:
 	# Keep the horizon low and broken: the old continuous block wall hid the
@@ -658,14 +675,9 @@ func _build_castle_surface_details() -> void:
 func _build_protagonist() -> void:
 	# Larger, layered hero silhouette based on the approved Blockraft character:
 	# teal tunic, blue trousers, backpack, face, boots and diamond pickaxe.
-	var ledge := Node3D.new()
-	ledge.name = "HeroForegroundLedge"
-	add_child(ledge)
-	_box(ledge, Vector3(-9.0, 1.75, 13.0), Vector3(5.0, 1.5, 5.0), MAT_GRASS)
-	_box(ledge, Vector3(-9.0, 0.5, 13.0), Vector3(5.2, 1.0, 5.2), MAT_STONE)
 	var hero := Node3D.new()
 	hero.name = "Protagonist"
-	hero.position = Vector3(-9.0, 2.5, 13.0)
+	hero.position = Vector3(-9.0, _terrain_height(-9.0, 13.0) - 0.20, 13.0)
 	hero.rotation_degrees = Vector3(0, 135, 0)
 	hero.scale = Vector3(1.28, 1.28, 1.28)
 	add_child(hero)
