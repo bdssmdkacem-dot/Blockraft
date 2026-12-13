@@ -277,36 +277,53 @@ func _pyramid(parent: Node3D, position: Vector3, radius: float, height: float, c
 	return spire
 
 func _build_river_and_bridge() -> void:
+	# A segmented, gently meandering river replaces the single straight blue slab.
+	# The bridge remains on the central crossing and the sandy banks follow the bend.
 	var water := Node3D.new()
 	water.name = "River"
 	add_child(water)
-	var wmat := _material(Color(0.13, 0.37, 0.58, 0.72), 0.18, 0.10)
-	wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var wmat := _material(Color("#347f9d"), 0.34, 0.08)
 	wmat.emission_enabled = true
-	wmat.emission = Color(0.08, 0.2, 0.3)
-	wmat.emission_energy_multiplier = 0.08
-	var river := MeshInstance3D.new()
-	var rm := BoxMesh.new()
-	rm.size = Vector3(9.5, 0.28, 66)
-	river.mesh = rm
-	river.position = Vector3(4.5, -0.05, -8)
-	river.material_override = wmat
-	water.add_child(river)
-	_box(water, Vector3(-0.8, 0.15, -6), Vector3(1.6, 0.25, 50), Color("#d4c090"))
-	_box(water, Vector3(8.0, 0.15, -6), Vector3(1.6, 0.25, 50), Color("#d4c090"))
-	var foam := _material(Color(0.75, 0.9, 0.95, 0.45), 0.2)
-	foam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	for z in [-15.0, -5.0, 5.0, 12.0]:
-		var f := MeshInstance3D.new()
-		var fm := BoxMesh.new()
-		fm.size = Vector3(6.5, 0.08, 1.2)
-		f.mesh = fm
-		f.position = Vector3(3.5, 0.12, z)
-		f.material_override = foam
-		water.add_child(f)
-	_box(water, Vector3(1.2, 0.45, 3), Vector3(1.0, 0.18, 7), MAT_WOOD)
-	_box(water, Vector3(5.8, 0.45, 3), Vector3(1.0, 0.18, 7), MAT_WOOD)
-	_box(water, Vector3(3.5, 0.6, 3), Vector3(5.5, 0.14, 1.8), MAT_WOOD)
+	wmat.emission = Color("#1e526d")
+	wmat.emission_energy_multiplier = 0.045
+	var bank_mat := _material(Color("#c4ad7d"), 0.94)
+	var foam_mat := _material(Color("#a9d8df"), 0.28)
+	foam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for segment in range(9):
+		var z := -31.0 + float(segment) * 8.0
+		var bend := sin((z - 3.0) * 0.075)
+		var center_x := 3.5 + bend * 3.8
+		var tangent := atan(0.285 * cos((z - 3.0) * 0.075))
+		var river := MeshInstance3D.new()
+		var river_mesh := BoxMesh.new()
+		river_mesh.size = Vector3(8.2, 0.22, 9.4)
+		river.mesh = river_mesh
+		river.position = Vector3(center_x, -0.045, z)
+		river.rotation.y = tangent
+		river.material_override = wmat
+		water.add_child(river)
+		for side in [-1.0, 1.0]:
+			var bank := MeshInstance3D.new()
+			var bank_mesh := BoxMesh.new()
+			bank_mesh.size = Vector3(1.25, 0.28, 9.5)
+			bank.mesh = bank_mesh
+			bank.position = Vector3(center_x + side * 4.55 * cos(tangent), 0.02, z - side * 4.55 * sin(tangent))
+			bank.rotation.y = tangent
+			bank.material_override = bank_mat
+			water.add_child(bank)
+		if segment % 2 == 0:
+			var glint := MeshInstance3D.new()
+			var glint_mesh := BoxMesh.new()
+			glint_mesh.size = Vector3(2.8, 0.035, 0.22)
+			glint.mesh = glint_mesh
+			glint.position = Vector3(center_x - 0.8, 0.095, z + 1.0)
+			glint.rotation.y = tangent
+			glint.material_override = foam_mat
+			water.add_child(glint)
+	# Timber crossing with a shallow arched deck and paired handrails.
+	_box(water, Vector3(1.2, 0.45, 3.0), Vector3(0.9, 0.18, 7.0), MAT_WOOD)
+	_box(water, Vector3(5.8, 0.45, 3.0), Vector3(0.9, 0.18, 7.0), MAT_WOOD)
+	_box(water, Vector3(3.5, 0.62, 3.0), Vector3(5.4, 0.16, 1.75), Color("#8b6241"))
 	for xz in [[1.2, 0.5], [5.8, 0.5], [1.2, 5.5], [5.8, 5.5]]:
 		_box(water, Vector3(xz[0], 1.0, xz[1]), Vector3(0.12, 1.0, 0.12), MAT_WOOD)
 
