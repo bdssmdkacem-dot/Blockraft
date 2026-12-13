@@ -213,10 +213,12 @@ func _build_castle() -> void:
 	castle.scale = Vector3.ONE * 0.92
 	add_child(castle)
 
-	# Raised rocky plinth and broad approach ramp.
-	_box(castle, Vector3(0.0, 0.85, -1.0), Vector3(22.0, 1.7, 17.0), STONE_DARK)
-	_box(castle, Vector3(0.0, 1.78, -1.0), Vector3(20.5, 0.22, 15.5), STONE_LIGHT)
-	_box(castle, Vector3(0.0, 1.95, 7.6), Vector3(5.0, 0.35, 5.0), STONE)
+	# A low footprint foundation follows the valley floor. The previous
+	# elevated 22x17 plinth overlapped the village and read as a giant grey slab.
+	var foundation := _box(castle, Vector3(0.0, -0.15, -1.0), Vector3(18.0, 0.30, 14.0), STONE_DARK)
+	foundation.name = "CastleFoundation"
+	_box(castle, Vector3(0.0, 0.015, -1.0), Vector3(17.2, 0.08, 13.2), STONE_LIGHT)
+	_box(castle, Vector3(0.0, 0.18, 7.6), Vector3(5.0, 0.35, 5.0), STONE)
 	for step in range(5):
 		_box(castle, Vector3(0.0, 1.0 + float(step) * 0.42, 5.0 + float(step) * 0.62), Vector3(5.0 - float(step) * 0.18, 0.36, 1.1), STONE_LIGHT)
 
