@@ -105,7 +105,7 @@ func _build_house(parent: Node3D, center: Vector3, width: float, depth: float, w
 	_box(house, Vector3(0.0, 1.82, front + 0.16), Vector3(0.94, 0.16, 0.18), STONE_LIGHT)
 	_box(house, Vector3(0.27, 1.02, front + 0.16), Vector3(0.06, 0.08, 0.05), Color("#e2bd70"), Vector3.ZERO, 0.4)
 	for side in [-1.0, 1.0]:
-		var wx := side * width * 0.29
+		var wx: float = float(side) * width * 0.29
 		_box(house, Vector3(wx, 1.63, front + 0.105), Vector3(0.74, 0.82, 0.10), TIMBER)
 		_box(house, Vector3(wx, 1.63, front + 0.17), Vector3(0.54, 0.62, 0.045), GLASS, Vector3.ZERO, 0.28, 0.38)
 		_box(house, Vector3(wx, 1.63, front + 0.20), Vector3(0.075, 0.70, 0.04), TIMBER)
