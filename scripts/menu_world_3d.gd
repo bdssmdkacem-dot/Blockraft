@@ -269,6 +269,7 @@ func _mountain_ridge(parent: Node3D, node_name: String, center: Vector3, width: 
 	instance.mesh = mesh
 	var material := _material(Color.WHITE, 0.96)
 	material.vertex_color_use_as_albedo = true
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -278,25 +279,45 @@ func _build_horizon_layers() -> void:
 	var horizon := Node3D.new()
 	horizon.name = "Horizon"
 	add_child(horizon)
-	_mountain_ridge(horizon, "MountainRidge_FoothillFar", Vector3(0.0, -0.1, -42.0), 150.0, 9.0, 16.0, Color("#496b55"), 1.0)
-	_mountain_ridge(horizon, "MountainRidge_FoothillNear", Vector3(-4.0, -0.25, -36.0), 126.0, 6.2, 13.0, Color("#597b5b"), 2.8)
+	# Discrete foothill groups leave visible sky and valley saddles between ranges.
+	for spec in [
+		[-48.0, -1.2, -49.0, 47.0, 8.0, 13.0, 1.2],
+		[2.0, -1.5, -47.0, 43.0, 6.5, 12.0, 2.8],
+		[48.0, -1.3, -50.0, 46.0, 8.5, 14.0, 4.1]
+	]:
+		_mountain_ridge(horizon, "MountainRidge_Foothill_%d" % int(spec[6] * 10.0), Vector3(spec[0], spec[1], spec[2]), spec[3], spec[4], spec[5], Color("#597b5b"), spec[6])
 
 func _build_mountain_backdrop() -> void:
 	var ridges := Node3D.new()
 	ridges.name = "MountainBackdrop"
 	add_child(ridges)
-	_mountain_ridge(ridges, "MountainRidge_Back", Vector3(0.0, 0.0, -77.0), 158.0, 23.0, 25.0, Color("#405c6d"), 4.2)
-	_mountain_ridge(ridges, "MountainRidge_Middle", Vector3(-5.0, -0.2, -68.0), 142.0, 17.0, 22.0, Color("#526f7d"), 7.1)
-	_mountain_ridge(ridges, "MountainRidge_Front", Vector3(3.0, -0.35, -59.0), 122.0, 12.0, 19.0, Color("#607c75"), 10.4)
-	# Waterfall ribbons now follow the irregular mountain valleys.
+	# Separate mountain groups create real gaps instead of one wall spanning the frame.
+	var mountain_specs := [
+		[-57.0, -2.0, -101.0, 48.0, 19.0, 18.0, 3.1],
+		[-12.0, -2.0, -105.0, 52.0, 22.0, 20.0, 5.2],
+		[38.0, -2.0, -100.0, 50.0, 18.0, 18.0, 7.4],
+		[-43.0, -1.8, -86.0, 42.0, 14.0, 17.0, 9.1],
+		[4.0, -1.8, -88.0, 44.0, 16.0, 18.0, 11.3],
+		[49.0, -1.8, -85.0, 40.0, 13.0, 16.0, 13.7]
+	]
+	for spec in mountain_specs:
+		_mountain_ridge(ridges, "MountainRidge_Backdrop_%d" % int(spec[6] * 10.0), Vector3(spec[0], spec[1], spec[2]), spec[3], spec[4], spec[5], Color("#526f7d").lerp(Color("#405c6d"), 0.35), spec[6])
+	var front_specs := [
+		[-48.0, -1.4, -70.0, 34.0, 9.0, 14.0, 15.2],
+		[-4.0, -1.5, -72.0, 38.0, 11.0, 15.0, 17.1],
+		[39.0, -1.4, -69.0, 35.0, 9.5, 14.0, 19.4]
+	]
+	for spec in front_specs:
+		_mountain_ridge(ridges, "MountainRidge_Front_%d" % int(spec[6] * 10.0), Vector3(spec[0], spec[1], spec[2]), spec[3], spec[4], spec[5], Color("#607c75"), spec[6])
+	# Waterfalls sit in selected saddles between the separated ranges.
 	var fall_mat := _material(Color("#75c8dc"), 0.18)
 	fall_mat.emission_enabled = true
 	fall_mat.emission = Color("#397f9a")
 	fall_mat.emission_energy_multiplier = 0.12
-	for spec in [[-22.0, 5.0, -44.0], [19.0, 6.0, -46.0]]:
+	for spec in [[-35.0, 4.5, -52.0], [30.0, 5.0, -54.0]]:
 		var fall := MeshInstance3D.new()
 		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.42, spec[1], 0.12)
+		mesh.size = Vector3(0.36, spec[1], 0.10)
 		fall.mesh = mesh
 		fall.position = Vector3(spec[0], spec[1] * 0.5, spec[2])
 		fall.material_override = fall_mat
