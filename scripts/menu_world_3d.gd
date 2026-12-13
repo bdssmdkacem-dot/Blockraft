@@ -174,7 +174,7 @@ func _build_camera_sky_backdrop() -> void:
 	var backdrop := MeshInstance3D.new()
 	backdrop.name = "MenuSkyBackdrop"
 	var quad := QuadMesh.new()
-	quad.size = Vector2(320.0, 180.0)
+	quad.size = Vector2(400.0, 240.0)
 	backdrop.mesh = quad
 	backdrop.position = Vector3(0.0, 0.0, -175.0)
 	var shader := Shader.new()
@@ -323,6 +323,8 @@ func _build_mountain_backdrop() -> void:
 	var mountain_specs := [
 		[-59.0, -2.0, -103.0, 43.0, 18.0, 18.0, 3.1],
 		[57.0, -2.0, -101.0, 42.0, 17.0, 18.0, 7.4],
+		[-30.0, -1.8, -98.0, 38.0, 15.0, 17.0, 8.3],
+		[33.0, -1.8, -96.0, 36.0, 14.0, 17.0, 8.7],
 		[-43.0, -1.8, -86.0, 38.0, 13.0, 16.0, 9.1],
 		[44.0, -1.8, -85.0, 37.0, 12.0, 16.0, 13.7]
 	]
@@ -439,7 +441,7 @@ func _build_river_and_bridge() -> void:
 	var river_root := Node3D.new()
 	river_root.name = "River"
 	add_child(river_root)
-	var water_mat := _material(Color("#347f9d"), 0.28, 0.08)
+	var water_mat := _material(Color("#216d91"), 0.28, 0.08)
 	water_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	water_mat.emission_enabled = true
 	water_mat.emission = Color("#1e526d")
