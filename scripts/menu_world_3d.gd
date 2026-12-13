@@ -279,37 +279,26 @@ func _build_horizon_layers() -> void:
 	var horizon := Node3D.new()
 	horizon.name = "Horizon"
 	add_child(horizon)
-	# Discrete foothill groups leave visible sky and valley saddles between ranges.
-	for spec in [
-		[-48.0, -1.2, -49.0, 47.0, 8.0, 13.0, 1.2],
-		[2.0, -1.5, -47.0, 43.0, 6.5, 12.0, 2.8],
-		[48.0, -1.3, -50.0, 46.0, 8.5, 14.0, 4.1]
-	]:
-		_mountain_ridge(horizon, "MountainRidge_Foothill_%d" % int(spec[6] * 10.0), Vector3(spec[0], spec[1], spec[2]), spec[3], spec[4], spec[5], Color("#597b5b"), spec[6])
+	# Keep the central castle sightline open; foothills frame the scene from both sides.
+	_mountain_ridge(horizon, "MountainRidge_Foothill_Left", Vector3(-49.0, -1.2, -49.0), 48.0, 7.5, 13.0, Color("#597b5b"), 1.2)
+	_mountain_ridge(horizon, "MountainRidge_Foothill_Right", Vector3(49.0, -1.3, -51.0), 46.0, 8.0, 14.0, Color("#597b5b"), 4.1)
 
 func _build_mountain_backdrop() -> void:
 	var ridges := Node3D.new()
 	ridges.name = "MountainBackdrop"
 	add_child(ridges)
-	# Separate mountain groups create real gaps instead of one wall spanning the frame.
+	# Side-framing ranges preserve a clear opening behind the castle instead of a solid central wall.
 	var mountain_specs := [
-		[-57.0, -2.0, -101.0, 48.0, 19.0, 18.0, 3.1],
-		[-12.0, -2.0, -105.0, 52.0, 22.0, 20.0, 5.2],
-		[38.0, -2.0, -100.0, 50.0, 18.0, 18.0, 7.4],
-		[-43.0, -1.8, -86.0, 42.0, 14.0, 17.0, 9.1],
-		[4.0, -1.8, -88.0, 44.0, 16.0, 18.0, 11.3],
-		[49.0, -1.8, -85.0, 40.0, 13.0, 16.0, 13.7]
+		[-59.0, -2.0, -103.0, 43.0, 18.0, 18.0, 3.1],
+		[57.0, -2.0, -101.0, 42.0, 17.0, 18.0, 7.4],
+		[-43.0, -1.8, -86.0, 38.0, 13.0, 16.0, 9.1],
+		[44.0, -1.8, -85.0, 37.0, 12.0, 16.0, 13.7]
 	]
 	for spec in mountain_specs:
 		_mountain_ridge(ridges, "MountainRidge_Backdrop_%d" % int(spec[6] * 10.0), Vector3(spec[0], spec[1], spec[2]), spec[3], spec[4], spec[5], Color("#526f7d").lerp(Color("#405c6d"), 0.35), spec[6])
-	var front_specs := [
-		[-48.0, -1.4, -70.0, 34.0, 9.0, 14.0, 15.2],
-		[-4.0, -1.5, -72.0, 38.0, 11.0, 15.0, 17.1],
-		[39.0, -1.4, -69.0, 35.0, 9.5, 14.0, 19.4]
-	]
-	for spec in front_specs:
-		_mountain_ridge(ridges, "MountainRidge_Front_%d" % int(spec[6] * 10.0), Vector3(spec[0], spec[1], spec[2]), spec[3], spec[4], spec[5], Color("#607c75"), spec[6])
-	# Waterfalls sit in selected saddles between the separated ranges.
+	# Low broken shoulders frame the valley without crossing the keep silhouette.
+	_mountain_ridge(ridges, "MountainRidge_Front_Left", Vector3(-46.0, -1.5, -70.0), 30.0, 8.5, 13.0, Color("#607c75"), 15.2)
+	_mountain_ridge(ridges, "MountainRidge_Front_Right", Vector3(43.0, -1.5, -69.0), 29.0, 8.0, 13.0, Color("#607c75"), 19.4)
 	var fall_mat := _material(Color("#75c8dc"), 0.18)
 	fall_mat.emission_enabled = true
 	fall_mat.emission = Color("#397f9a")
