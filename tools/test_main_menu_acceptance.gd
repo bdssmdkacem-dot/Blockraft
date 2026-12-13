@@ -117,6 +117,14 @@ func _run_checks() -> void:
 	if castle.scale.x > 1.15:
 		_fail("castle scale clips the upper landmark at menu framing", 44)
 		return
+	var foundation := castle.find_child("CastleFoundation", true, false) as MeshInstance3D
+	if foundation == null or not (foundation.mesh is BoxMesh):
+		_fail("castle must use a grounded, bounded foundation rather than a floating platform", 50)
+		return
+	var foundation_size := (foundation.mesh as BoxMesh).size
+	if foundation_size.x > 19.0 or foundation_size.z > 15.0 or foundation_size.y > 0.5:
+		_fail("castle foundation overwhelms the valley floor and village composition", 51)
+		return
 
 	var strip := scene.find_child("FeatureStrip", true, false) as HBoxContainer
 	if strip == null:
