@@ -22,7 +22,6 @@ const MAT_BROWN_PACK := Color("#8b5a2b")
 
 func _ready() -> void:
 	_setup_environment()
-	_build_sky_dome()
 	_setup_lighting()
 	_setup_camera()
 	_build_landscape()
