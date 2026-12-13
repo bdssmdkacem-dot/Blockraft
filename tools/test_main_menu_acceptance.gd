@@ -89,8 +89,8 @@ func _run_checks() -> void:
 		_fail("menu landscape must use a generated rolling terrain mesh", 49)
 		return
 	var terrain_arrays := (rolling_terrain.mesh as ArrayMesh).surface_get_arrays(0)
-	var terrain_vertices := terrain_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
-	var terrain_colors := terrain_arrays[Mesh.ARRAY_COLOR] as PackedColorArray
+	var terrain_vertices: PackedVector3Array = terrain_arrays[Mesh.ARRAY_VERTEX]
+	var terrain_colors: PackedColorArray = terrain_arrays[Mesh.ARRAY_COLOR]
 	if terrain_vertices.size() < 5000 or terrain_colors.size() != terrain_vertices.size():
 		_fail("menu terrain must be a continuous, vertex-coloured valley surface", 52)
 		return
