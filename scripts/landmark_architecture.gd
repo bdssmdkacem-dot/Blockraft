@@ -229,6 +229,9 @@ func _build_castle() -> void:
 	_box(castle, Vector3(0.0, 14.45, -2.0), Vector3(8.1, 0.30, 7.4), STONE_LIGHT)
 	_box(castle, Vector3(0.0, 15.6, -2.0), Vector3(5.0, 2.0, 4.8), ROOF_RED)
 	_box(castle, Vector3(0.0, 17.0, -2.0), Vector3(5.8, 0.20, 5.4), ROOF_DARK)
+	_spire(castle, Vector3(0.0, 19.45, -2.0), 3.25, 4.9, ROOF_RED)
+	_box(castle, Vector3(0.0, 22.0, -2.0), Vector3(0.16, 0.72, 0.16), Color("#e7c982"))
+	_box(castle, Vector3(0.0, 22.42, -2.0), Vector3(0.58, 0.12, 0.12), Color("#e7c982"))
 
 	# Four square towers with stepped parapets and steep roof caps.
 	for sx in [-7.2, 7.2]:
@@ -296,6 +299,20 @@ func _build_tower(parent: Node3D, base: Vector3, width: float, height: float, ro
 		_box(parent, Vector3(x, y, z + width * 0.5 + 0.06), Vector3(0.42, 0.86, 0.12), METAL)
 		_box(parent, Vector3(x, y, z + width * 0.5 + 0.13), Vector3(0.12, 0.58, 0.04), GLASS, Vector3.ZERO, 0.25, 0.8)
 	_box(parent, Vector3(x, height + 1.0, z), Vector3(width + 0.12, 0.28, width + 0.12), roof_color)
-	_box(parent, Vector3(x, height + 1.75, z), Vector3(width * 0.62, 1.2, width * 0.62), roof_color.darkened(0.1))
-	_box(parent, Vector3(x, height + 2.5, z), Vector3(width * 0.28, 0.8, width * 0.28), ROOF_DARK)
-	_box(parent, Vector3(x, height + 3.05, z), Vector3(0.14, 0.65, 0.14), Color("#e4c47c"))
+	_spire(parent, Vector3(x, height + 3.0, z), width * 0.58, 4.2, roof_color.darkened(0.08))
+	_box(parent, Vector3(x, height + 5.25, z), Vector3(0.14, 0.62, 0.14), Color("#e4c47c"))
+
+func _spire(parent: Node3D, center: Vector3, radius: float, height: float, color: Color) -> void:
+	var instance := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.10
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 4
+	mesh.rings = 1
+	instance.mesh = mesh
+	instance.position = center
+	instance.rotation.y = PI * 0.25
+	instance.material_override = _mat(color, 0.72)
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(instance)
