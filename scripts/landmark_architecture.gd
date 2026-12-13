@@ -209,15 +209,15 @@ func _build_fence(parent: Node3D, center: Vector3, length: float) -> void:
 func _build_castle() -> void:
 	var castle := Node3D.new()
 	castle.name = "GatehouseCastle"
-	castle.position = Vector3(30.0, 0.2, -18.0)
-	castle.scale = Vector3.ONE * 0.92
+	castle.position = Vector3(32.0, 0.2, -27.0)
+	castle.scale = Vector3.ONE * 0.86
 	add_child(castle)
 
 	# A low footprint foundation follows the valley floor. The previous
 	# elevated 22x17 plinth overlapped the village and read as a giant grey slab.
-	var foundation := _box(castle, Vector3(0.0, -0.15, -1.0), Vector3(18.0, 0.30, 14.0), STONE_DARK)
+	var foundation := _box(castle, Vector3(0.0, -0.15, -1.0), Vector3(14.0, 0.30, 11.0), STONE_DARK)
 	foundation.name = "CastleFoundation"
-	_box(castle, Vector3(0.0, 0.015, -1.0), Vector3(17.2, 0.08, 13.2), STONE_LIGHT)
+	_box(castle, Vector3(0.0, 0.015, -1.0), Vector3(13.4, 0.08, 10.4), STONE_LIGHT)
 	_box(castle, Vector3(0.0, 0.18, 7.6), Vector3(5.0, 0.35, 5.0), STONE)
 	for step in range(5):
 		_box(castle, Vector3(0.0, 1.0 + float(step) * 0.42, 5.0 + float(step) * 0.62), Vector3(5.0 - float(step) * 0.18, 0.36, 1.1), STONE_LIGHT)
