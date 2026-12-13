@@ -109,6 +109,9 @@ func _run_checks() -> void:
 	if terrain_bounds.size.x < 200.0 or terrain_bounds.size.z < 200.0:
 		_fail("menu terrain ends inside the camera view and exposes a hard platform edge", 53)
 		return
+	if terrain_bounds.size.y < 6.0:
+		_fail("menu valley relief is too shallow to read as rolling terrain", 59)
+		return
 	if world.find_child("HeroForegroundLedge", true, false) != null:
 		_fail("menu protagonist must stand on the shared landscape, not a detached display pedestal", 54)
 		return
