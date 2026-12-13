@@ -209,8 +209,8 @@ func _build_fence(parent: Node3D, center: Vector3, length: float) -> void:
 func _build_castle() -> void:
 	var castle := Node3D.new()
 	castle.name = "GatehouseCastle"
-	castle.position = Vector3(32.0, 0.2, -27.0)
-	castle.scale = Vector3.ONE * 0.86
+	castle.position = Vector3(25.0, 0.2, -38.0)
+	castle.scale = Vector3.ONE * 0.94
 	add_child(castle)
 
 	# A low footprint foundation follows the valley floor. The previous
