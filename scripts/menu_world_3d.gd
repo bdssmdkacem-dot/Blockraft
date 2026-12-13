@@ -192,7 +192,7 @@ func _build_landscape() -> void:
 	var terrain_instance := MeshInstance3D.new()
 	terrain_instance.name = "RollingTerrain"
 	terrain_instance.mesh = terrain
-	terrain_instance.material_override = MAT_GRASS
+	terrain_instance.material_override = _material(MAT_GRASS, 0.96)
 	ground.add_child(terrain_instance)
 	# Low, irregular grass shoulders soften the transition into the foreground.
 
