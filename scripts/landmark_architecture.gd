@@ -59,7 +59,7 @@ func _build_village() -> void:
 	var village := Node3D.new()
 	village.name = "Village"
 	village.position = Vector3(-1.5, 0.0, 0.5)
-	village.scale = Vector3.ONE * 1.18
+	village.scale = Vector3.ONE * 1.26
 	add_child(village)
 
 	# A deliberately varied street plan: no repeated row of identical huts.
@@ -210,7 +210,7 @@ func _build_castle() -> void:
 	var castle := Node3D.new()
 	castle.name = "GatehouseCastle"
 	castle.position = Vector3(30.0, 0.2, -18.0)
-	castle.scale = Vector3.ONE * 1.12
+	castle.scale = Vector3.ONE * 0.92
 	add_child(castle)
 
 	# Raised rocky plinth and broad approach ramp.
