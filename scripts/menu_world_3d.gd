@@ -157,13 +157,18 @@ func _setup_camera() -> void:
 
 func _terrain_height(x: float, z: float) -> float:
 	var rolling := sin(x * 0.043 + z * 0.018) * 1.05
-	rolling += cos(z * 0.052 - x * 0.021) * 0.82
-	rolling += sin((x + z) * 0.031) * 0.56
-	var valley_cut := exp(-pow((x - 2.0) / 15.0, 2.0)) * 0.42
+	rolling += cos(z * 0.052 - x * 0.021) * 1.90
+	rolling += sin((x + z) * 0.031) * 1.20
+	# Keep the settlement bench gently buildable while the surrounding valley
+	# gains enough relief to read as real rolling country from the menu camera.
+	var settlement_distance := maxf(absf(x - 17.0) / 24.0, absf(z + 18.0) / 29.0)
+	var relief_weight := smoothstep(0.68, 1.0, settlement_distance)
+	rolling *= relief_weight
+	var valley_cut := exp(-pow((x - 2.0) / 15.0, 2.0)) * 0.75
 	var river_center_x := 3.5 + sin((z - 3.0) * 0.075) * 3.8
 	var river_distance := absf(x - river_center_x)
-	var river_channel := (1.0 - smoothstep(3.1, 5.5, river_distance)) * 0.38
-	return rolling - valley_cut - river_channel - 0.18
+	var river_channel := (1.0 - smoothstep(3.1, 5.5, river_distance)) * 0.85
+	return rolling - valley_cut - river_channel - 0.35
 
 func _build_camera_sky_backdrop() -> void:
 	# Camera-mounted background quad avoids the intersecting sphere dome and
@@ -208,7 +213,7 @@ func _build_landscape() -> void:
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
-	const GRID := 72
+	const GRID := 112
 	const EXTENT := 110.0
 	for z_index in range(GRID + 1):
 		for x_index in range(GRID + 1):
@@ -243,7 +248,7 @@ func _build_landscape() -> void:
 	terrain_instance.mesh = terrain
 	var terrain_material := _material(Color.WHITE, 1.0)
 	terrain_material.vertex_color_use_as_albedo = true
-	terrain_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	terrain_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	terrain_instance.material_override = terrain_material
 	terrain_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
