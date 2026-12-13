@@ -88,6 +88,19 @@ func _run_checks() -> void:
 	if rolling_terrain == null or not (rolling_terrain.mesh is ArrayMesh):
 		_fail("menu landscape must use a generated rolling terrain mesh", 49)
 		return
+	var terrain_arrays := (rolling_terrain.mesh as ArrayMesh).surface_get_arrays(0)
+	var terrain_vertices := terrain_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
+	var terrain_colors := terrain_arrays[Mesh.ARRAY_COLOR] as PackedColorArray
+	if terrain_vertices.size() < 5000 or terrain_colors.size() != terrain_vertices.size():
+		_fail("menu terrain must be a continuous, vertex-coloured valley surface", 52)
+		return
+	var terrain_bounds := rolling_terrain.mesh.get_aabb()
+	if terrain_bounds.size.x < 200.0 or terrain_bounds.size.z < 200.0:
+		_fail("menu terrain ends inside the camera view and exposes a hard platform edge", 53)
+		return
+	if world.find_child("HeroForegroundLedge", true, false) != null:
+		_fail("menu protagonist must stand on the shared landscape, not a detached display pedestal", 54)
+		return
 	if world.find_child("FloatingIsland", true, false) != null:
 		_fail("menu skyline must not contain detached floating block islands", 28)
 		return
