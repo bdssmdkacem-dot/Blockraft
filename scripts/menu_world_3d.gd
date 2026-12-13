@@ -24,6 +24,7 @@ func _ready() -> void:
 	_setup_environment()
 	_setup_lighting()
 	_setup_camera()
+	_build_camera_sky_backdrop()
 	_build_landscape()
 	_build_horizon_layers()
 	_build_mountain_backdrop()
@@ -163,6 +164,38 @@ func _terrain_height(x: float, z: float) -> float:
 	var river_distance := absf(x - river_center_x)
 	var river_channel := (1.0 - smoothstep(3.1, 5.5, river_distance)) * 0.38
 	return rolling - valley_cut - river_channel - 0.18
+
+func _build_camera_sky_backdrop() -> void:
+	# Camera-mounted background quad avoids the intersecting sphere dome and
+	# stays behind all world geometry at every camera orientation.
+	var camera := get_node_or_null("MenuWorldCamera") as Camera3D
+	if camera == null:
+		return
+	var backdrop := MeshInstance3D.new()
+	backdrop.name = "MenuSkyBackdrop"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(320.0, 180.0)
+	backdrop.mesh = quad
+	backdrop.position = Vector3(0.0, 0.0, -175.0)
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never;
+void fragment() {
+	float elevation = clamp(UV.y, 0.0, 1.0);
+	float blend = smoothstep(0.10, 0.96, elevation);
+	vec3 horizon = vec3(0.96, 0.66, 0.47);
+	vec3 zenith = vec3(0.10, 0.31, 0.59);
+	vec3 sky_color = mix(horizon, zenith, blend);
+	float sunset_band = exp(-pow((elevation - 0.12) / 0.10, 2.0));
+	ALBEDO = mix(sky_color, vec3(1.0, 0.78, 0.58), sunset_band * 0.25);
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	backdrop.material_override = material
+	backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	camera.add_child(backdrop)
 
 func _build_landscape() -> void:
 	var ground := Node3D.new()
@@ -407,6 +440,7 @@ func _build_river_and_bridge() -> void:
 	river_root.name = "River"
 	add_child(river_root)
 	var water_mat := _material(Color("#347f9d"), 0.28, 0.08)
+	water_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	water_mat.emission_enabled = true
 	water_mat.emission = Color("#1e526d")
 	water_mat.emission_energy_multiplier = 0.035
