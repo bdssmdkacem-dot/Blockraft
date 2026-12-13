@@ -49,6 +49,10 @@ func _run_checks() -> void:
 	if world.find_child("MenuSkyDome", true, false) != null:
 		_fail("menu sky must use the scene environment without an intersecting opaque dome", 56)
 		return
+	var sky_backdrop := camera.find_child("MenuSkyBackdrop", true, false) as MeshInstance3D
+	if sky_backdrop == null or not (sky_backdrop.mesh is QuadMesh):
+		_fail("menu needs a camera-aligned gradient backdrop behind the 3D valley", 57)
+		return
 	if world.find_child("GoldenHourSun", true, false) == null:
 		_fail("3D menu world has no key light", 27)
 		return
