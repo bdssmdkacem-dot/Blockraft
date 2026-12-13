@@ -160,7 +160,10 @@ func _terrain_height(x: float, z: float) -> float:
 	rolling += cos(z * 0.052 - x * 0.021) * 0.82
 	rolling += sin((x + z) * 0.031) * 0.56
 	var valley_cut := exp(-pow((x - 2.0) / 15.0, 2.0)) * 0.42
-	return rolling - valley_cut - 0.18
+	var river_center_x := 3.5 + sin((z - 3.0) * 0.075) * 3.8
+	var river_distance := absf(x - river_center_x)
+	var river_channel := (1.0 - smoothstep(3.1, 5.5, river_distance)) * 0.38
+	return rolling - valley_cut - river_channel - 0.18
 
 func _build_landscape() -> void:
 	var ground := Node3D.new()
@@ -208,6 +211,7 @@ func _build_landscape() -> void:
 	terrain_instance.mesh = terrain
 	var terrain_material := _material(Color.WHITE, 1.0)
 	terrain_material.vertex_color_use_as_albedo = true
+	terrain_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	terrain_instance.material_override = terrain_material
 	terrain_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -378,7 +382,7 @@ func _build_river_and_bridge() -> void:
 	for sample in range(81):
 		var z := -36.0 + float(sample) * 0.9
 		var x := 3.5 + sin((z - 3.0) * 0.075) * 3.8
-		centers.append(Vector3(x, -0.035, z))
+		centers.append(Vector3(x, _terrain_height(x, z) + 0.09, z))
 	_make_ribbon(river_root, "ContinuousWaterSurface", centers, 3.25, 0.0, water_mat)
 	# Continuous sandy shoulders are offset from the same centerline and follow its tangent.
 	for side_sign in [-1.0, 1.0]:
@@ -388,22 +392,26 @@ func _build_river_and_bridge() -> void:
 			var following := centers[mini(i + 1, centers.size() - 1)]
 			var tangent := (following - previous).normalized()
 			var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
-			bank_centers.append(centers[i] + side * side_sign * 3.82)
+			var bank_point := centers[i] + side * side_sign * 3.82
+			bank_point.y = _terrain_height(bank_point.x, bank_point.z) + 0.035
+			bank_centers.append(bank_point)
 		_make_ribbon(river_root, "RiverBank_%s" % ("Left" if side_sign < 0.0 else "Right"), bank_centers, 0.62, 0.025, bank_mat)
 	# Restrained highlights follow the bend without breaking the water silhouette.
 	var glint_mat := _material(Color("#b7dce0"), 0.24, 0.12)
 	for sample in range(12):
 		var z := -29.0 + float(sample) * 5.0
 		var x := 3.5 + sin((z - 3.0) * 0.075) * 3.8
-		var glint := _box(river_root, Vector3(x - 0.6, 0.075, z), Vector3(1.7, 0.025, 0.07), Color("#b7dce0"))
+		var glint_y := _terrain_height(x, z) + 0.12
+		var glint := _box(river_root, Vector3(x - 0.6, glint_y, z), Vector3(1.7, 0.025, 0.07), Color("#b7dce0"))
 		glint.material_override = glint_mat
 		glint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Timber crossing remains above the continuous water ribbon.
-	_box(river_root, Vector3(1.2, 0.45, 3.0), Vector3(0.9, 0.18, 7.0), MAT_WOOD)
-	_box(river_root, Vector3(5.8, 0.45, 3.0), Vector3(0.9, 0.18, 7.0), MAT_WOOD)
-	_box(river_root, Vector3(3.5, 0.62, 3.0), Vector3(5.4, 0.16, 1.75), Color("#8b6241"))
+	var bridge_ground := _terrain_height(3.5, 3.0)
+	_box(river_root, Vector3(1.2, bridge_ground + 0.45, 3.0), Vector3(0.9, 0.18, 7.0), MAT_WOOD)
+	_box(river_root, Vector3(5.8, bridge_ground + 0.45, 3.0), Vector3(0.9, 0.18, 7.0), MAT_WOOD)
+	_box(river_root, Vector3(3.5, bridge_ground + 0.62, 3.0), Vector3(5.4, 0.16, 1.75), Color("#8b6241"))
 	for xz in [[1.2, 0.5], [5.8, 0.5], [1.2, 5.5], [5.8, 5.5]]:
-		_box(river_root, Vector3(xz[0], 1.0, xz[1]), Vector3(0.12, 1.0, 0.12), MAT_WOOD)
+		_box(river_root, Vector3(xz[0], bridge_ground + 1.0, xz[1]), Vector3(0.12, 1.0, 0.12), MAT_WOOD)
 
 func _build_settlement_architecture() -> void:
 	# Replace the repeated placeholder huts and block-stack gatehouse with the
