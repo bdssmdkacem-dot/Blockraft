@@ -29,10 +29,8 @@ func _ready() -> void:
 	_build_horizon_layers()
 	_build_mountain_backdrop()
 	_build_sunset_disc()
-	_build_sky_clouds()
 	_build_river_and_bridge()
 	_build_forests()
-	_build_floating_islands()
 	_build_settlement_architecture()
 	_build_protagonist()
 
@@ -369,21 +367,56 @@ func _build_village_details() -> void:
 		_box(details, Vector3(x + 1.25, 1.85, -5.0), Vector3(0.34, 0.24, 0.12), Color("#ffd58a"), 0.25)
 
 func _build_forests() -> void:
+	# Layered conifers and broadleaf crowns create a continuous forest edge,
+	# while the centre corridor stays open for the river, village and keep.
 	var forest := Node3D.new()
 	forest.name = "Forests"
 	add_child(forest)
-	for i in range(14):
-		# Keep the dense canopy on the left flank; the river, village and castle
-		# remain visible through the centre of the panorama.
-		var tx := -19.0 + float(i % 5) * 2.35 + sin(float(i) * 1.7) * 0.45
-		var tz := -5.5 + float(i / 5) * 3.2 + cos(float(i) * 1.3) * 0.4
-		var h := 1.8 + float(i % 4) * 0.35
-		_box(forest, Vector3(tx, h * 0.5, tz), Vector3(0.32, h, 0.32), MAT_WOOD)
-		_box(forest, Vector3(tx, h + 0.5, tz), Vector3(1.8, 1.2, 1.8), MAT_LEAF_DARK)
-		_box(forest, Vector3(tx, h + 1.3, tz), Vector3(1.5, 1.1, 1.5), MAT_LEAF)
-		_box(forest, Vector3(tx, h + 2.0, tz), Vector3(1.0, 0.9, 1.0), MAT_LEAF_LIGHT)
-		if i % 3 == 0:
-			_box(forest, Vector3(tx + 0.6, h + 0.9, tz - 0.4), Vector3(0.9, 0.8, 0.9), MAT_LEAF)
+	var trunk_mat := _material(Color("#62452f"), 0.94)
+	var leaf_dark := _material(Color("#174d39"), 0.96)
+	var leaf_mid := _material(Color("#286747"), 0.94)
+	var leaf_light := _material(Color("#4c8950"), 0.92)
+	var broadleaf := _material(Color("#397b49"), 0.96)
+	for i in range(28):
+		var lane := i % 7
+		var row := i / 7
+		var tx := -25.0 + float(lane) * 2.45 + sin(float(i) * 1.71) * 0.72
+		var tz := -13.0 + float(row) * 6.0 + cos(float(i) * 1.19) * 1.25
+		var height := 4.0 + float((i * 7) % 5) * 0.62
+		var trunk := MeshInstance3D.new()
+		var trunk_mesh := CylinderMesh.new()
+		trunk_mesh.top_radius = 0.18
+		trunk_mesh.bottom_radius = 0.32
+		trunk_mesh.height = height * 0.64
+		trunk_mesh.radial_segments = 6
+		trunk.mesh = trunk_mesh
+		trunk.position = Vector3(tx, height * 0.32, tz)
+		trunk.material_override = trunk_mat
+		forest.add_child(trunk)
+		if i % 4 == 0:
+			# Rounded, faceted deciduous crowns break up the conifer rhythm.
+			var crown := MeshInstance3D.new()
+			var crown_mesh := SphereMesh.new()
+			crown_mesh.radius = 1.7 + float(i % 3) * 0.22
+			crown_mesh.height = 3.4 + float(i % 3) * 0.44
+			crown_mesh.radial_segments = 8
+			crown_mesh.rings = 5
+			crown.mesh = crown_mesh
+			crown.position = Vector3(tx, height + 1.0, tz)
+			crown.material_override = broadleaf
+			forest.add_child(crown)
+		else:
+			for tier in range(3):
+				var foliage := MeshInstance3D.new()
+				var foliage_mesh := CylinderMesh.new()
+				foliage_mesh.top_radius = 0.04
+				foliage_mesh.bottom_radius = 1.65 - float(tier) * 0.34
+				foliage_mesh.height = 2.65 - float(tier) * 0.22
+				foliage_mesh.radial_segments = 7
+				foliage.mesh = foliage_mesh
+				foliage.position = Vector3(tx, height + 0.35 + float(tier) * 1.28, tz)
+				foliage.material_override = leaf_dark if tier == 0 else (leaf_mid if tier == 1 else leaf_light)
+				forest.add_child(foliage)
 
 func _build_floating_islands() -> void:
 	var island := Node3D.new()
