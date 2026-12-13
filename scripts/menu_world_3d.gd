@@ -455,12 +455,14 @@ func _build_forests() -> void:
 	var leaf_mid := _material(Color("#286747"), 0.94)
 	var leaf_light := _material(Color("#4c8950"), 0.92)
 	var broadleaf := _material(Color("#397b49"), 0.96)
-	for i in range(28):
-		var lane := i % 7
-		var row := i / 7
-		var tx := -25.0 + float(lane) * 2.45 + sin(float(i) * 1.71) * 0.72
-		var tz := -13.0 + float(row) * 6.0 + cos(float(i) * 1.19) * 1.25
-		var height := 4.0 + float((i * 7) % 5) * 0.62
+	# Keep the near-left tree line behind the hero and outside the village
+	# sightline. The previous 28-tree wall dominated half of the camera frame.
+	for i in range(18):
+		var lane := i % 6
+		var row := i / 6
+		var tx := -35.0 + float(lane) * 2.15 + sin(float(i) * 1.71) * 0.48
+		var tz := -17.0 - float(row) * 5.2 + cos(float(i) * 1.19) * 0.85
+		var height := 3.6 + float((i * 7) % 5) * 0.48
 		var trunk := MeshInstance3D.new()
 		var trunk_mesh := CylinderMesh.new()
 		trunk_mesh.top_radius = 0.18
@@ -475,8 +477,8 @@ func _build_forests() -> void:
 			# Rounded, faceted deciduous crowns break up the conifer rhythm.
 			var crown := MeshInstance3D.new()
 			var crown_mesh := SphereMesh.new()
-			crown_mesh.radius = 1.7 + float(i % 3) * 0.22
-			crown_mesh.height = 3.4 + float(i % 3) * 0.44
+			crown_mesh.radius = 1.35 + float(i % 3) * 0.16
+			crown_mesh.height = 2.8 + float(i % 3) * 0.32
 			crown_mesh.radial_segments = 8
 			crown_mesh.rings = 5
 			crown.mesh = crown_mesh
@@ -488,8 +490,8 @@ func _build_forests() -> void:
 				var foliage := MeshInstance3D.new()
 				var foliage_mesh := CylinderMesh.new()
 				foliage_mesh.top_radius = 0.04
-				foliage_mesh.bottom_radius = 1.65 - float(tier) * 0.34
-				foliage_mesh.height = 2.65 - float(tier) * 0.22
+				foliage_mesh.bottom_radius = 1.32 - float(tier) * 0.26
+				foliage_mesh.height = 2.25 - float(tier) * 0.18
 				foliage_mesh.radial_segments = 7
 				foliage.mesh = foliage_mesh
 				foliage.position = Vector3(tx, height + 0.35 + float(tier) * 1.28, tz)
