@@ -217,64 +217,90 @@ func _build_landscape() -> void:
 	terrain_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ground.add_child(terrain_instance)
 
-func _build_horizon_layers() -> void:
-	# Keep the horizon low and broken: the old continuous block wall hid the
-	# ridgelines and read as an inaccessible cliff across the whole panorama.
-	var far := Node3D.new()
-	far.name = "Horizon"
-	add_child(far)
-	var foothill_colors := [Color("#486858"), Color("#587663"), Color("#6b8064")]
-	for i in range(9):
-		var x := -42.0 + float(i) * 10.5
-		var depth := -38.0 - float(i % 3) * 3.0
-		var height := 5.0 + float((i * 5) % 4) * 1.35
-		_box(far, Vector3(x, height * 0.34, depth), Vector3(12.0, height * 0.68, 9.0), foothill_colors[i % foothill_colors.size()])
-		_pyramid(far, Vector3(x, height * 0.72, depth - 0.2), 6.8, height * 0.72, foothill_colors[(i + 1) % foothill_colors.size()])
-	# A low valley saddle leaves a visible gap between the foothills and the
-	# taller snow ridges behind them.
-	_box(far, Vector3(0.0, 1.4, -34.0), Vector3(34.0, 2.8, 5.0), Color("#527454"))
+func _append_mountain_triangle(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, a: Vector3, b: Vector3, c: Vector3, tint: Color) -> void:
+	var normal := (b - a).cross(c - a).normalized()
+	if normal.length_squared() < 0.5:
+		normal = Vector3.UP
+	vertices.append(a)
+	vertices.append(b)
+	vertices.append(c)
+	normals.append(normal)
+	normals.append(normal)
+	normals.append(normal)
+	colors.append(tint)
+	colors.append(tint.lightened(0.035))
+	colors.append(tint.darkened(0.025))
 
+func _mountain_ridge(parent: Node3D, node_name: String, center: Vector3, width: float, height: float, depth: float, base_color: Color, seed: float) -> void:
+	# Broad triangulated ridge profiles replace the repeated cone/pyramid peaks.
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	const SEGMENTS := 16
+	var tops: Array[Vector3] = []
+	var fronts: Array[Vector3] = []
+	var backs: Array[Vector3] = []
+	for i in range(SEGMENTS + 1):
+		var t := float(i) / float(SEGMENTS)
+		var x := center.x - width * 0.5 + t * width
+		var main_peak := exp(-pow((t - (0.30 + fposmod(seed * 0.13, 0.30))) / 0.19, 2.0))
+		var secondary_peak := exp(-pow((t - (0.76 - fposmod(seed * 0.07, 0.16))) / 0.14, 2.0)) * 0.62
+		var broken_profile := 0.10 + 0.12 * absf(sin(t * 19.0 + seed)) + 0.08 * absf(cos(t * 31.0 + seed * 0.7))
+		var peak_height := height * clampf(broken_profile + main_peak + secondary_peak, 0.08, 1.0)
+		var ridge_z := center.z + sin(t * 11.0 + seed) * depth * 0.12
+		tops.append(Vector3(x, center.y + peak_height, ridge_z))
+		fronts.append(Vector3(x, center.y, center.z + depth * 0.5))
+		backs.append(Vector3(x, center.y, center.z - depth * 0.5))
+	for i in range(SEGMENTS):
+		var tint := base_color.darkened(0.04 + 0.08 * absf(sin(float(i) * 1.7 + seed)))
+		_append_mountain_triangle(vertices, normals, colors, fronts[i], tops[i], tops[i + 1], tint.lightened(0.06))
+		_append_mountain_triangle(vertices, normals, colors, fronts[i], tops[i + 1], fronts[i + 1], tint)
+		_append_mountain_triangle(vertices, normals, colors, backs[i], tops[i + 1], tops[i], tint.darkened(0.14))
+		_append_mountain_triangle(vertices, normals, colors, backs[i], backs[i + 1], tops[i + 1], tint.darkened(0.19))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	instance.mesh = mesh
+	var material := _material(Color.WHITE, 0.96)
+	material.vertex_color_use_as_albedo = true
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+
+func _build_horizon_layers() -> void:
+	var horizon := Node3D.new()
+	horizon.name = "Horizon"
+	add_child(horizon)
+	_mountain_ridge(horizon, "MountainRidge_FoothillFar", Vector3(0.0, -0.1, -42.0), 150.0, 9.0, 16.0, Color("#496b55"), 1.0)
+	_mountain_ridge(horizon, "MountainRidge_FoothillNear", Vector3(-4.0, -0.25, -36.0), 126.0, 6.2, 13.0, Color("#597b5b"), 2.8)
 
 func _build_mountain_backdrop() -> void:
-	# Layered faceted peaks replace the old continuous rectangular cliff wall.
-	# Each ridge has a sloped silhouette, visible valley gaps and a separate
-	# snow crown so the castle sits in a mountain landscape rather than a box canyon.
 	var ridges := Node3D.new()
 	ridges.name = "MountainBackdrop"
 	add_child(ridges)
-	var rock_colors := [Color("#405c6d"), Color("#526f7d"), Color("#607c86"), Color("#718c91")]
-	for i in range(9):
-		var x := -43.0 + float(i) * 10.5
-		var peak := 9.0 + float((i * 7) % 6) * 1.45
-		var radius := 6.4 + float(i % 3) * 1.25
-		var depth := -57.0 - float(i % 3) * 7.0
-		var rock: Color = rock_colors[i % rock_colors.size()]
-		_pyramid(ridges, Vector3(x, peak * 0.50, depth), radius, peak, rock)
-		# Offset secondary shoulders create irregular mountain profiles.
-		if i % 2 == 0:
-			_pyramid(ridges, Vector3(x - radius * 0.72, peak * 0.30, depth + 2.0), radius * 0.66, peak * 0.60, rock.lightened(0.10))
-		if i % 3 != 1:
-			_pyramid(ridges, Vector3(x + radius * 0.62, peak * 0.27, depth + 1.0), radius * 0.58, peak * 0.54, rock.darkened(0.10))
-		# Small snow facets sit only on the tallest rear peaks.
-		if i % 2 == 0:
-			_pyramid(ridges, Vector3(x, peak * 0.88, depth - 0.3), radius * 0.34, peak * 0.34, Color("#d8e1df"))
-	# Lower green foothills retain a broad valley floor and do not form a wall.
-	for i in range(7):
-		var x := -36.0 + float(i) * 12.0
-		var height := 4.5 + float((i * 3) % 4) * 1.0
-		_pyramid(ridges, Vector3(x, height * 0.5, -34.0 - float(i % 2) * 3.0), 10.0, height, Color("#496b55").lightened(float(i % 3) * 0.035))
-	# Narrow waterfalls descend through two visible mountain gaps.
+	_mountain_ridge(ridges, "MountainRidge_Back", Vector3(0.0, 0.0, -77.0), 158.0, 23.0, 25.0, Color("#405c6d"), 4.2)
+	_mountain_ridge(ridges, "MountainRidge_Middle", Vector3(-5.0, -0.2, -68.0), 142.0, 17.0, 22.0, Color("#526f7d"), 7.1)
+	_mountain_ridge(ridges, "MountainRidge_Front", Vector3(3.0, -0.35, -59.0), 122.0, 12.0, 19.0, Color("#607c75"), 10.4)
+	# Waterfall ribbons now follow the irregular mountain valleys.
 	var fall_mat := _material(Color("#75c8dc"), 0.18)
 	fall_mat.emission_enabled = true
 	fall_mat.emission = Color("#397f9a")
 	fall_mat.emission_energy_multiplier = 0.12
-	for spec in [[-19.0, 5.0, -30.0], [20.0, 6.0, -31.0]]:
+	for spec in [[-22.0, 5.0, -44.0], [19.0, 6.0, -46.0]]:
 		var fall := MeshInstance3D.new()
 		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.55, spec[1], 0.16)
+		mesh.size = Vector3(0.42, spec[1], 0.12)
 		fall.mesh = mesh
 		fall.position = Vector3(spec[0], spec[1] * 0.5, spec[2])
 		fall.material_override = fall_mat
+		fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ridges.add_child(fall)
 
 func _build_sunset_disc() -> void:
