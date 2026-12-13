@@ -159,13 +159,42 @@ func _build_landscape() -> void:
 	var ground := Node3D.new()
 	ground.name = "Landscape"
 	add_child(ground)
-	_box(ground, Vector3(0, -0.5, 0), Vector3(80, 1, 80), MAT_GRASS)
-	for i in range(12):
-		var ox := (i % 4) * 8.0 - 12.0
-		var oz := (i / 4) * 10.0 - 8.0
-		_box(ground, Vector3(ox, 0.2, oz), Vector3(6.0 + (i % 3), 0.4, 5.0), MAT_GRASS_LIGHT if i % 2 == 0 else MAT_GRASS)
-	_box(ground, Vector3(-10, 1.2, 4), Vector3(8, 2.5, 6), MAT_GRASS)
-	_box(ground, Vector3(-8, 2.0, 3), Vector3(4, 1.2, 3), MAT_GRASS_LIGHT)
+	# A low-poly rolling terrain grid replaces the single featureless green slab.
+	var terrain := ArrayMesh.new()
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	const GRID := 28
+	const EXTENT := 40.0
+	for z_index in range(GRID + 1):
+		for x_index in range(GRID + 1):
+			var x := -EXTENT + float(x_index) * (EXTENT * 2.0 / GRID)
+			var z := -EXTENT + float(z_index) * (EXTENT * 2.0 / GRID)
+			var height := sin(x * 0.105) * 0.22 + cos(z * 0.12) * 0.18 + sin((x + z) * 0.07) * 0.12
+			vertices.append(Vector3(x, height - 0.08, z))
+			normals.append(Vector3.UP)
+			uvs.append(Vector2(float(x_index) / GRID * 5.0, float(z_index) / GRID * 5.0))
+	for z_index in range(GRID):
+		for x_index in range(GRID):
+			var a := z_index * (GRID + 1) + x_index
+			var b := a + 1
+			var c := a + GRID + 1
+			var d := c + 1
+			indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	terrain.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var terrain_instance := MeshInstance3D.new()
+	terrain_instance.name = "RollingTerrain"
+	terrain_instance.mesh = terrain
+	terrain_instance.material_override = MAT_GRASS
+	ground.add_child(terrain_instance)
+	# Low, irregular grass shoulders soften the transition into the foreground.
 
 func _build_horizon_layers() -> void:
 	# Keep the horizon low and broken: the old continuous block wall hid the
@@ -276,56 +305,88 @@ func _pyramid(parent: Node3D, position: Vector3, radius: float, height: float, c
 	parent.add_child(spire)
 	return spire
 
+func _make_ribbon(parent: Node3D, node_name: String, centers: PackedVector3Array, half_width: float, y_offset: float, material: Material) -> MeshInstance3D:
+	# One continuous indexed surface: no box-to-box seams along the river bend.
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for i in range(centers.size()):
+		var previous := centers[maxi(i - 1, 0)]
+		var following := centers[mini(i + 1, centers.size() - 1)]
+		var tangent := (following - previous).normalized()
+		var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+		var center := centers[i] + Vector3.UP * y_offset
+		vertices.append(center - side * half_width)
+		vertices.append(center + side * half_width)
+		normals.append(Vector3.UP)
+		normals.append(Vector3.UP)
+		uvs.append(Vector2(0.0, float(i) / float(centers.size() - 1) * 8.0))
+		uvs.append(Vector2(1.0, float(i) / float(centers.size() - 1) * 8.0))
+	for i in range(centers.size() - 1):
+		var a := i * 2
+		var b := a + 1
+		var c := a + 2
+		var d := a + 3
+		indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	return instance
+
 func _build_river_and_bridge() -> void:
-	# A segmented, gently meandering river replaces the single straight blue slab.
-	# The bridge remains on the central crossing and the sandy banks follow the bend.
-	var water := Node3D.new()
-	water.name = "River"
-	add_child(water)
-	var wmat := _material(Color("#347f9d"), 0.34, 0.08)
-	wmat.emission_enabled = true
-	wmat.emission = Color("#1e526d")
-	wmat.emission_energy_multiplier = 0.045
-	var bank_mat := _material(Color("#c4ad7d"), 0.94)
-	var foam_mat := _material(Color("#a9d8df"), 0.28)
-	foam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	for segment in range(9):
-		var z := -31.0 + float(segment) * 8.0
-		var bend := sin((z - 3.0) * 0.075)
-		var center_x := 3.5 + bend * 3.8
-		var tangent := atan(0.285 * cos((z - 3.0) * 0.075))
-		var river := MeshInstance3D.new()
-		var river_mesh := BoxMesh.new()
-		river_mesh.size = Vector3(8.2, 0.22, 9.4)
-		river.mesh = river_mesh
-		river.position = Vector3(center_x, -0.045, z)
-		river.rotation.y = tangent
-		river.material_override = wmat
-		water.add_child(river)
-		for side in [-1.0, 1.0]:
-			var bank := MeshInstance3D.new()
-			var bank_mesh := BoxMesh.new()
-			bank_mesh.size = Vector3(1.25, 0.28, 9.5)
-			bank.mesh = bank_mesh
-			bank.position = Vector3(center_x + side * 4.55 * cos(tangent), 0.02, z - side * 4.55 * sin(tangent))
-			bank.rotation.y = tangent
-			bank.material_override = bank_mat
-			water.add_child(bank)
-		if segment % 2 == 0:
-			var glint := MeshInstance3D.new()
-			var glint_mesh := BoxMesh.new()
-			glint_mesh.size = Vector3(2.8, 0.035, 0.22)
-			glint.mesh = glint_mesh
-			glint.position = Vector3(center_x - 0.8, 0.095, z + 1.0)
-			glint.rotation.y = tangent
-			glint.material_override = foam_mat
-			water.add_child(glint)
-	# Timber crossing with a shallow arched deck and paired handrails.
-	_box(water, Vector3(1.2, 0.45, 3.0), Vector3(0.9, 0.18, 7.0), MAT_WOOD)
-	_box(water, Vector3(5.8, 0.45, 3.0), Vector3(0.9, 0.18, 7.0), MAT_WOOD)
-	_box(water, Vector3(3.5, 0.62, 3.0), Vector3(5.4, 0.16, 1.75), Color("#8b6241"))
+	# A sampled spline-like river ribbon follows a continuous meander through the panorama.
+	var river_root := Node3D.new()
+	river_root.name = "River"
+	add_child(river_root)
+	var water_mat := _material(Color("#347f9d"), 0.28, 0.08)
+	water_mat.emission_enabled = true
+	water_mat.emission = Color("#1e526d")
+	water_mat.emission_energy_multiplier = 0.035
+	water_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var bank_mat := _material(Color("#bba477"), 0.96)
+	bank_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var centers := PackedVector3Array()
+	for sample in range(81):
+		var z := -36.0 + float(sample) * 0.9
+		var x := 3.5 + sin((z - 3.0) * 0.075) * 3.8
+		centers.append(Vector3(x, -0.035, z))
+	_make_ribbon(river_root, "ContinuousWaterSurface", centers, 4.15, 0.0, water_mat)
+	# Continuous sandy shoulders are offset from the same centerline and follow its tangent.
+	for side_sign in [-1.0, 1.0]:
+		var bank_centers := PackedVector3Array()
+		for i in range(centers.size()):
+			var previous := centers[maxi(i - 1, 0)]
+			var following := centers[mini(i + 1, centers.size() - 1)]
+			var tangent := (following - previous).normalized()
+			var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+			bank_centers.append(centers[i] + side * side_sign * 4.85)
+		_make_ribbon(river_root, "RiverBank_%s" % ("Left" if side_sign < 0.0 else "Right"), bank_centers, 0.9, 0.025, bank_mat)
+	# Restrained highlights follow the bend without breaking the water silhouette.
+	var glint_mat := _material(Color("#b7dce0"), 0.24, 0.12)
+	for sample in range(12):
+		var z := -29.0 + float(sample) * 5.0
+		var x := 3.5 + sin((z - 3.0) * 0.075) * 3.8
+		var glint := _box(river_root, Vector3(x - 0.6, 0.075, z), Vector3(1.7, 0.025, 0.07), Color("#b7dce0"))
+		glint.material_override = glint_mat
+		glint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Timber crossing remains above the continuous water ribbon.
+	_box(river_root, Vector3(1.2, 0.45, 3.0), Vector3(0.9, 0.18, 7.0), MAT_WOOD)
+	_box(river_root, Vector3(5.8, 0.45, 3.0), Vector3(0.9, 0.18, 7.0), MAT_WOOD)
+	_box(river_root, Vector3(3.5, 0.62, 3.0), Vector3(5.4, 0.16, 1.75), Color("#8b6241"))
 	for xz in [[1.2, 0.5], [5.8, 0.5], [1.2, 5.5], [5.8, 5.5]]:
-		_box(water, Vector3(xz[0], 1.0, xz[1]), Vector3(0.12, 1.0, 0.12), MAT_WOOD)
+		_box(river_root, Vector3(xz[0], 1.0, xz[1]), Vector3(0.12, 1.0, 0.12), MAT_WOOD)
 
 func _build_settlement_architecture() -> void:
 	# Replace the repeated placeholder huts and block-stack gatehouse with the
