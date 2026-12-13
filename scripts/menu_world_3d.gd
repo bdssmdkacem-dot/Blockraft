@@ -224,8 +224,8 @@ func _build_mountain_backdrop() -> void:
 	var rock_colors := [Color("#405c6d"), Color("#526f7d"), Color("#607c86"), Color("#718c91")]
 	for i in range(9):
 		var x := -43.0 + float(i) * 10.5
-		var peak := 12.0 + float((i * 7) % 6) * 2.1
-		var radius := 7.5 + float(i % 3) * 1.6
+		var peak := 9.0 + float((i * 7) % 6) * 1.45
+		var radius := 6.4 + float(i % 3) * 1.25
 		var depth := -57.0 - float(i % 3) * 7.0
 		var rock: Color = rock_colors[i % rock_colors.size()]
 		_pyramid(ridges, Vector3(x, peak * 0.50, depth), radius, peak, rock)
@@ -362,7 +362,7 @@ func _build_river_and_bridge() -> void:
 		var z := -36.0 + float(sample) * 0.9
 		var x := 3.5 + sin((z - 3.0) * 0.075) * 3.8
 		centers.append(Vector3(x, -0.035, z))
-	_make_ribbon(river_root, "ContinuousWaterSurface", centers, 4.15, 0.0, water_mat)
+	_make_ribbon(river_root, "ContinuousWaterSurface", centers, 3.25, 0.0, water_mat)
 	# Continuous sandy shoulders are offset from the same centerline and follow its tangent.
 	for side_sign in [-1.0, 1.0]:
 		var bank_centers := PackedVector3Array()
@@ -371,8 +371,8 @@ func _build_river_and_bridge() -> void:
 			var following := centers[mini(i + 1, centers.size() - 1)]
 			var tangent := (following - previous).normalized()
 			var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
-			bank_centers.append(centers[i] + side * side_sign * 4.85)
-		_make_ribbon(river_root, "RiverBank_%s" % ("Left" if side_sign < 0.0 else "Right"), bank_centers, 0.9, 0.025, bank_mat)
+			bank_centers.append(centers[i] + side * side_sign * 3.82)
+		_make_ribbon(river_root, "RiverBank_%s" % ("Left" if side_sign < 0.0 else "Right"), bank_centers, 0.62, 0.025, bank_mat)
 	# Restrained highlights follow the bend without breaking the water silhouette.
 	var glint_mat := _material(Color("#b7dce0"), 0.24, 0.12)
 	for sample in range(12):
