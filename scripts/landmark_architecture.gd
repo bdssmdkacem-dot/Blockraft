@@ -219,6 +219,39 @@ func _build_fence(parent: Node3D, center: Vector3, length: float) -> void:
 	for y in [0.42, 0.92]:
 		_box(fence, Vector3(0.0, y, 0.0), Vector3(length, 0.12, 0.12), TIMBER_LIGHT)
 
+func _arch_ring(parent: Node3D, center: Vector3, inner_radius: float, outer_radius: float, material: Material) -> MeshInstance3D:
+	# A real semicircular voussoir band, rather than a rectangular lintel.
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	const SEGMENTS := 20
+	for i in range(SEGMENTS + 1):
+		var angle := PI - float(i) / float(SEGMENTS) * PI
+		var outer_point := Vector3(cos(angle) * outer_radius, sin(angle) * outer_radius, 0.0)
+		var inner_point := Vector3(cos(angle) * inner_radius, sin(angle) * inner_radius, 0.0)
+		vertices.append(outer_point)
+		vertices.append(inner_point)
+		normals.append(Vector3.FORWARD)
+		normals.append(Vector3.FORWARD)
+	for i in range(SEGMENTS):
+		var base := i * 2
+		indices.append_array(PackedInt32Array([base, base + 1, base + 2, base + 1, base + 3, base + 2]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var instance := MeshInstance3D.new()
+	instance.name = "GateArchVoussoirs"
+	instance.mesh = mesh
+	instance.position = center
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(instance)
+	return instance
+
 func _build_castle() -> void:
 	var castle := Node3D.new()
 	castle.name = "GatehouseCastle"
@@ -260,6 +293,27 @@ func _build_castle() -> void:
 	_box(castle, Vector3(0.0, 7.7, 5.1), Vector3(10.5, 1.0, 1.8), STONE_LIGHT)
 	_box(castle, Vector3(0.0, 3.3, 5.85), Vector3(3.5, 2.9, 0.18), STONE_DARK)
 	_box(castle, Vector3(0.0, 4.4, 5.98), Vector3(2.55, 1.1, 0.10), Color("#263a43"))
+	# Deep stone jambs and a semicircular arch give the gate a proper
+	# architectural opening and a readable silhouette at panorama distance.
+	_box(castle, Vector3(-1.52, 3.30, 6.04), Vector3(0.34, 2.95, 0.42), STONE_LIGHT)
+	_box(castle, Vector3(1.52, 3.30, 6.04), Vector3(0.34, 2.95, 0.42), STONE_LIGHT)
+	_arch_ring(castle, Vector3(0.0, 4.78, 6.10), 1.30, 1.82, _mat(STONE_LIGHT, 0.9))
+	_box(castle, Vector3(0.0, 6.67, 6.02), Vector3(4.05, 0.22, 0.46), STONE_DARK)
+	# Projecting corner quoins and vertical buttress piers break the broad,
+	# uninterrupted keep wall into believable masonry masses.
+	for side_x in [-5.02, 5.02]:
+		for course in range(8):
+			var y := 2.25 + float(course) * 1.45
+			var offset := 0.10 if course % 2 == 0 else -0.10
+			_box(castle, Vector3(side_x + offset, y, 2.22), Vector3(0.52, 1.12, 0.34), STONE_LIGHT if course % 2 == 0 else STONE)
+		_box(castle, Vector3(side_x, 2.8, 2.40), Vector3(0.92, 1.05, 0.70), STONE_DARK)
+		_box(castle, Vector3(side_x * 1.03, 7.8, 2.40), Vector3(0.72, 1.15, 0.62), STONE_LIGHT)
+	# Narrow recessed arrow loops add scale and depth to the upper keep.
+	for side_x in [-1.35, 1.35]:
+		for level in [8.0, 10.2, 12.4]:
+			_box(castle, Vector3(side_x, level, 2.16), Vector3(0.22, 0.82, 0.12), STONE_DARK)
+			_box(castle, Vector3(side_x, level, 2.24), Vector3(0.07, 0.55, 0.035), GLASS, Vector3.ZERO, 0.25, 0.45)
+
 	for side in [-1.0, 1.0]:
 		_box(castle, Vector3(side * 1.95, 4.1, 5.95), Vector3(0.48, 3.1, 0.28), STONE_LIGHT)
 		_box(castle, Vector3(side * 2.32, 5.72, 5.95), Vector3(0.9, 0.34, 0.28), STONE_LIGHT)
@@ -313,6 +367,18 @@ func _build_tower(parent: Node3D, base: Vector3, width: float, height: float, ro
 	for y in [2.8, 5.5, 8.0]:
 		_box(parent, Vector3(x, y, z + width * 0.5 + 0.06), Vector3(0.42, 0.86, 0.12), METAL)
 		_box(parent, Vector3(x, y, z + width * 0.5 + 0.13), Vector3(0.12, 0.58, 0.04), GLASS, Vector3.ZERO, 0.25, 0.8)
+
+	# Alternating corner stones, string courses and deep-set openings make
+	# the tower read as masonry construction instead of a plain block.
+	for course in range(5):
+		var course_y := 1.7 + float(course) * 1.85
+		_box(parent, Vector3(x, course_y, z + width * 0.5 + 0.08), Vector3(width + 0.24, 0.12, 0.18), STONE_LIGHT)
+	for corner_x in [-1.0, 1.0]:
+		for corner_z in [-1.0, 1.0]:
+			for course in range(6):
+				var block_y := 1.0 + float(course) * 1.65
+				_box(parent, Vector3(x + corner_x * (width * 0.5 + 0.04), block_y, z + corner_z * (width * 0.5 + 0.04)), Vector3(0.34, 0.82, 0.34), STONE_LIGHT if course % 2 == 0 else STONE)
+
 	_box(parent, Vector3(x, height + 1.0, z), Vector3(width + 0.12, 0.28, width + 0.12), roof_color)
 	_spire(parent, Vector3(x, height + 3.0, z), width * 0.58, 4.2, roof_color.darkened(0.08))
 	_box(parent, Vector3(x, height + 5.25, z), Vector3(0.14, 0.62, 0.14), Color("#e4c47c"))
