@@ -392,7 +392,7 @@ func _build_river_and_bridge() -> void:
 			var following := centers[mini(i + 1, centers.size() - 1)]
 			var tangent := (following - previous).normalized()
 			var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
-			var bank_point := centers[i] + side * side_sign * 3.82
+			var bank_point: Vector3 = centers[i] + side * side_sign * 3.82
 			bank_point.y = _terrain_height(bank_point.x, bank_point.z) + 0.035
 			bank_centers.append(bank_point)
 		_make_ribbon(river_root, "RiverBank_%s" % ("Left" if side_sign < 0.0 else "Right"), bank_centers, 0.62, 0.025, bank_mat)
