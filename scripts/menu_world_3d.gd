@@ -162,7 +162,7 @@ func _terrain_height(x: float, z: float) -> float:
 	# Keep the settlement bench gently buildable while the surrounding valley
 	# gains enough relief to read as real rolling country from the menu camera.
 	var settlement_distance := maxf(absf(x - 17.0) / 24.0, absf(z + 18.0) / 29.0)
-	var relief_weight := smoothstep(0.68, 1.0, settlement_distance)
+	var relief_weight := 0.28 + 0.72 * smoothstep(0.22, 0.88, settlement_distance)
 	rolling *= relief_weight
 	var valley_cut := exp(-pow((x - 2.0) / 15.0, 2.0)) * 0.75
 	var river_center_x := 3.5 + sin((z - 3.0) * 0.075) * 3.8
@@ -573,7 +573,8 @@ func _build_forests() -> void:
 		trunk_mesh.height = height * 0.64
 		trunk_mesh.radial_segments = 6
 		trunk.mesh = trunk_mesh
-		trunk.position = Vector3(tx, height * 0.32, tz)
+		var tree_ground := _terrain_height(tx, tz)
+		trunk.position = Vector3(tx, tree_ground + height * 0.32, tz)
 		trunk.material_override = trunk_mat
 		forest.add_child(trunk)
 		if i % 4 == 0:
@@ -585,7 +586,7 @@ func _build_forests() -> void:
 			crown_mesh.radial_segments = 8
 			crown_mesh.rings = 5
 			crown.mesh = crown_mesh
-			crown.position = Vector3(tx, height + 1.0, tz)
+			crown.position = Vector3(tx, tree_ground + height + 1.0, tz)
 			crown.material_override = broadleaf
 			forest.add_child(crown)
 		else:
@@ -597,7 +598,7 @@ func _build_forests() -> void:
 				foliage_mesh.height = 2.25 - float(tier) * 0.18
 				foliage_mesh.radial_segments = 7
 				foliage.mesh = foliage_mesh
-				foliage.position = Vector3(tx, height + 0.35 + float(tier) * 1.28, tz)
+				foliage.position = Vector3(tx, tree_ground + height + 0.35 + float(tier) * 1.28, tz)
 				foliage.material_override = leaf_dark if tier == 0 else (leaf_mid if tier == 1 else leaf_light)
 				forest.add_child(foliage)
 
