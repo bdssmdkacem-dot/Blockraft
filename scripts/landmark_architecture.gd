@@ -58,7 +58,7 @@ func _beam(parent: Node3D, a: Vector3, b: Vector3, thickness: float, color: Colo
 func _build_village() -> void:
 	var village := Node3D.new()
 	village.name = "Village"
-	village.position = Vector3(-1.5, 0.0, 0.5)
+	village.position = Vector3(-1.5, _menu_terrain_height(-1.5, 0.5), 0.5)
 	village.scale = Vector3.ONE * 1.30
 	add_child(village)
 
@@ -209,7 +209,7 @@ func _build_fence(parent: Node3D, center: Vector3, length: float) -> void:
 func _build_castle() -> void:
 	var castle := Node3D.new()
 	castle.name = "GatehouseCastle"
-	castle.position = Vector3(25.0, 0.2, -38.0)
+	castle.position = Vector3(25.0, _menu_terrain_height(25.0, -38.0), -38.0)
 	castle.scale = Vector3.ONE * 1.08
 	add_child(castle)
 
