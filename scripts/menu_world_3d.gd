@@ -31,13 +31,9 @@ func _ready() -> void:
 	_build_sunset_disc()
 	_build_sky_clouds()
 	_build_river_and_bridge()
-	_build_village()
-	_build_village_details()
 	_build_forests()
 	_build_floating_islands()
-	_build_gatehouse_castle()
-	_build_castle_surface_details()
-	_build_landmark_details()
+	_build_settlement_architecture()
 	_build_protagonist()
 
 func _material(color: Color, roughness: float = 0.88, metallic: float = 0.0) -> StandardMaterial3D:
@@ -315,6 +311,17 @@ func _build_river_and_bridge() -> void:
 	_box(water, Vector3(3.5, 0.6, 3), Vector3(5.5, 0.14, 1.8), MAT_WOOD)
 	for xz in [[1.2, 0.5], [5.8, 0.5], [1.2, 5.5], [5.8, 5.5]]:
 		_box(water, Vector3(xz[0], 1.0, xz[1]), Vector3(0.12, 1.0, 0.12), MAT_WOOD)
+
+func _build_settlement_architecture() -> void:
+	# Replace the repeated placeholder huts and block-stack gatehouse with the
+	# dedicated, original landmark kit. Keep the panorama composition stable.
+	var architecture_script := load("res://scripts/landmark_architecture.gd")
+	if architecture_script == null:
+		push_error("Blockraft landmark architecture script failed to load")
+		return
+	var architecture := architecture_script.new() as Node3D
+	architecture.name = "SettlementArchitecture"
+	add_child(architecture)
 
 func _build_village() -> void:
 	var village := Node3D.new()
