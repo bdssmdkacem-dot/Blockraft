@@ -20,6 +20,19 @@ const GRASS := Color("#59794c")
 
 var _materials: Dictionary = {}
 
+func _menu_terrain_height(x: float, z: float) -> float:
+	var rolling := sin(x * 0.043 + z * 0.018) * 1.05
+	rolling += cos(z * 0.052 - x * 0.021) * 1.90
+	rolling += sin((x + z) * 0.031) * 1.20
+	var settlement_distance := maxf(absf(x - 17.0) / 24.0, absf(z + 18.0) / 29.0)
+	var relief_weight := 0.28 + 0.72 * smoothstep(0.22, 0.88, settlement_distance)
+	rolling *= relief_weight
+	var valley_cut := exp(-pow((x - 2.0) / 15.0, 2.0)) * 0.75
+	var river_center_x := 3.5 + sin((z - 3.0) * 0.075) * 3.8
+	var river_distance := absf(x - river_center_x)
+	var river_channel := (1.0 - smoothstep(3.1, 5.5, river_distance)) * 0.85
+	return rolling - valley_cut - river_channel - 0.35
+
 func _ready() -> void:
 	_build_village()
 	_build_castle()
