@@ -63,23 +63,14 @@ func _setup_environment() -> void:
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	var sky_shader := Shader.new()
-	sky_shader.code = """
-shader_type sky;
-void sky() {
-	vec3 direction = normalize(EYEDIR);
-	float elevation = clamp(direction.y, -0.12, 1.0);
-	float blend = smoothstep(-0.08, 0.62, elevation);
-	vec3 horizon = vec3(0.96, 0.66, 0.47);
-	vec3 zenith = vec3(0.10, 0.31, 0.59);
-	vec3 sky_color = mix(horizon, zenith, blend);
-	float sunset_band = exp(-pow((elevation - 0.045) / 0.085, 2.0));
-	sky_color = mix(sky_color, vec3(1.0, 0.78, 0.58), sunset_band * 0.28);
-	COLOR = sky_color;
-}
-"""
-	var sky_material := ShaderMaterial.new()
-	sky_material.shader = sky_shader
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color("#174f8d")
+	sky_material.sky_horizon_color = Color("#f4a36a")
+	sky_material.ground_bottom_color = Color("#172b2d")
+	sky_material.ground_horizon_color = Color("#b77f58")
+	sky_material.sky_energy_multiplier = 1.35
+	sky_material.sky_curve = 0.12
+	sky_material.sun_angle_max = 18.0
 	sky.sky_material = sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
