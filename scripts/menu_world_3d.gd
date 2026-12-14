@@ -941,18 +941,23 @@ func _build_forests() -> void:
 	var forest := Node3D.new()
 	forest.name = "Forests"
 	add_child(forest)
+	# Rebuild the left flank with the same layered, faceted tree language as
+	# the right grove. The former identical cube crowns read as a hedge wall.
+	var left_grove := Node3D.new()
+	left_grove.name = "LeftGrove"
+	forest.add_child(left_grove)
+	var left_trunk_material := _material(MAT_WOOD, 0.98)
+	var left_canopy_materials := [
+		_material(MAT_LEAF_DARK, 0.98),
+		_material(MAT_LEAF, 0.98),
+		_material(MAT_LEAF_LIGHT, 0.98)
+	]
 	for i in range(14):
-		# Preserve the established left-flank grove while the new right grove
-		# balances the panorama and frames the village without hiding the river.
 		var tx := -19.0 + float(i % 5) * 2.35 + sin(float(i) * 1.7) * 0.45
 		var tz := -5.5 + float(i / 5) * 3.2 + cos(float(i) * 1.3) * 0.4
-		var h := 1.8 + float(i % 4) * 0.35
-		_box(forest, Vector3(tx, h * 0.5, tz), Vector3(0.32, h, 0.32), MAT_WOOD)
-		_box(forest, Vector3(tx, h + 0.5, tz), Vector3(1.8, 1.2, 1.8), MAT_LEAF_DARK)
-		_box(forest, Vector3(tx, h + 1.3, tz), Vector3(1.5, 1.1, 1.5), MAT_LEAF)
-		_box(forest, Vector3(tx, h + 2.0, tz), Vector3(1.0, 0.9, 1.0), MAT_LEAF_LIGHT)
-		if i % 3 == 0:
-			_box(forest, Vector3(tx + 0.6, h + 0.9, tz - 0.4), Vector3(0.9, 0.8, 0.9), MAT_LEAF)
+		var tree_scale := 0.78 + float((i * 7) % 6) * 0.075
+		_add_menu_grove_tree(left_grove, i, Vector3(tx, 0.0, tz),
+			tree_scale, left_trunk_material, left_canopy_materials)
 
 	# The previous menu composition left the entire right foreground as an
 	# uninterrupted green plane. Add a second, deliberately broken grove on
