@@ -21,10 +21,10 @@ static func signed_distance_to_water_union(x: float, z: float, world_radius: flo
 	var radial_distance := Vector2(x, z).length()
 	var result := INF
 	if radial_distance > 7.0:
-		var width := 1.58 + sin(x * 0.064 + z * 0.028) * 0.22 + cos(z * 0.046) * 0.08
+		var width := channel_half_width(x, z)
 		result = minf(result, absf(z - primary_centerline(x)) - width)
 	if radial_distance > 12.0 and radial_distance < 48.0:
-		var scenic_width := 1.58 + sin(x * 0.064 + z * 0.028) * 0.22 + cos(z * 0.046) * 0.08
+		var scenic_width := channel_half_width(x, z)
 		result = minf(result, absf(z - scenic_centerline(x)) - scenic_width)
 	if radial_distance > 11.0 and z > 0.0:
 		var tributary_center_x := cos(z * 0.13) * 5.0 - 10.0
