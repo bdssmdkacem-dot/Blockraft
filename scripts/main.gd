@@ -781,6 +781,75 @@ func _is_exposed(pos: Vector3i) -> bool:
 		if not blocks.has(n) or str(blocks[n]) == "water": return true
 	return false
 
+func _has_water_near_column(pos: Vector3i, direction: Vector3i) -> bool:
+	for vertical_offset in range(-2, 3):
+		if str(blocks.get(pos + direction + Vector3i(0, vertical_offset, 0), "")) == "water":
+			return true
+	return false
+
+func _has_ground_near_column(pos: Vector3i, direction: Vector3i) -> bool:
+	for vertical_offset in range(-2, 3):
+		var kind := str(blocks.get(pos + direction + Vector3i(0, vertical_offset, 0), ""))
+		if kind != "" and kind != "water":
+			return true
+	return false
+
+func _surface_block_y_at(x: int, z: int) -> int:
+	for y in range(27, MIN_Y - 1, -1):
+		var kind := str(blocks.get(Vector3i(x, y, z), ""))
+		if kind in ["grass", "dirt", "sand", "gravel", "stone", "rock"]:
+			return y
+	return MIN_Y - 1
+
+func _append_shore_ramp(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array, water_pos: Vector3i, direction: Vector3i, bank_surface_y: int) -> void:
+	var water_top := float(water_pos.y) + 0.96
+	var bank_top := float(bank_surface_y) + 1.025
+	if bank_top <= water_top + 0.06:
+		return
+	var x0 := float(water_pos.x)
+	var x1 := float(water_pos.x + 1)
+	var z0 := float(water_pos.z)
+	var z1 := float(water_pos.z + 1)
+	var vertices_for_ramp := PackedVector3Array()
+	if direction.x > 0:
+		vertices_for_ramp = PackedVector3Array([Vector3(x1, water_top, z0), Vector3(x1, water_top, z1), Vector3(x1 + 1.0, bank_top, z1), Vector3(x1 + 1.0, bank_top, z0)])
+	elif direction.x < 0:
+		vertices_for_ramp = PackedVector3Array([Vector3(x0, water_top, z1), Vector3(x0, water_top, z0), Vector3(x0 - 1.0, bank_top, z0), Vector3(x0 - 1.0, bank_top, z1)])
+	elif direction.z > 0:
+		vertices_for_ramp = PackedVector3Array([Vector3(x0, water_top, z1), Vector3(x1, water_top, z1), Vector3(x1, bank_top, z1 + 1.0), Vector3(x0, bank_top, z1 + 1.0)])
+	else:
+		vertices_for_ramp = PackedVector3Array([Vector3(x1, water_top, z0), Vector3(x0, water_top, z0), Vector3(x0, bank_top, z0 - 1.0), Vector3(x1, bank_top, z0 - 1.0)])
+	var normal := (vertices_for_ramp[1] - vertices_for_ramp[0]).cross(vertices_for_ramp[2] - vertices_for_ramp[0]).normalized()
+	var base := vertices.size()
+	for i in range(4):
+		vertices.append(vertices_for_ramp[i])
+		normals.append(normal)
+		colors.append(Color("#c9b58d") if i < 2 else Color("#d8c69c"))
+	indices.append_array(PackedInt32Array([base, base + 1, base + 2, base, base + 2, base + 3]))
+
+func _build_shore_ramp_mesh(parent: Node3D, vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array) -> void:
+	if vertices.is_empty():
+		return
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var instance := MeshInstance3D.new()
+	instance.name = "ShorelineRampMesh"
+	instance.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color.WHITE
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 0.98
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+
 func _load_chunk(ck: Vector2i) -> void:
 	if loaded_chunks.has(ck): return
 	var build_started := Time.get_ticks_msec()
@@ -792,6 +861,10 @@ func _load_chunk(ck: Vector2i) -> void:
 	var z0 := ck.y * CHUNK_SIZE
 	var render_groups: Dictionary = {}
 	var collision_faces := PackedVector3Array()
+	var shore_vertices := PackedVector3Array()
+	var shore_normals := PackedVector3Array()
+	var shore_colors := PackedColorArray()
+	var shore_indices := PackedInt32Array()
 	var block_count := 0
 	var collision_face_count := 0
 	for x in range(x0, x0 + CHUNK_SIZE):
@@ -807,8 +880,46 @@ func _load_chunk(ck: Vector2i) -> void:
 				if not render_groups.has(kind):
 					render_groups[kind] = []
 				render_groups[kind].append(Transform3D(Basis.IDENTITY, Vector3(float(x) + 0.5, float(y) + 0.5, float(z) + 0.5)))
+				# Shoreline accents are batched per chunk: a cool water-edge
+				# glint and a warm sand/gravel lip soften the hard voxel seam
+				# without changing block data, hit testing, or collision.
+				if kind == "water":
+					for direction in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+						# Water-to-water adjacency is not a shoreline, even though
+						# the neighboring column contains submerged terrain below it.
+						if _has_water_near_column(pos, direction) or not _has_ground_near_column(pos, direction):
+							continue
+						var bank_x: int = pos.x + direction.x
+						var bank_z: int = pos.z + direction.z
+						var bank_surface_y := _surface_block_y_at(bank_x, bank_z)
+						_append_shore_ramp(shore_vertices, shore_normals, shore_colors, shore_indices, pos, direction, bank_surface_y)
+						if not render_groups.has("waterline"):
+							render_groups["waterline"] = []
+						var edge_position := Vector3(float(x) + 0.5, float(y) + 0.985, float(z) + 0.5)
+						var edge_basis := Basis.IDENTITY
+						if direction.x != 0:
+							edge_position.x += float(direction.x) * 0.43
+							edge_basis = Basis(Vector3.UP, PI * 0.5)
+						else:
+							edge_position.z += float(direction.z) * 0.43
+						render_groups["waterline"].append(Transform3D(edge_basis, edge_position))
+				elif kind in ["sand", "gravel"]:
+					for direction in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+						if not _has_water_near_column(pos, direction):
+							continue
+						if not render_groups.has("shoreline"):
+							render_groups["shoreline"] = []
+						var shore_position := Vector3(float(x) + 0.5, float(y) + 1.015, float(z) + 0.5)
+						var shore_basis := Basis.IDENTITY
+						if direction.x != 0:
+							shore_position.x += float(direction.x) * 0.34
+							shore_basis = Basis(Vector3.UP, PI * 0.5)
+						else:
+							shore_position.z += float(direction.z) * 0.34
+						render_groups["shoreline"].append(Transform3D(shore_basis, shore_position))
 				block_count += 1
 	_build_chunk_multimeshes(root, render_groups)
+	_build_shore_ramp_mesh(root, shore_vertices, shore_normals, shore_colors, shore_indices)
 	if not collision_faces.is_empty():
 		var body := StaticBody3D.new()
 		body.name = "ChunkCollision"
@@ -876,14 +987,36 @@ func _build_chunk_multimeshes(parent: Node3D, render_groups: Dictionary) -> void
 		if transforms.is_empty(): continue
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = block_mesh
+		var batch_material: Material = block_materials.get(kind, block_materials["stone"])
+		if kind == "waterline":
+			var edge_mesh := BoxMesh.new()
+			edge_mesh.size = Vector3(1.0, 0.022, 0.11)
+			mm.mesh = edge_mesh
+			var edge_material := StandardMaterial3D.new()
+			edge_material.albedo_color = Color("#a6e4e6", 0.72)
+			edge_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			edge_material.roughness = 0.24
+			edge_material.emission_enabled = true
+			edge_material.emission = Color("#4e9eaa")
+			edge_material.emission_energy_multiplier = 0.10
+			batch_material = edge_material
+		elif kind == "shoreline":
+			var shore_mesh := BoxMesh.new()
+			shore_mesh.size = Vector3(1.0, 0.035, 0.20)
+			mm.mesh = shore_mesh
+			var shore_material := StandardMaterial3D.new()
+			shore_material.albedo_color = Color("#d0bd91")
+			shore_material.roughness = 0.98
+			batch_material = shore_material
+		else:
+			mm.mesh = block_mesh
 		mm.instance_count = transforms.size()
 		for i in range(transforms.size()):
 			mm.set_instance_transform(i, transforms[i])
 		var mi := MultiMeshInstance3D.new()
 		mi.name = "Batch_" + kind
 		mi.multimesh = mm
-		mi.material_override = block_materials.get(kind, block_materials["stone"])
+		mi.material_override = batch_material
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mi)
 

@@ -32,6 +32,21 @@ func _run_checks() -> void:
         _fail("nearby world chunks did not stream in", 15)
         return
 
+    # River boundaries must have batched visual transition geometry in the
+    # streamed gameplay chunks, not just flat water cubes against hard banks.
+    var waterline_batches := 0
+    var shoreline_batches := 0
+    for chunk_variant in scene.loaded_chunks.values():
+        var streamed_chunk := chunk_variant as Node3D
+        if streamed_chunk.get_node_or_null("Batch_waterline") != null:
+            waterline_batches += 1
+        if streamed_chunk.get_node_or_null("Batch_shoreline") != null:
+            shoreline_batches += 1
+    if waterline_batches < 1 or shoreline_batches < 1:
+        _fail("streamed river chunks are missing batched water glints or sand/gravel shoreline lips", 55)
+        return
+    print("SHORELINE_TRANSITION_PASS: waterline_chunks=", waterline_batches, " shoreline_chunks=", shoreline_batches)
+
     var survival := scene.get_node_or_null("Survival")
     if survival == null or survival.get("world_env") == null:
         _fail("day/night system did not bind to the active WorldEnvironment", 49)

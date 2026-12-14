@@ -22,22 +22,16 @@ const MAT_BROWN_PACK := Color("#8b5a2b")
 
 func _ready() -> void:
 	_setup_environment()
-	_build_sky_dome()
 	_setup_lighting()
 	_setup_camera()
+	_build_camera_sky_backdrop()
 	_build_landscape()
 	_build_horizon_layers()
 	_build_mountain_backdrop()
 	_build_sunset_disc()
-	_build_sky_clouds()
 	_build_river_and_bridge()
-	_build_village()
-	_build_village_details()
 	_build_forests()
-	_build_floating_islands()
-	_build_gatehouse_castle()
-	_build_castle_surface_details()
-	_build_landmark_details()
+	_build_settlement_architecture()
 	_build_protagonist()
 
 func _material(color: Color, roughness: float = 0.88, metallic: float = 0.0) -> StandardMaterial3D:
@@ -71,13 +65,13 @@ func _setup_environment() -> void:
 	environment.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("#245f9d")
-	sky_material.sky_horizon_color = Color("#f2a66a")
+	sky_material.sky_top_color = Color("#174f8d")
+	sky_material.sky_horizon_color = Color("#f4a36a")
 	sky_material.ground_bottom_color = Color("#172b2d")
 	sky_material.ground_horizon_color = Color("#b77f58")
-	sky_material.sky_energy_multiplier = 1.2
-	sky_material.sky_curve = 0.05
-	sky_material.sun_angle_max = 22.0
+	sky_material.sky_energy_multiplier = 1.35
+	sky_material.sky_curve = 0.12
+	sky_material.sun_angle_max = 18.0
 	sky.sky_material = sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -161,76 +155,206 @@ func _setup_camera() -> void:
 	camera.current = true
 	add_child(camera)
 
+func _terrain_height(x: float, z: float) -> float:
+	var rolling := sin(x * 0.043 + z * 0.018) * 1.05
+	rolling += cos(z * 0.052 - x * 0.021) * 1.90
+	rolling += sin((x + z) * 0.031) * 1.20
+	# Keep the settlement bench gently buildable while the surrounding valley
+	# gains enough relief to read as real rolling country from the menu camera.
+	var settlement_distance := maxf(absf(x - 17.0) / 24.0, absf(z + 18.0) / 29.0)
+	var relief_weight := 0.28 + 0.72 * smoothstep(0.22, 0.88, settlement_distance)
+	rolling *= relief_weight
+	var valley_cut := exp(-pow((x - 2.0) / 15.0, 2.0)) * 0.75
+	var river_center_x := 3.5 + sin((z - 3.0) * 0.075) * 3.8
+	var river_distance := absf(x - river_center_x)
+	var river_channel := (1.0 - smoothstep(3.1, 5.5, river_distance)) * 0.85
+	return rolling - valley_cut - river_channel - 0.35
+
+func _build_camera_sky_backdrop() -> void:
+	# Camera-mounted background quad avoids the intersecting sphere dome and
+	# stays behind all world geometry at every camera orientation.
+	var camera := get_node_or_null("MenuWorldCamera") as Camera3D
+	if camera == null:
+		return
+	var backdrop := MeshInstance3D.new()
+	backdrop.name = "MenuSkyBackdrop"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(400.0, 240.0)
+	backdrop.mesh = quad
+	backdrop.position = Vector3(0.0, 0.0, -175.0)
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never;
+void fragment() {
+	float elevation = 1.0 - clamp(UV.y, 0.0, 1.0);
+	float blend = smoothstep(0.10, 0.96, elevation);
+	vec3 horizon = vec3(0.96, 0.66, 0.47);
+	vec3 zenith = vec3(0.10, 0.31, 0.59);
+	vec3 sky_color = mix(horizon, zenith, blend);
+	float sunset_band = exp(-pow((elevation - 0.12) / 0.10, 2.0));
+	ALBEDO = mix(sky_color, vec3(1.0, 0.78, 0.58), sunset_band * 0.25);
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	backdrop.material_override = material
+	backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	camera.add_child(backdrop)
+
 func _build_landscape() -> void:
 	var ground := Node3D.new()
 	ground.name = "Landscape"
 	add_child(ground)
-	_box(ground, Vector3(0, -0.5, 0), Vector3(80, 1, 80), MAT_GRASS)
-	for i in range(12):
-		var ox := (i % 4) * 8.0 - 12.0
-		var oz := (i / 4) * 10.0 - 8.0
-		_box(ground, Vector3(ox, 0.2, oz), Vector3(6.0 + (i % 3), 0.4, 5.0), MAT_GRASS_LIGHT if i % 2 == 0 else MAT_GRASS)
-	_box(ground, Vector3(-10, 1.2, 4), Vector3(8, 2.5, 6), MAT_GRASS)
-	_box(ground, Vector3(-8, 2.0, 3), Vector3(4, 1.2, 3), MAT_GRASS_LIGHT)
+	# Extend well beyond the camera frustum to remove the exposed square island edge.
+	var terrain := ArrayMesh.new()
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	const GRID := 112
+	const EXTENT := 110.0
+	for z_index in range(GRID + 1):
+		for x_index in range(GRID + 1):
+			var x := -EXTENT + float(x_index) * (EXTENT * 2.0 / GRID)
+			var z := -EXTENT + float(z_index) * (EXTENT * 2.0 / GRID)
+			var height := _terrain_height(x, z)
+			var slope_x := (_terrain_height(x + 0.18, z) - _terrain_height(x - 0.18, z)) / 0.36
+			var slope_z := (_terrain_height(x, z + 0.18) - _terrain_height(x, z - 0.18)) / 0.36
+			vertices.append(Vector3(x, height, z))
+			normals.append(Vector3(-slope_x, 1.0, -slope_z).normalized())
+			var tint := 0.94 + 0.055 * sin(x * 0.19 + z * 0.11) + 0.035 * cos(z * 0.23)
+			var slope_light := 0.82 + 0.18 * maxf(0.0, normals[ normals.size() - 1 ].dot(Vector3(-0.35, 0.86, 0.36).normalized()))
+			var height_blend := clampf((height + 3.5) / 9.0, 0.0, 1.0)
+			var grass := Color(0.13, 0.29, 0.15).lerp(Color(0.39, 0.55, 0.27), height_blend)
+			colors.append(Color(grass.r * tint * slope_light, grass.g * tint * slope_light, grass.b * tint * slope_light, 1.0))
+			uvs.append(Vector2(float(x_index) / GRID * 14.0, float(z_index) / GRID * 14.0))
+	for z_index in range(GRID):
+		for x_index in range(GRID):
+			var a := z_index * (GRID + 1) + x_index
+			var b := a + 1
+			var c := a + GRID + 1
+			var d := c + 1
+			indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	terrain.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var terrain_instance := MeshInstance3D.new()
+	terrain_instance.name = "RollingTerrain"
+	terrain_instance.mesh = terrain
+	var terrain_material := _material(Color.WHITE, 1.0)
+	terrain_material.vertex_color_use_as_albedo = true
+	terrain_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	terrain_instance.material_override = terrain_material
+	terrain_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ground.add_child(terrain_instance)
+
+func _append_mountain_triangle(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, a: Vector3, b: Vector3, c: Vector3, tint: Color) -> void:
+	var normal := (b - a).cross(c - a).normalized()
+	if normal.length_squared() < 0.5:
+		normal = Vector3.UP
+	vertices.append(a)
+	vertices.append(b)
+	vertices.append(c)
+	normals.append(normal)
+	normals.append(normal)
+	normals.append(normal)
+	colors.append(tint)
+	colors.append(tint.lightened(0.035))
+	colors.append(tint.darkened(0.025))
+
+func _mountain_ridge(parent: Node3D, node_name: String, center: Vector3, width: float, height: float, depth: float, base_color: Color, seed: float) -> void:
+	# Broad triangulated ridge profiles replace the repeated cone/pyramid peaks.
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	const SEGMENTS := 24
+	var tops: Array[Vector3] = []
+	var fronts: Array[Vector3] = []
+	var backs: Array[Vector3] = []
+	for i in range(SEGMENTS + 1):
+		var t := float(i) / float(SEGMENTS)
+		var x := center.x - width * 0.5 + t * width
+		var main_peak := exp(-pow((t - (0.22 + fposmod(seed * 0.13, 0.34))) / 0.16, 2.0))
+		var secondary_peak := exp(-pow((t - (0.70 - fposmod(seed * 0.07, 0.20))) / 0.12, 2.0)) * 0.72
+		var tertiary_peak := exp(-pow((t - (0.48 + sin(seed) * 0.12)) / 0.085, 2.0)) * 0.34
+		var broken_profile := 0.06 + 0.12 * absf(sin(t * 23.0 + seed)) + 0.07 * absf(cos(t * 37.0 + seed * 0.7))
+		var peak_height := height * clampf(broken_profile + main_peak + secondary_peak + tertiary_peak, 0.06, 1.0)
+		var ridge_z := center.z + sin(t * 11.0 + seed) * depth * 0.12
+		tops.append(Vector3(x, center.y + peak_height, ridge_z))
+		fronts.append(Vector3(x, center.y, center.z + depth * 0.5))
+		backs.append(Vector3(x, center.y, center.z - depth * 0.5))
+	for i in range(SEGMENTS):
+		var tint := base_color.darkened(0.04 + 0.08 * absf(sin(float(i) * 1.7 + seed)))
+		_append_mountain_triangle(vertices, normals, colors, fronts[i], tops[i], tops[i + 1], tint.lightened(0.06))
+		_append_mountain_triangle(vertices, normals, colors, fronts[i], tops[i + 1], fronts[i + 1], tint)
+		_append_mountain_triangle(vertices, normals, colors, backs[i], tops[i + 1], tops[i], tint.darkened(0.14))
+		_append_mountain_triangle(vertices, normals, colors, backs[i], backs[i + 1], tops[i + 1], tint.darkened(0.19))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	instance.mesh = mesh
+	var material := _material(Color.WHITE, 0.96)
+	material.vertex_color_use_as_albedo = true
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
 
 func _build_horizon_layers() -> void:
-	# Keep the horizon low and broken: the old continuous block wall hid the
-	# ridgelines and read as an inaccessible cliff across the whole panorama.
-	var far := Node3D.new()
-	far.name = "Horizon"
-	add_child(far)
-	var foothill_colors := [Color("#486858"), Color("#587663"), Color("#6b8064")]
-	for i in range(9):
-		var x := -42.0 + float(i) * 10.5
-		var depth := -38.0 - float(i % 3) * 3.0
-		var height := 5.0 + float((i * 5) % 4) * 1.35
-		_box(far, Vector3(x, height * 0.34, depth), Vector3(12.0, height * 0.68, 9.0), foothill_colors[i % foothill_colors.size()])
-		_pyramid(far, Vector3(x, height * 0.72, depth - 0.2), 6.8, height * 0.72, foothill_colors[(i + 1) % foothill_colors.size()])
-	# A low valley saddle leaves a visible gap between the foothills and the
-	# taller snow ridges behind them.
-	_box(far, Vector3(0.0, 1.4, -34.0), Vector3(34.0, 2.8, 5.0), Color("#527454"))
-
+	var horizon := Node3D.new()
+	horizon.name = "Horizon"
+	add_child(horizon)
+	# Keep the central castle sightline open; foothills frame the scene from both sides.
+	_mountain_ridge(horizon, "MountainRidge_Foothill_Left", Vector3(-49.0, -1.2, -49.0), 48.0, 7.5, 13.0, Color("#597b5b"), 1.2)
+	_mountain_ridge(horizon, "MountainRidge_Foothill_Right", Vector3(49.0, -1.3, -51.0), 46.0, 8.0, 14.0, Color("#597b5b"), 4.1)
+	_mountain_ridge(horizon, "MountainRidge_Outer_Left", Vector3(-66.0, -2.1, -76.0), 38.0, 11.0, 17.0, Color("#4e6e57"), 12.6)
+	_mountain_ridge(horizon, "MountainRidge_Outer_Right", Vector3(65.0, -2.0, -78.0), 40.0, 10.0, 18.0, Color("#4e6e57"), 18.3)
 
 func _build_mountain_backdrop() -> void:
-	# Layered faceted peaks replace the old continuous rectangular cliff wall.
-	# Each ridge has a sloped silhouette, visible valley gaps and a separate
-	# snow crown so the castle sits in a mountain landscape rather than a box canyon.
 	var ridges := Node3D.new()
 	ridges.name = "MountainBackdrop"
 	add_child(ridges)
-	var rock_colors := [Color("#405c6d"), Color("#526f7d"), Color("#607c86"), Color("#718c91")]
-	for i in range(9):
-		var x := -43.0 + float(i) * 10.5
-		var peak := 12.0 + float((i * 7) % 6) * 2.1
-		var radius := 7.5 + float(i % 3) * 1.6
-		var depth := -57.0 - float(i % 3) * 7.0
-		var rock: Color = rock_colors[i % rock_colors.size()]
-		_pyramid(ridges, Vector3(x, peak * 0.50, depth), radius, peak, rock)
-		# Offset secondary shoulders create irregular mountain profiles.
-		if i % 2 == 0:
-			_pyramid(ridges, Vector3(x - radius * 0.72, peak * 0.30, depth + 2.0), radius * 0.66, peak * 0.60, rock.lightened(0.10))
-		if i % 3 != 1:
-			_pyramid(ridges, Vector3(x + radius * 0.62, peak * 0.27, depth + 1.0), radius * 0.58, peak * 0.54, rock.darkened(0.10))
-		# Small snow facets sit only on the tallest rear peaks.
-		if i % 2 == 0:
-			_pyramid(ridges, Vector3(x, peak * 0.88, depth - 0.3), radius * 0.34, peak * 0.34, Color("#d8e1df"))
-	# Lower green foothills retain a broad valley floor and do not form a wall.
-	for i in range(7):
-		var x := -36.0 + float(i) * 12.0
-		var height := 4.5 + float((i * 3) % 4) * 1.0
-		_pyramid(ridges, Vector3(x, height * 0.5, -34.0 - float(i % 2) * 3.0), 10.0, height, Color("#496b55").lightened(float(i % 3) * 0.035))
-	# Narrow waterfalls descend through two visible mountain gaps.
+	# Side-framing ranges preserve a clear opening behind the castle instead of a solid central wall.
+	var mountain_specs := [
+		[-59.0, -2.0, -103.0, 43.0, 18.0, 18.0, 3.1],
+		[57.0, -2.0, -101.0, 42.0, 17.0, 18.0, 7.4],
+		[-30.0, -1.8, -98.0, 38.0, 15.0, 17.0, 8.3],
+		[33.0, -1.8, -96.0, 36.0, 14.0, 17.0, 8.7],
+		[-43.0, -1.8, -86.0, 38.0, 13.0, 16.0, 9.1],
+		[44.0, -1.8, -85.0, 37.0, 12.0, 16.0, 13.7]
+	]
+	for spec in mountain_specs:
+		_mountain_ridge(ridges, "MountainRidge_Backdrop_%d" % int(spec[6] * 10.0), Vector3(spec[0], spec[1], spec[2]), spec[3], spec[4], spec[5], Color("#526f7d").lerp(Color("#405c6d"), 0.35), spec[6])
+	# Low broken shoulders frame the valley without crossing the keep silhouette.
+	_mountain_ridge(ridges, "MountainRidge_Front_Left", Vector3(-46.0, -1.5, -70.0), 30.0, 8.5, 13.0, Color("#607c75"), 15.2)
+	_mountain_ridge(ridges, "MountainRidge_Front_Right", Vector3(43.0, -1.5, -69.0), 29.0, 8.0, 13.0, Color("#607c75"), 19.4)
 	var fall_mat := _material(Color("#75c8dc"), 0.18)
 	fall_mat.emission_enabled = true
 	fall_mat.emission = Color("#397f9a")
 	fall_mat.emission_energy_multiplier = 0.12
-	for spec in [[-19.0, 5.0, -30.0], [20.0, 6.0, -31.0]]:
+	for spec in [[-35.0, 4.5, -52.0], [30.0, 5.0, -54.0]]:
 		var fall := MeshInstance3D.new()
 		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.55, spec[1], 0.16)
+		mesh.size = Vector3(0.36, spec[1], 0.10)
 		fall.mesh = mesh
 		fall.position = Vector3(spec[0], spec[1] * 0.5, spec[2])
 		fall.material_override = fall_mat
+		fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ridges.add_child(fall)
 
 func _build_sunset_disc() -> void:
@@ -282,39 +406,104 @@ func _pyramid(parent: Node3D, position: Vector3, radius: float, height: float, c
 	parent.add_child(spire)
 	return spire
 
+func _make_ribbon(parent: Node3D, node_name: String, centers: PackedVector3Array, half_width: float, y_offset: float, material: Material) -> MeshInstance3D:
+	# One continuous indexed surface: no box-to-box seams along the river bend.
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for i in range(centers.size()):
+		var previous := centers[maxi(i - 1, 0)]
+		var following := centers[mini(i + 1, centers.size() - 1)]
+		var tangent := (following - previous).normalized()
+		var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+		var center := centers[i] + Vector3.UP * y_offset
+		vertices.append(center - side * half_width)
+		vertices.append(center + side * half_width)
+		normals.append(Vector3.UP)
+		normals.append(Vector3.UP)
+		uvs.append(Vector2(0.0, float(i) / float(centers.size() - 1) * 8.0))
+		uvs.append(Vector2(1.0, float(i) / float(centers.size() - 1) * 8.0))
+	for i in range(centers.size() - 1):
+		var a := i * 2
+		var b := a + 1
+		var c := a + 2
+		var d := a + 3
+		indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	return instance
+
 func _build_river_and_bridge() -> void:
-	var water := Node3D.new()
-	water.name = "River"
-	add_child(water)
-	var wmat := _material(Color(0.13, 0.37, 0.58, 0.72), 0.18, 0.10)
-	wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	wmat.emission_enabled = true
-	wmat.emission = Color(0.08, 0.2, 0.3)
-	wmat.emission_energy_multiplier = 0.08
-	var river := MeshInstance3D.new()
-	var rm := BoxMesh.new()
-	rm.size = Vector3(9.5, 0.28, 66)
-	river.mesh = rm
-	river.position = Vector3(4.5, -0.05, -8)
-	river.material_override = wmat
-	water.add_child(river)
-	_box(water, Vector3(-0.8, 0.15, -6), Vector3(1.6, 0.25, 50), Color("#d4c090"))
-	_box(water, Vector3(8.0, 0.15, -6), Vector3(1.6, 0.25, 50), Color("#d4c090"))
-	var foam := _material(Color(0.75, 0.9, 0.95, 0.45), 0.2)
-	foam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	for z in [-15.0, -5.0, 5.0, 12.0]:
-		var f := MeshInstance3D.new()
-		var fm := BoxMesh.new()
-		fm.size = Vector3(6.5, 0.08, 1.2)
-		f.mesh = fm
-		f.position = Vector3(3.5, 0.12, z)
-		f.material_override = foam
-		water.add_child(f)
-	_box(water, Vector3(1.2, 0.45, 3), Vector3(1.0, 0.18, 7), MAT_WOOD)
-	_box(water, Vector3(5.8, 0.45, 3), Vector3(1.0, 0.18, 7), MAT_WOOD)
-	_box(water, Vector3(3.5, 0.6, 3), Vector3(5.5, 0.14, 1.8), MAT_WOOD)
+	# A sampled spline-like river ribbon follows a continuous meander through the panorama.
+	var river_root := Node3D.new()
+	river_root.name = "River"
+	add_child(river_root)
+	var water_mat := _material(Color("#216d91"), 0.28, 0.08)
+	water_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	water_mat.emission_enabled = true
+	water_mat.emission = Color("#1e526d")
+	water_mat.emission_energy_multiplier = 0.035
+	water_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var bank_mat := _material(Color("#bba477"), 0.96)
+	bank_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var centers := PackedVector3Array()
+	for sample in range(81):
+		var z := -36.0 + float(sample) * 0.9
+		var x := 3.5 + sin((z - 3.0) * 0.075) * 3.8
+		centers.append(Vector3(x, _terrain_height(x, z) + 0.09, z))
+	_make_ribbon(river_root, "ContinuousWaterSurface", centers, 3.25, 0.0, water_mat)
+	# Continuous sandy shoulders are offset from the same centerline and follow its tangent.
+	for side_sign in [-1.0, 1.0]:
+		var bank_centers := PackedVector3Array()
+		for i in range(centers.size()):
+			var previous := centers[maxi(i - 1, 0)]
+			var following := centers[mini(i + 1, centers.size() - 1)]
+			var tangent := (following - previous).normalized()
+			var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+			var bank_point: Vector3 = centers[i] + side * side_sign * 3.82
+			bank_point.y = _terrain_height(bank_point.x, bank_point.z) + 0.035
+			bank_centers.append(bank_point)
+		_make_ribbon(river_root, "RiverBank_%s" % ("Left" if side_sign < 0.0 else "Right"), bank_centers, 0.62, 0.025, bank_mat)
+	# Restrained highlights follow the bend without breaking the water silhouette.
+	var glint_mat := _material(Color("#b7dce0"), 0.24, 0.12)
+	for sample in range(12):
+		var z := -29.0 + float(sample) * 5.0
+		var x := 3.5 + sin((z - 3.0) * 0.075) * 3.8
+		var glint_y := _terrain_height(x, z) + 0.12
+		var glint := _box(river_root, Vector3(x - 0.6, glint_y, z), Vector3(1.7, 0.025, 0.07), Color("#b7dce0"))
+		glint.material_override = glint_mat
+		glint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Timber crossing remains above the continuous water ribbon.
+	var bridge_ground := _terrain_height(3.5, 3.0)
+	_box(river_root, Vector3(1.2, bridge_ground + 0.45, 3.0), Vector3(0.9, 0.18, 7.0), MAT_WOOD)
+	_box(river_root, Vector3(5.8, bridge_ground + 0.45, 3.0), Vector3(0.9, 0.18, 7.0), MAT_WOOD)
+	_box(river_root, Vector3(3.5, bridge_ground + 0.62, 3.0), Vector3(5.4, 0.16, 1.75), Color("#8b6241"))
 	for xz in [[1.2, 0.5], [5.8, 0.5], [1.2, 5.5], [5.8, 5.5]]:
-		_box(water, Vector3(xz[0], 1.0, xz[1]), Vector3(0.12, 1.0, 0.12), MAT_WOOD)
+		_box(river_root, Vector3(xz[0], bridge_ground + 1.0, xz[1]), Vector3(0.12, 1.0, 0.12), MAT_WOOD)
+
+func _build_settlement_architecture() -> void:
+	# Replace the repeated placeholder huts and block-stack gatehouse with the
+	# dedicated, original landmark kit. Keep the panorama composition stable.
+	var architecture_script := load("res://scripts/landmark_architecture.gd")
+	if architecture_script == null:
+		push_error("Blockraft landmark architecture script failed to load")
+		return
+	var architecture := architecture_script.new() as Node3D
+	architecture.name = "SettlementArchitecture"
+	add_child(architecture)
 
 func _build_village() -> void:
 	var village := Node3D.new()
@@ -361,22 +550,74 @@ func _build_village_details() -> void:
 		_box(details, Vector3(x + 1.25, 1.3, -5.0), Vector3(0.08, 1.2, 0.08), MAT_WOOD)
 		_box(details, Vector3(x + 1.25, 1.85, -5.0), Vector3(0.34, 0.24, 0.12), Color("#ffd58a"), 0.25)
 
+func _spawn_menu_tree(parent: Node3D, position: Vector3, height: float, broadleaf: bool, phase: float) -> void:
+	var ground_y := _terrain_height(position.x, position.z)
+	var trunk := MeshInstance3D.new()
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.15 + height * 0.012
+	trunk_mesh.bottom_radius = 0.27 + height * 0.014
+	trunk_mesh.height = height * 0.68
+	trunk_mesh.radial_segments = 7
+	trunk_mesh.rings = 2
+	trunk.mesh = trunk_mesh
+	trunk.position = Vector3(position.x, ground_y + height * 0.34, position.z)
+	trunk.rotation.z = sin(phase) * 0.035
+	trunk.material_override = _material(Color("#62452f"), 0.96)
+	parent.add_child(trunk)
+	if broadleaf:
+		var crown := MeshInstance3D.new()
+		var crown_mesh := SphereMesh.new()
+		crown_mesh.radius = height * 0.31
+		crown_mesh.height = height * 0.72
+		crown_mesh.radial_segments = 9
+		crown_mesh.rings = 6
+		crown.mesh = crown_mesh
+		crown.position = Vector3(position.x, ground_y + height * 0.88, position.z)
+		crown.scale = Vector3(1.0 + sin(phase) * 0.08, 0.86, 0.92)
+		crown.material_override = _material(Color("#397b49") if int(phase * 100.0) % 2 == 0 else Color("#4c8950"), 0.96)
+		parent.add_child(crown)
+	else:
+		for tier in range(4):
+			var foliage := MeshInstance3D.new()
+			var foliage_mesh := CylinderMesh.new()
+			var tier_scale := 1.0 - float(tier) * 0.18
+			foliage_mesh.top_radius = 0.035
+			foliage_mesh.bottom_radius = height * 0.30 * tier_scale
+			foliage_mesh.height = height * (0.40 - float(tier) * 0.035)
+			foliage_mesh.radial_segments = 8
+			foliage.mesh = foliage_mesh
+			foliage.position = Vector3(position.x, ground_y + height * (0.58 + float(tier) * 0.20), position.z)
+			foliage.rotation.y = phase + float(tier) * 0.24
+			var leaf_colors := [Color("#174d39"), Color("#286747"), Color("#397b49"), Color("#5b9451")]
+			foliage.material_override = _material(leaf_colors[tier], 0.96)
+			parent.add_child(foliage)
+
 func _build_forests() -> void:
+	# Asymmetric woodland clusters frame the valley. Irregular spacing, mixed
+	# tree heights and a broad central clearing preserve the river/settlement
+	# silhouette instead of creating the previous regimented six-column wall.
 	var forest := Node3D.new()
 	forest.name = "Forests"
 	add_child(forest)
-	for i in range(14):
-		# Keep the dense canopy on the left flank; the river, village and castle
-		# remain visible through the centre of the panorama.
-		var tx := -19.0 + float(i % 5) * 2.35 + sin(float(i) * 1.7) * 0.45
-		var tz := -5.5 + float(i / 5) * 3.2 + cos(float(i) * 1.3) * 0.4
-		var h := 1.8 + float(i % 4) * 0.35
-		_box(forest, Vector3(tx, h * 0.5, tz), Vector3(0.32, h, 0.32), MAT_WOOD)
-		_box(forest, Vector3(tx, h + 0.5, tz), Vector3(1.8, 1.2, 1.8), MAT_LEAF_DARK)
-		_box(forest, Vector3(tx, h + 1.3, tz), Vector3(1.5, 1.1, 1.5), MAT_LEAF)
-		_box(forest, Vector3(tx, h + 2.0, tz), Vector3(1.0, 0.9, 1.0), MAT_LEAF_LIGHT)
-		if i % 3 == 0:
-			_box(forest, Vector3(tx + 0.6, h + 0.9, tz - 0.4), Vector3(0.9, 0.8, 0.9), MAT_LEAF)
+	var trees := [
+		[Vector3(-48.0, 0.0, -12.0), 7.8, false], [Vector3(-42.0, 0.0, -18.0), 6.2, true],
+		[Vector3(-36.0, 0.0, -11.0), 8.4, false], [Vector3(-31.0, 0.0, -21.0), 6.8, false],
+		[Vector3(-46.0, 0.0, -29.0), 9.1, false], [Vector3(-39.0, 0.0, -34.0), 7.0, true],
+		[Vector3(-32.0, 0.0, -31.0), 8.6, false], [Vector3(-49.0, 0.0, -43.0), 7.2, false],
+		[Vector3(-41.0, 0.0, -48.0), 9.4, false], [Vector3(-34.0, 0.0, -43.0), 6.4, true],
+		[Vector3(-25.0, 0.0, -49.0), 7.5, false], [Vector3(-28.0, 0.0, -38.0), 6.1, false],
+		[Vector3(34.0, 0.0, -13.0), 7.0, true], [Vector3(42.0, 0.0, -17.0), 9.0, false],
+		[Vector3(50.0, 0.0, -12.0), 7.7, false], [Vector3(31.0, 0.0, -27.0), 8.5, false],
+		[Vector3(39.0, 0.0, -31.0), 6.4, true], [Vector3(48.0, 0.0, -27.0), 9.6, false],
+		[Vector3(55.0, 0.0, -37.0), 7.2, false], [Vector3(34.0, 0.0, -43.0), 6.8, false],
+		[Vector3(43.0, 0.0, -48.0), 8.8, true], [Vector3(52.0, 0.0, -49.0), 7.5, false],
+		[Vector3(-55.0, 0.0, -62.0), 8.6, false], [Vector3(-44.0, 0.0, -67.0), 7.1, true],
+		[Vector3(-32.0, 0.0, -62.0), 9.2, false], [Vector3(33.0, 0.0, -64.0), 7.4, false],
+		[Vector3(45.0, 0.0, -68.0), 9.0, false], [Vector3(56.0, 0.0, -61.0), 6.5, true]
+	]
+	for i in range(trees.size()):
+		var spec: Array = trees[i]
+		_spawn_menu_tree(forest, spec[0], float(spec[1]), bool(spec[2]), float(i) * 1.37)
 
 func _build_floating_islands() -> void:
 	var island := Node3D.new()
@@ -538,14 +779,9 @@ func _build_castle_surface_details() -> void:
 func _build_protagonist() -> void:
 	# Larger, layered hero silhouette based on the approved Blockraft character:
 	# teal tunic, blue trousers, backpack, face, boots and diamond pickaxe.
-	var ledge := Node3D.new()
-	ledge.name = "HeroForegroundLedge"
-	add_child(ledge)
-	_box(ledge, Vector3(-9.0, 1.75, 13.0), Vector3(5.0, 1.5, 5.0), MAT_GRASS)
-	_box(ledge, Vector3(-9.0, 0.5, 13.0), Vector3(5.2, 1.0, 5.2), MAT_STONE)
 	var hero := Node3D.new()
 	hero.name = "Protagonist"
-	hero.position = Vector3(-9.0, 2.5, 13.0)
+	hero.position = Vector3(-9.0, _terrain_height(-9.0, 13.0) - 0.20, 13.0)
 	hero.rotation_degrees = Vector3(0, 135, 0)
 	hero.scale = Vector3(1.28, 1.28, 1.28)
 	add_child(hero)

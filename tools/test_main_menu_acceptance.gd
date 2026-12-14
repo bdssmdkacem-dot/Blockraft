@@ -43,8 +43,19 @@ func _run_checks() -> void:
 	if camera.rotation.x > -0.05:
 		_fail("menu camera is not pitched down toward the voxel landscape", 29)
 		return
-	if world.find_child("SunsetDisc", true, false) == null or world.find_child("SkyClouds", true, false) == null:
-		_fail("menu sunset focal light or cloud layers are missing", 39)
+	if world.find_child("SunsetDisc", true, false) == null:
+		_fail("menu sunset focal light is missing", 39)
+		return
+	if world.find_child("MenuSkyDome", true, false) != null:
+		_fail("menu sky must use the scene environment without an intersecting opaque dome", 56)
+		return
+	var sky_backdrop := camera.find_child("MenuSkyBackdrop", true, false) as MeshInstance3D
+	if sky_backdrop == null or not (sky_backdrop.mesh is QuadMesh):
+		_fail("menu needs a camera-aligned gradient backdrop behind the 3D valley", 57)
+		return
+	var sky_quad := sky_backdrop.mesh as QuadMesh
+	if sky_quad.size.x < 390.0 or sky_quad.size.y < 230.0:
+		_fail("menu sky backdrop must overscan the viewport to avoid exposed edges", 58)
 		return
 	if world.find_child("GoldenHourSun", true, false) == null:
 		_fail("3D menu world has no key light", 27)
@@ -61,14 +72,61 @@ func _run_checks() -> void:
 		_fail("menu lighting exceeds the visual exposure budget", 36)
 		return
 	var village := world.find_child("Village", true, false) as Node3D
-	if village == null or village.get_child_count() < 35:
-		_fail("village has no layered gabled house silhouettes", 37)
+	if village == null:
+		_fail("village architecture root is missing", 37)
 		return
-	if world.find_child("River", true, false) == null:
+	var houses := village.find_children("House_*", "Node3D", true, false)
+	if houses.size() < 6:
+		_fail("village must contain six distinct layered house builds", 37)
+		return
+	for house_node in houses:
+		if house_node.get_child_count() < 30:
+			_fail("village house is missing its roof, timber frame or facade details", 46)
+			return
+		if house_node.find_child("RoofSlope_Left", true, false) == null or house_node.find_child("RoofSlope_Right", true, false) == null:
+			_fail("village roofs must use two explicit pitched mesh surfaces", 60)
+			return
+		if house_node.find_child("FrontGable", true, false) == null or house_node.find_child("RearGable", true, false) == null:
+			_fail("village roof ends must have modeled gable geometry", 61)
+			return
+	var forests := world.find_child("Forests", true, false) as Node3D
+	if forests == null or forests.get_child_count() < 90:
+		_fail("menu woodland must contain mixed, irregular grove silhouettes rather than a sparse row", 62)
+		return
+	var river := world.find_child("River", true, false) as Node3D
+	if river == null:
 		_fail("menu panorama is missing its river and bridge", 38)
 		return
-	if world.find_child("FloatingIsland", true, false) == null:
-		_fail("3D menu world is missing its floating island landmark", 28)
+	var water_surface := river.find_child("ContinuousWaterSurface", true, false) as MeshInstance3D
+	if water_surface == null or not (water_surface.mesh is ArrayMesh):
+		_fail("river must use a continuous generated ribbon mesh, not segmented box slabs", 47)
+		return
+	if water_surface.mesh.get_surface_count() != 1:
+		_fail("continuous river ribbon must contain one indexed surface", 48)
+		return
+	var landscape := world.find_child("Landscape", true, false) as Node3D
+	var rolling_terrain := landscape.find_child("RollingTerrain", true, false) as MeshInstance3D if landscape != null else null
+	if rolling_terrain == null or not (rolling_terrain.mesh is ArrayMesh):
+		_fail("menu landscape must use a generated rolling terrain mesh", 49)
+		return
+	var terrain_arrays := (rolling_terrain.mesh as ArrayMesh).surface_get_arrays(0)
+	var terrain_vertices: PackedVector3Array = terrain_arrays[Mesh.ARRAY_VERTEX]
+	var terrain_colors: PackedColorArray = terrain_arrays[Mesh.ARRAY_COLOR]
+	if terrain_vertices.size() < 5000 or terrain_colors.size() != terrain_vertices.size():
+		_fail("menu terrain must be a continuous, vertex-coloured valley surface", 52)
+		return
+	var terrain_bounds := rolling_terrain.mesh.get_aabb()
+	if terrain_bounds.size.x < 200.0 or terrain_bounds.size.z < 200.0:
+		_fail("menu terrain ends inside the camera view and exposes a hard platform edge", 53)
+		return
+	if terrain_bounds.size.y < 6.0:
+		_fail("menu valley relief is too shallow to read as rolling terrain", 59)
+		return
+	if world.find_child("HeroForegroundLedge", true, false) != null:
+		_fail("menu protagonist must stand on the shared landscape, not a detached display pedestal", 54)
+		return
+	if world.find_child("FloatingIsland", true, false) != null:
+		_fail("menu skyline must not contain detached floating block islands", 28)
 		return
 
 	var hero := world.find_child("Protagonist", true, false) as Node3D
@@ -81,20 +139,29 @@ func _run_checks() -> void:
 	if hero.position.x < -10.0:
 		_fail("menu protagonist remains underneath the left action-button column", 42)
 		return
-	var rounded_peaks := 0
-	for mountain_part in world.find_children("*", "MeshInstance3D", true, false):
-		var mountain_mesh := (mountain_part as MeshInstance3D).mesh
-		if mountain_mesh is CylinderMesh and mountain_mesh.radial_segments >= 7 and mountain_mesh.top_radius > 0.0:
-			rounded_peaks += 1
-	if rounded_peaks < 9:
-		_fail("mountain backdrop still uses sharp pyramid peaks instead of softened ridges", 43)
+	var mountain_ridges := world.find_children("MountainRidge_*", "MeshInstance3D", true, false)
+	if mountain_ridges.size() < 5:
+		_fail("panorama needs layered, continuous mountain ridge silhouettes", 43)
 		return
+	for ridge_node in mountain_ridges:
+		var ridge_mesh := (ridge_node as MeshInstance3D).mesh
+		if not (ridge_mesh is ArrayMesh) or ridge_mesh.get_surface_count() != 1:
+			_fail("mountain silhouettes must use continuous triangulated ridge meshes", 55)
+			return
 	var castle := world.find_child("GatehouseCastle", true, false) as Node3D
 	if castle == null or castle.get_child_count() < 120:
 		_fail("menu castle lacks the layered facade and landmark detail pass", 33)
 		return
 	if castle.scale.x > 1.15:
 		_fail("castle scale clips the upper landmark at menu framing", 44)
+		return
+	var foundation := castle.find_child("CastleFoundation", true, false) as MeshInstance3D
+	if foundation == null or not (foundation.mesh is BoxMesh):
+		_fail("castle must use a grounded, bounded foundation rather than a floating platform", 50)
+		return
+	var foundation_size := (foundation.mesh as BoxMesh).size
+	if foundation_size.x > 15.0 or foundation_size.z > 12.0 or foundation_size.y > 0.5:
+		_fail("castle foundation overwhelms the valley floor and village composition", 51)
 		return
 
 	var strip := scene.find_child("FeatureStrip", true, false) as HBoxContainer
