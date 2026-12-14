@@ -94,6 +94,49 @@ func _build_village() -> void:
 	_build_garden(village, Vector3(28.8, 0.0, -2.5))
 	_build_fence(village, Vector3(15.0, 0.0, -15.0), 8.0)
 
+func _roof_surface(parent: Node3D, node_name: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> MeshInstance3D:
+	# A thin, double-sided roof plane with a true ridge/eave profile.
+	var vertices := PackedVector3Array([a, b, c, d])
+	var normal := (b - a).cross(c - a).normalized()
+	var normals := PackedVector3Array([normal, normal, normal, normal])
+	var indices := PackedInt32Array([0, 1, 2, 0, 2, 3])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	instance.mesh = mesh
+	instance.material_override = _mat(color, 0.92)
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(instance)
+	return instance
+
+func _gable_end(parent: Node3D, node_name: String, half_width: float, base_y: float, ridge_y: float, z: float, color: Color) -> MeshInstance3D:
+	var vertices := PackedVector3Array([
+		Vector3(-half_width, base_y, z),
+		Vector3(0.0, ridge_y, z),
+		Vector3(half_width, base_y, z)
+	])
+	var normal := (vertices[1] - vertices[0]).cross(vertices[2] - vertices[0]).normalized()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([normal, normal, normal])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2])
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	instance.mesh = mesh
+	instance.material_override = _mat(color, 0.94)
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	return instance
+
 func _build_house(parent: Node3D, center: Vector3, width: float, depth: float, wall_height: float, wall_color: Color, roof_color: Color, variant: int) -> void:
 	var house := Node3D.new()
 	house.position = center
@@ -126,15 +169,31 @@ func _build_house(parent: Node3D, center: Vector3, width: float, depth: float, w
 		_box(house, Vector3(wx - side * 0.48, 1.63, front + 0.12), Vector3(0.16, 0.90, 0.12), TIMBER_LIGHT)
 		_box(house, Vector3(wx + side * 0.48, 1.63, front + 0.12), Vector3(0.16, 0.90, 0.12), TIMBER_LIGHT)
 
-	# Two real roof planes, fascia, ridge cap and repeated tile courses.
-	var angle := atan2(rise, width * 0.5)
-	_box(house, Vector3(-width * 0.25, wall_height + 0.38 + rise * 0.5, 0.0), Vector3(width * 0.64, 0.24, depth + 0.72), roof_color, Vector3(0.0, 0.0, angle))
-	_box(house, Vector3(width * 0.25, wall_height + 0.38 + rise * 0.5, 0.0), Vector3(width * 0.64, 0.24, depth + 0.72), roof_color.darkened(0.08), Vector3(0.0, 0.0, -angle))
-	_box(house, Vector3(0.0, wall_height + 0.38 + rise + 0.12, 0.0), Vector3(0.22, 0.24, depth + 0.86), ROOF_DARK)
-	for z_index in range(4):
-		var z := -depth * 0.42 + float(z_index) * depth * 0.28
+	# True pitched roof planes meet at a ridge; varied eaves and gable ends
+	# replace the old pair of intersecting rotated cuboids.
+	var eave_y := wall_height + 0.38
+	var ridge_y := eave_y + rise
+	var eave_x := width * 0.5 + 0.34
+	var roof_front := -depth * 0.5 - 0.36
+	var roof_back := depth * 0.5 + 0.36
+	_roof_surface(house, "RoofSlope_Left", Vector3(-eave_x, eave_y, roof_front), Vector3(0.0, ridge_y, roof_front), Vector3(0.0, ridge_y, roof_back), Vector3(-eave_x, eave_y, roof_back), roof_color)
+	_roof_surface(house, "RoofSlope_Right", Vector3(0.0, ridge_y, roof_front), Vector3(eave_x, eave_y, roof_front), Vector3(eave_x, eave_y, roof_back), Vector3(0.0, ridge_y, roof_back), roof_color.darkened(0.10))
+	_gable_end(house, "FrontGable", width * 0.5, eave_y, ridge_y, roof_front + 0.025, wall_color.darkened(0.04))
+	_gable_end(house, "RearGable", width * 0.5, eave_y, ridge_y, roof_back - 0.025, wall_color.darkened(0.08))
+	_box(house, Vector3(0.0, ridge_y + 0.10, 0.0), Vector3(0.24, 0.22, depth + 0.88), ROOF_DARK)
+	var angle := atan2(rise, width * 0.5 + 0.34)
+	for z_index in range(6):
+		var z := -depth * 0.48 + float(z_index) * depth * 0.192
 		for side in [-1.0, 1.0]:
-			_box(house, Vector3(side * width * 0.25, wall_height + 0.40 + rise * 0.5, z), Vector3(width * 0.62, 0.07, 0.055), ROOF_LIGHT, Vector3(0.0, 0.0, angle * side))
+			var t := 0.18 + float(z_index % 2) * 0.035
+			var tile_x := float(side) * eave_x * t
+			var tile_y := ridge_y - rise * t + 0.055
+			var tile := _box(house, Vector3(tile_x, tile_y, z), Vector3(0.075, 0.045, 0.12), ROOF_LIGHT if z_index % 2 == 0 else roof_color.lightened(0.12), Vector3(0.0, 0.0, angle * float(side)))
+			tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Exposed rafter tails make the eaves visibly supported rather than floating.
+	for side in [-1.0, 1.0]:
+		for z in [-depth * 0.42, depth * 0.0, depth * 0.42]:
+			_beam(house, Vector3(float(side) * width * 0.5, eave_y - 0.10, z), Vector3(float(side) * (width * 0.5 + 0.34), eave_y - 0.10, z), 0.10, TIMBER)
 	_box(house, Vector3(0.0, wall_height + 0.38 + rise * 0.55, depth * 0.5 + 0.40), Vector3(width + 0.48, 0.18, 0.16), TIMBER)
 	_box(house, Vector3(0.0, wall_height + 0.38 + rise * 0.55, -depth * 0.5 - 0.40), Vector3(width + 0.48, 0.18, 0.16), TIMBER)
 
