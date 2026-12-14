@@ -106,8 +106,8 @@ static func _append_polygon_triangles(surface: Dictionary, polygon: Array[Vector
 				var blend := clampf(distance / BANK_WIDTH, 0.0, 1.0)
 				# Keep the saturated wet edge tight, expose a narrow warm silt band,
 				# then break the grass return into subtle natural colour patches.
-				var wet_to_sand := smoothstep(0.025, 0.34, blend)
-				var sand_to_grass := smoothstep(0.46, 0.96, blend)
+				var wet_to_sand := smoothstep(0.035, 0.22, blend)
+				var sand_to_grass := smoothstep(0.20, 0.62, blend)
 				var color_point: Vector3 = world_points[vertex_index]
 				var broad_noise := sin(color_point.x * 0.37 + color_point.z * 0.21) * 0.022
 				var fine_noise := (sin(color_point.x * 1.17 + color_point.z * 0.53) + cos(color_point.z * 0.91 - color_point.x * 0.31)) * 0.026
