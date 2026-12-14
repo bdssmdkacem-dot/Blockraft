@@ -693,6 +693,39 @@ func _build_village_settlement_pass() -> void:
 		for col in range(6):
 			_box(market, Vector3(11.5 + float(col) * 0.95, 0.18, 5.6 + float(row) * 0.95),
 				Vector3(0.83, 0.035, 0.83), paving_light if (row + col) % 2 == 0 else paving)
+	# A market stall and a roofed stone well give the square a civic centre.
+	# Their footprints sit on opposite edges so the walking route stays open.
+	var stall := Node3D.new()
+	stall.name = "MarketStall"
+	stall.position = Vector3(11.0, 0.0, 5.0)
+	market.add_child(stall)
+	for sx in [-1.25, 1.25]:
+		for sz in [-0.72, 0.72]:
+			_box(stall, Vector3(sx, 1.22, sz), Vector3(0.14, 2.44, 0.14), Color("#60432f"))
+	_box(stall, Vector3(0.0, 2.48, 0.0), Vector3(3.15, 0.18, 1.95), Color("#60432f"))
+	for stripe in range(7):
+		var stripe_x := -1.35 + float(stripe) * 0.45
+		_box(stall, Vector3(stripe_x, 2.72, 0.0), Vector3(0.44, 0.34, 2.08),
+			Color("#d8c49b") if stripe % 2 == 0 else Color("#a65343"))
+	_box(stall, Vector3(0.0, 1.08, 0.78), Vector3(2.75, 0.16, 0.16), Color("#8a6240"))
+	for item in range(4):
+		_box(stall, Vector3(-0.92 + float(item) * 0.62, 0.94, 0.0),
+			Vector3(0.42, 0.24, 0.40), Color("#a87542") if item % 2 == 0 else Color("#78934f"))
+	var well := Node3D.new()
+	well.name = "VillageWell"
+	well.position = Vector3(17.8, 0.0, 9.0)
+	market.add_child(well)
+	_box(well, Vector3(0.0, 0.42, 0.0), Vector3(1.55, 0.84, 1.55), Color("#586762"))
+	_box(well, Vector3(0.0, 0.90, 0.0), Vector3(1.78, 0.16, 1.78), Color("#b7b19b"))
+	_box(well, Vector3(0.0, 0.92, 0.0), Vector3(1.24, 0.06, 1.24), Color("#315d6c"))
+	for sx in [-0.78, 0.78]:
+		_box(well, Vector3(sx, 1.78, 0.0), Vector3(0.14, 1.68, 0.14), Color("#60432f"))
+	_box(well, Vector3(0.0, 2.65, 0.0), Vector3(2.0, 0.14, 1.68), Color("#96523d"))
+	_box(well, Vector3(0.0, 2.82, 0.0), Vector3(1.28, 0.14, 1.12), Color("#633b35"))
+	for lamp_x in [8.4, 20.0]:
+		_box(market, Vector3(lamp_x, 1.28, 3.2), Vector3(0.14, 2.56, 0.14), Color("#60432f"))
+		_box(market, Vector3(lamp_x, 2.55, 3.2), Vector3(0.48, 0.12, 0.48), Color("#394b50"))
+		_box(market, Vector3(lamp_x, 2.26, 3.2), Vector3(0.28, 0.40, 0.28), Color("#f6c879"), 0.3)
 	var commons := Node3D.new()
 	commons.name = "CottageCommons"
 	village.add_child(commons)
