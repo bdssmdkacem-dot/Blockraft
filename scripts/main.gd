@@ -741,10 +741,10 @@ func _generate_world() -> void:
 	var flank_tree_count := 0
 	for side_value in [-1, 1]:
 		var side_sign: int = int(side_value)
-		# Place one framing tree in the forward half of the review camera frustum
-		# and a second deeper into each bank. The former -30/-35 row sat at or
-		# behind the camera plane and therefore never appeared in the acceptance frame.
-		for target_z_value in [-28, -35]:
+		# Place framing trees ahead of the review camera along the river corridor.
+		# Negative-Z rows behind the camera plane passed world-space placement but
+		# could never appear in the acceptance frame.
+		for target_z_value in [-14, -9]:
 			var target_z: int = int(target_z_value)
 			var best_position := Vector2i.ZERO
 			var best_height := 0
@@ -752,7 +752,7 @@ func _generate_world() -> void:
 			var found_candidate := false
 			for candidate_x_offset in range(12, 18):
 				var candidate_x: int = side_sign * candidate_x_offset
-				for candidate_z in range(-38, -25):
+				for candidate_z in range(-18, -7):
 					var candidate_key := Vector2i(candidate_x, candidate_z)
 					if not heights.has(candidate_key):
 						continue
