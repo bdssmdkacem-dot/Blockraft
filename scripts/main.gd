@@ -807,6 +807,38 @@ func _load_chunk(ck: Vector2i) -> void:
 				if not render_groups.has(kind):
 					render_groups[kind] = []
 				render_groups[kind].append(Transform3D(Basis.IDENTITY, Vector3(float(x) + 0.5, float(y) + 0.5, float(z) + 0.5)))
+				# Shoreline accents are batched per chunk: a cool water-edge
+				# glint and a warm sand/gravel lip soften the hard voxel seam
+				# without changing block data, hit testing, or collision.
+				if kind == "water":
+					for direction in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+						var neighbor_kind := str(blocks.get(pos + direction, ""))
+						if neighbor_kind == "water" or neighbor_kind == "":
+							continue
+						if not render_groups.has("waterline"):
+							render_groups["waterline"] = []
+						var edge_position := Vector3(float(x) + 0.5, float(y) + 0.985, float(z) + 0.5)
+						var edge_basis := Basis.IDENTITY
+						if direction.x != 0:
+							edge_position.x += float(direction.x) * 0.43
+							edge_basis = Basis(Vector3.UP, PI * 0.5)
+						else:
+							edge_position.z += float(direction.z) * 0.43
+						render_groups["waterline"].append(Transform3D(edge_basis, edge_position))
+				elif kind in ["sand", "gravel"]:
+					for direction in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+						if str(blocks.get(pos + direction, "")) != "water":
+							continue
+						if not render_groups.has("shoreline"):
+							render_groups["shoreline"] = []
+						var shore_position := Vector3(float(x) + 0.5, float(y) + 1.015, float(z) + 0.5)
+						var shore_basis := Basis.IDENTITY
+						if direction.x != 0:
+							shore_position.x += float(direction.x) * 0.34
+							shore_basis = Basis(Vector3.UP, PI * 0.5)
+						else:
+							shore_position.z += float(direction.z) * 0.34
+						render_groups["shoreline"].append(Transform3D(shore_basis, shore_position))
 				block_count += 1
 	_build_chunk_multimeshes(root, render_groups)
 	if not collision_faces.is_empty():
@@ -876,14 +908,36 @@ func _build_chunk_multimeshes(parent: Node3D, render_groups: Dictionary) -> void
 		if transforms.is_empty(): continue
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = block_mesh
+		var batch_material: Material = block_materials.get(kind, block_materials["stone"])
+		if kind == "waterline":
+			var edge_mesh := BoxMesh.new()
+			edge_mesh.size = Vector3(1.0, 0.022, 0.11)
+			mm.mesh = edge_mesh
+			var edge_material := StandardMaterial3D.new()
+			edge_material.albedo_color = Color("#a6e4e6", 0.72)
+			edge_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			edge_material.roughness = 0.24
+			edge_material.emission_enabled = true
+			edge_material.emission = Color("#4e9eaa")
+			edge_material.emission_energy_multiplier = 0.10
+			batch_material = edge_material
+		elif kind == "shoreline":
+			var shore_mesh := BoxMesh.new()
+			shore_mesh.size = Vector3(1.0, 0.035, 0.20)
+			mm.mesh = shore_mesh
+			var shore_material := StandardMaterial3D.new()
+			shore_material.albedo_color = Color("#d0bd91")
+			shore_material.roughness = 0.98
+			batch_material = shore_material
+		else:
+			mm.mesh = block_mesh
 		mm.instance_count = transforms.size()
 		for i in range(transforms.size()):
 			mm.set_instance_transform(i, transforms[i])
 		var mi := MultiMeshInstance3D.new()
 		mi.name = "Batch_" + kind
 		mi.multimesh = mm
-		mi.material_override = block_materials.get(kind, block_materials["stone"])
+		mi.material_override = batch_material
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mi)
 
