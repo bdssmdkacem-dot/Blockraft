@@ -16,6 +16,9 @@ func _contains_vertex(vertices: PackedVector3Array, expected: Vector3) -> bool:
     return false
 
 func _run_checks() -> void:
+    if RiverGeometrySource.BANK_WIDTH < 1.8 or RiverGeometrySource.BANK_WIDTH > 2.2:
+        _fail("riverbank transition width must remain a narrow 1.8–2.2 unit shoreline", 89)
+        return
     root.size = Vector2i(1280, 720)
     print("GAMEPLAY_ACCEPTANCE: loading gameplay scene")
     var packed := load("res://scenes/main.tscn") as PackedScene
