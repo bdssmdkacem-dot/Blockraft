@@ -40,6 +40,36 @@ func _run() -> void:
 		_fail("Terrain test did not run a fresh procedural generation pass")
 		return
 
+	# Inspect the actual ConcavePolygonShape3D resources installed under loaded
+	# chunks. The expected stream was captured at set_faces(), so this is not
+	# a helper-vs-itself comparison and catches installation/serialization drift.
+	var installed_collision_shapes := 0
+	var installed_river_bank_faces := 0
+	var loaded_chunks: Dictionary = game.get("loaded_chunks")
+	for chunk_key in loaded_chunks:
+		var chunk_root := loaded_chunks[chunk_key] as Node3D
+		var collision_node := chunk_root.find_child("ChunkCollisionShape", true, false) as CollisionShape3D
+		if collision_node == null:
+			continue
+		var installed_shape := collision_node.shape as ConcavePolygonShape3D
+		if installed_shape == null:
+			_fail("Chunk %s does not contain an installed ConcavePolygonShape3D" % str(chunk_key))
+			return
+		if not collision_node.has_meta("expected_installed_faces"):
+			_fail("Chunk %s has no captured set_faces input stream" % str(chunk_key))
+			return
+		var expected_faces: PackedVector3Array = collision_node.get_meta("expected_installed_faces")
+		var actual_faces := installed_shape.get_faces()
+		if actual_faces != expected_faces:
+			_fail("Installed ConcavePolygonShape3D faces differ from set_faces input in chunk %s: expected=%d actual=%d" % [str(chunk_key), expected_faces.size(), actual_faces.size()])
+			return
+		installed_collision_shapes += 1
+		installed_river_bank_faces += int(collision_node.get_meta("river_bank_face_count", 0))
+	if installed_collision_shapes == 0 or installed_river_bank_faces == 0:
+		_fail("No installed chunk collision shape containing river-bank faces was inspected")
+		return
+	print("INSTALLED_CONCAVE_COLLISION_PASS shapes=", installed_collision_shapes, " river_bank_faces=", installed_river_bank_faces)
+
 	# Wet-silt vertex colours define the shoreline palette. A tinted base
 	# material multiplies those colours and washes the bank into pale beige.
 	var material_table: Dictionary = game.get("block_materials")
