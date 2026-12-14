@@ -14,6 +14,9 @@ static func primary_centerline(x: float) -> float:
 static func scenic_centerline(x: float) -> float:
 	return -15.0 - sin(x * 0.084) * 5.4 - cos(x * 0.036) * 1.5 + sin(x * 0.024 + 0.2) * 0.55
 
+static func channel_half_width(x: float, z: float) -> float:
+	return 1.58 + sin(x * 0.064 + z * 0.028) * 0.22 + cos(z * 0.046) * 0.08
+
 static func signed_distance_to_water_union(x: float, z: float, world_radius: float = 56.0) -> float:
 	var radial_distance := Vector2(x, z).length()
 	var result := INF
