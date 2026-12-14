@@ -794,6 +794,62 @@ func _has_ground_near_column(pos: Vector3i, direction: Vector3i) -> bool:
 			return true
 	return false
 
+func _surface_block_y_at(x: int, z: int) -> int:
+	for y in range(27, MIN_Y - 1, -1):
+		var kind := str(blocks.get(Vector3i(x, y, z), ""))
+		if kind in ["grass", "dirt", "sand", "gravel", "stone", "rock"]:
+			return y
+	return MIN_Y - 1
+
+func _append_shore_ramp(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array, water_pos: Vector3i, direction: Vector3i, bank_surface_y: int) -> void:
+	var water_top := float(water_pos.y) + 0.96
+	var bank_top := float(bank_surface_y) + 1.025
+	if bank_top <= water_top + 0.06:
+		return
+	var x0 := float(water_pos.x)
+	var x1 := float(water_pos.x + 1)
+	var z0 := float(water_pos.z)
+	var z1 := float(water_pos.z + 1)
+	var vertices_for_ramp := PackedVector3Array()
+	if direction.x > 0:
+		vertices_for_ramp = PackedVector3Array([Vector3(x1, water_top, z0), Vector3(x1, water_top, z1), Vector3(x1 + 1.0, bank_top, z1), Vector3(x1 + 1.0, bank_top, z0)])
+	elif direction.x < 0:
+		vertices_for_ramp = PackedVector3Array([Vector3(x0, water_top, z1), Vector3(x0, water_top, z0), Vector3(x0 - 1.0, bank_top, z0), Vector3(x0 - 1.0, bank_top, z1)])
+	elif direction.z > 0:
+		vertices_for_ramp = PackedVector3Array([Vector3(x0, water_top, z1), Vector3(x1, water_top, z1), Vector3(x1, bank_top, z1 + 1.0), Vector3(x0, bank_top, z1 + 1.0)])
+	else:
+		vertices_for_ramp = PackedVector3Array([Vector3(x1, water_top, z0), Vector3(x0, water_top, z0), Vector3(x0, bank_top, z0 - 1.0), Vector3(x1, bank_top, z0 - 1.0)])
+	var normal := (vertices_for_ramp[1] - vertices_for_ramp[0]).cross(vertices_for_ramp[2] - vertices_for_ramp[0]).normalized()
+	var base := vertices.size()
+	for i in range(4):
+		vertices.append(vertices_for_ramp[i])
+		normals.append(normal)
+		colors.append(Color("#c9b58d") if i < 2 else Color("#d8c69c"))
+	indices.append_array(PackedInt32Array([base, base + 1, base + 2, base, base + 2, base + 3]))
+
+func _build_shore_ramp_mesh(parent: Node3D, vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array) -> void:
+	if vertices.is_empty():
+		return
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var instance := MeshInstance3D.new()
+	instance.name = "ShorelineRampMesh"
+	instance.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color.WHITE
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 0.98
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+
 func _load_chunk(ck: Vector2i) -> void:
 	if loaded_chunks.has(ck): return
 	var build_started := Time.get_ticks_msec()
@@ -805,6 +861,10 @@ func _load_chunk(ck: Vector2i) -> void:
 	var z0 := ck.y * CHUNK_SIZE
 	var render_groups: Dictionary = {}
 	var collision_faces := PackedVector3Array()
+	var shore_vertices := PackedVector3Array()
+	var shore_normals := PackedVector3Array()
+	var shore_colors := PackedColorArray()
+	var shore_indices := PackedInt32Array()
 	var block_count := 0
 	var collision_face_count := 0
 	for x in range(x0, x0 + CHUNK_SIZE):
@@ -825,8 +885,14 @@ func _load_chunk(ck: Vector2i) -> void:
 				# without changing block data, hit testing, or collision.
 				if kind == "water":
 					for direction in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
-						if not _has_ground_near_column(pos, direction):
+						# Water-to-water adjacency is not a shoreline, even though
+						# the neighboring column contains submerged terrain below it.
+						if _has_water_near_column(pos, direction) or not _has_ground_near_column(pos, direction):
 							continue
+						var bank_x := pos.x + direction.x
+						var bank_z := pos.z + direction.z
+						var bank_surface_y := _surface_block_y_at(bank_x, bank_z)
+						_append_shore_ramp(shore_vertices, shore_normals, shore_colors, shore_indices, pos, direction, bank_surface_y)
 						if not render_groups.has("waterline"):
 							render_groups["waterline"] = []
 						var edge_position := Vector3(float(x) + 0.5, float(y) + 0.985, float(z) + 0.5)
@@ -853,6 +919,7 @@ func _load_chunk(ck: Vector2i) -> void:
 						render_groups["shoreline"].append(Transform3D(shore_basis, shore_position))
 				block_count += 1
 	_build_chunk_multimeshes(root, render_groups)
+	_build_shore_ramp_mesh(root, shore_vertices, shore_normals, shore_colors, shore_indices)
 	if not collision_faces.is_empty():
 		var body := StaticBody3D.new()
 		body.name = "ChunkCollision"
