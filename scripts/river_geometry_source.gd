@@ -5,7 +5,7 @@ extends RefCounted
 ## each complete lattice triangle belongs to exactly one chunk.
 
 const WATER_LEVEL := 3.0
-const BANK_WIDTH := 3.25
+const BANK_WIDTH := 2.15
 const FIELD_EPSILON := 0.000001
 
 static func primary_centerline(x: float) -> float:
@@ -101,12 +101,12 @@ static func _append_polygon_triangles(surface: Dictionary, polygon: Array[Vector
 			var color := Color("#245d70")
 			if material_kind == "wet_silt":
 				var blend := clampf(distance / BANK_WIDTH, 0.0, 1.0)
-				var wet_to_sand := smoothstep(0.08, 0.58, blend)
-				var sand_to_grass := smoothstep(0.48, 1.0, blend)
+				var wet_to_sand := smoothstep(0.04, 0.42, blend)
+				var sand_to_grass := smoothstep(0.52, 1.0, blend)
 				var color_point: Vector3 = world_points[vertex_index]
-				var color_noise := (sin(color_point.x * 0.83 + color_point.z * 0.37) + cos(color_point.z * 0.71 - color_point.x * 0.19)) * 0.012
-				color = Color("#526d66").lerp(Color("#786f5b"), wet_to_sand)
-				color = color.lerp(Color("#426b45"), sand_to_grass * 0.68)
+				var color_noise := (sin(color_point.x * 1.17 + color_point.z * 0.53) + cos(color_point.z * 0.91 - color_point.x * 0.31)) * 0.018
+				color = Color("#405f5d").lerp(Color("#9a8967"), wet_to_sand)
+				color = color.lerp(Color("#456b45"), sand_to_grass * 0.78)
 				color = color.lightened(color_noise)
 			colors.append(color)
 		indices.append_array(PackedInt32Array([base, base + 1, base + 2]))
