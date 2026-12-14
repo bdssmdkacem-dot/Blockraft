@@ -83,6 +83,16 @@ func _run_checks() -> void:
 		if house_node.get_child_count() < 30:
 			_fail("village house is missing its roof, timber frame or facade details", 46)
 			return
+		if house_node.find_child("RoofSlope_Left", true, false) == null or house_node.find_child("RoofSlope_Right", true, false) == null:
+			_fail("village roofs must use two explicit pitched mesh surfaces", 60)
+			return
+		if house_node.find_child("FrontGable", true, false) == null or house_node.find_child("RearGable", true, false) == null:
+			_fail("village roof ends must have modeled gable geometry", 61)
+			return
+	var forests := world.find_child("Forests", true, false) as Node3D
+	if forests == null or forests.get_child_count() < 90:
+		_fail("menu woodland must contain mixed, irregular grove silhouettes rather than a sparse row", 62)
+		return
 	var river := world.find_child("River", true, false) as Node3D
 	if river == null:
 		_fail("menu panorama is missing its river and bridge", 38)
