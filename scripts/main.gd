@@ -720,12 +720,14 @@ func _generate_world() -> void:
 				# supported, but their trunks fell below the camera horizon and
 				# made detached leaf clusters appear to float in the sky.
 				var forest_signal := sin(float(x) * 0.17) * cos(float(z) * 0.19)
-				var tree_chance := 0.030 if forest_signal > 0.35 else 0.012
+				var tree_chance := 0.065 if forest_signal > 0.35 else 0.032
+				# Keep the central spawn-to-bridge axis open, but let the surrounding
+				# basin read as a real starter woodland instead of isolated props.
 				if camera_clearance < 24.0:
-					tree_chance *= 0.32
+					tree_chance *= 0.62
 				elif camera_clearance < 32.0:
-					tree_chance *= 0.68
-				if river_d < 8.0: tree_chance *= 0.45
+					tree_chance *= 0.86
+				if river_d < 8.0: tree_chance *= 0.62
 				if rng.randf() < tree_chance:
 					_make_tree(x, height + 1, z, rng)
 			if not is_river and not steep and height >= 3 and abs(x) > 10 and abs(z) > 10 and rng.randf() < 0.0024:
@@ -739,15 +741,18 @@ func _generate_world() -> void:
 	var flank_tree_count := 0
 	for side_value in [-1, 1]:
 		var side_sign: int = int(side_value)
-		for target_z_value in [-30, -35]:
+		# Place one framing tree in the forward half of the review camera frustum
+		# and a second deeper into each bank. The former -30/-35 row sat at or
+		# behind the camera plane and therefore never appeared in the acceptance frame.
+		for target_z_value in [-28, -35]:
 			var target_z: int = int(target_z_value)
 			var best_position := Vector2i.ZERO
 			var best_height := 0
 			var best_score := INF
 			var found_candidate := false
-			for candidate_x_offset in range(13, 21):
+			for candidate_x_offset in range(12, 18):
 				var candidate_x: int = side_sign * candidate_x_offset
-				for candidate_z in range(-40, -20):
+				for candidate_z in range(-38, -25):
 					var candidate_key := Vector2i(candidate_x, candidate_z)
 					if not heights.has(candidate_key):
 						continue
@@ -787,7 +792,7 @@ func _generate_world() -> void:
 							break
 					if too_close_to_previous:
 						continue
-					var score := absf(float(candidate_x_offset) - 16.0) + absf(float(candidate_z - target_z)) * 0.65 + absf(river_clearance - 7.4) * 0.25
+					var score := absf(float(candidate_x_offset) - 14.0) + absf(float(candidate_z - target_z)) * 0.65 + absf(river_clearance - 7.2) * 0.25
 					if score < best_score:
 						best_score = score
 						best_position = candidate_key
