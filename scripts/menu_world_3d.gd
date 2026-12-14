@@ -275,17 +275,18 @@ func _mountain_ridge(parent: Node3D, node_name: String, center: Vector3, width: 
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
-	const SEGMENTS := 16
+	const SEGMENTS := 24
 	var tops: Array[Vector3] = []
 	var fronts: Array[Vector3] = []
 	var backs: Array[Vector3] = []
 	for i in range(SEGMENTS + 1):
 		var t := float(i) / float(SEGMENTS)
 		var x := center.x - width * 0.5 + t * width
-		var main_peak := exp(-pow((t - (0.30 + fposmod(seed * 0.13, 0.30))) / 0.19, 2.0))
-		var secondary_peak := exp(-pow((t - (0.76 - fposmod(seed * 0.07, 0.16))) / 0.14, 2.0)) * 0.62
-		var broken_profile := 0.10 + 0.12 * absf(sin(t * 19.0 + seed)) + 0.08 * absf(cos(t * 31.0 + seed * 0.7))
-		var peak_height := height * clampf(broken_profile + main_peak + secondary_peak, 0.08, 1.0)
+		var main_peak := exp(-pow((t - (0.22 + fposmod(seed * 0.13, 0.34))) / 0.16, 2.0))
+		var secondary_peak := exp(-pow((t - (0.70 - fposmod(seed * 0.07, 0.20))) / 0.12, 2.0)) * 0.72
+		var tertiary_peak := exp(-pow((t - (0.48 + sin(seed) * 0.12)) / 0.085, 2.0)) * 0.34
+		var broken_profile := 0.06 + 0.12 * absf(sin(t * 23.0 + seed)) + 0.07 * absf(cos(t * 37.0 + seed * 0.7))
+		var peak_height := height * clampf(broken_profile + main_peak + secondary_peak + tertiary_peak, 0.06, 1.0)
 		var ridge_z := center.z + sin(t * 11.0 + seed) * depth * 0.12
 		tops.append(Vector3(x, center.y + peak_height, ridge_z))
 		fronts.append(Vector3(x, center.y, center.z + depth * 0.5))
@@ -321,6 +322,8 @@ func _build_horizon_layers() -> void:
 	# Keep the central castle sightline open; foothills frame the scene from both sides.
 	_mountain_ridge(horizon, "MountainRidge_Foothill_Left", Vector3(-49.0, -1.2, -49.0), 48.0, 7.5, 13.0, Color("#597b5b"), 1.2)
 	_mountain_ridge(horizon, "MountainRidge_Foothill_Right", Vector3(49.0, -1.3, -51.0), 46.0, 8.0, 14.0, Color("#597b5b"), 4.1)
+	_mountain_ridge(horizon, "MountainRidge_Outer_Left", Vector3(-66.0, -2.1, -76.0), 38.0, 11.0, 17.0, Color("#4e6e57"), 12.6)
+	_mountain_ridge(horizon, "MountainRidge_Outer_Right", Vector3(65.0, -2.0, -78.0), 40.0, 10.0, 18.0, Color("#4e6e57"), 18.3)
 
 func _build_mountain_backdrop() -> void:
 	var ridges := Node3D.new()
