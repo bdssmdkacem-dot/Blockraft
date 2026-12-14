@@ -1139,15 +1139,17 @@ func _refresh_terrain_corner_height(corner: Vector2i) -> void:
 	var total := 0.0
 	var total_weight := 0.0
 	var touches_water := false
-	# A weighted 3x3 neighbourhood softens visible voxel facets while keeping
-	# one shared corner height for both the rendered mesh and collision.
-	for ox in range(-1, 2):
-		for oz in range(-1, 2):
+	# A five-sample Gaussian-like footprint turns the voxel heightfield into
+	# broad connected landforms rather than adjacent triangular ramps. The same
+	# corner cache still drives both rendering and collision, preserving parity.
+	var kernel := [1.0, 2.0, 3.0, 2.0, 1.0]
+	for ox in range(-2, 3):
+		for oz in range(-2, 3):
 			var column := Vector2i(corner.x + ox, corner.y + oz)
 			if str(blocks.get(Vector3i(column.x, 2, column.y), "")) == "water":
 				touches_water = true
 			if terrain_surface_heights.has(column):
-				var weight := 4.0 if ox == 0 and oz == 0 else (2.0 if ox == 0 or oz == 0 else 1.0)
+				var weight: float = kernel[ox + 2] * kernel[oz + 2]
 				total += float(terrain_surface_heights[column]) * weight
 				total_weight += weight
 	if total_weight > 0.0:
