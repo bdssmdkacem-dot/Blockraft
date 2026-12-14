@@ -33,6 +33,7 @@ func _ready() -> void:
 	_build_sunset_disc()
 	_build_sky_clouds()
 	_build_river_and_bridge()
+	_build_floating_islands()
 	_build_village()
 	_build_village_details()
 	_build_village_settlement_pass()
@@ -854,6 +855,22 @@ func _build_village_house(parent: Node3D, house_name: String, style: int, positi
 				_box(house, Vector3(side_x, 1.32, 1.36), Vector3(0.06, 0.56, 0.05), trim)
 			_box(house, Vector3(-1.10, 2.36, -0.72), Vector3(0.34, 0.78, 0.34), Color("#7d5947"))
 
+	# Exposed timber diagonals and ridge caps give the domestic rooflines a
+	# readable craft-built silhouette instead of plain coloured roof planes.
+	if style == 0:
+		for side_x in [-0.48, 0.48]:
+			var brace := _box(house, Vector3(side_x, 1.08, 1.245), Vector3(0.075, 0.78, 0.075), wood)
+			brace.rotation.z = deg_to_rad(34.0 if side_x < 0.0 else -34.0)
+		_box(house, Vector3(0.0, 2.84, 0.0), Vector3(0.14, 0.13, 3.05), wood)
+	elif style == 1:
+		for side_x in [-0.92, 0.92]:
+			var brace := _box(house, Vector3(side_x, 1.88, 1.255), Vector3(0.07, 0.68, 0.07), wood)
+			brace.rotation.z = deg_to_rad(31.0 if side_x < 0.0 else -31.0)
+		_box(house, Vector3(0.0, 3.20, 0.0), Vector3(0.14, 0.13, 3.20), wood)
+	elif style == 3:
+		for side_x in [-1.48, 1.48]:
+			_box(house, Vector3(side_x, 1.02, 1.285), Vector3(0.12, 1.48, 0.12), Color("#8c8978"))
+
 func _build_village_details() -> void:
 	var details := Node3D.new()
 	details.name = "VillageDetails"
@@ -1031,25 +1048,65 @@ func _add_menu_grove_tree(parent: Node3D, tree_index: int, tree_position: Vector
 		tree.add_child(canopy)
 
 func _build_floating_islands() -> void:
+	var waterfall_material := _material(Color("#72cce0"), 0.22)
+	waterfall_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	waterfall_material.albedo_color.a = 0.72
+	waterfall_material.emission_enabled = true
+	waterfall_material.emission = Color("#2b91b4")
+	waterfall_material.emission_energy_multiplier = 0.28
 	var island := Node3D.new()
 	island.name = "FloatingIsland"
 	island.position = Vector3(22, 14, -18)
 	add_child(island)
 	_box(island, Vector3(0, 0, 0), Vector3(6, 1.5, 5), MAT_STONE)
 	_box(island, Vector3(0, 1.0, 0), Vector3(5.5, 0.4, 4.5), MAT_GRASS)
-	_box(island, Vector3(0, -1.5, 0), Vector3(3, 2, 2.5), MAT_STONE_LIGHT)
+	var underside := MeshInstance3D.new()
+	var underside_mesh := CylinderMesh.new()
+	underside_mesh.top_radius = 2.15
+	underside_mesh.bottom_radius = 0.18
+	underside_mesh.height = 3.8
+	underside_mesh.radial_segments = 7
+	underside.mesh = underside_mesh
+	underside.position = Vector3(0.0, -2.45, 0.0)
+	underside.material_override = _material(MAT_STONE_LIGHT)
+	island.add_child(underside)
+	var falls := _box(island, Vector3(-1.85, -4.4, 1.1), Vector3(0.22, 8.0, 0.18), Color("#72cce0"), 0.2)
+	falls.name = "IslandWaterfall"
+	falls.material_override = waterfall_material
 	var mid := Node3D.new()
 	mid.name = "MidFloatingIsland"
 	mid.position = Vector3(28, 18, -28)
 	add_child(mid)
 	_box(mid, Vector3(0, 0, 0), Vector3(4, 1.2, 3.5), MAT_STONE)
 	_box(mid, Vector3(0, 0.8, 0), Vector3(3.5, 0.3, 3), MAT_GRASS)
+	var mid_underside := MeshInstance3D.new()
+	var mid_mesh := CylinderMesh.new()
+	mid_mesh.top_radius = 1.55
+	mid_mesh.bottom_radius = 0.12
+	mid_mesh.height = 3.0
+	mid_mesh.radial_segments = 6
+	mid_underside.mesh = mid_mesh
+	mid_underside.position.y = -2.0
+	mid_underside.material_override = _material(MAT_STONE_LIGHT)
+	mid.add_child(mid_underside)
+	var mid_fall := _box(mid, Vector3(0.9, -3.3, 0.4), Vector3(0.14, 6.0, 0.14), Color("#72cce0"), 0.2)
+	mid_fall.material_override = waterfall_material
 	var far := Node3D.new()
 	far.name = "FarFloatingIsland"
 	far.position = Vector3(18, 22, -32)
 	add_child(far)
 	_box(far, Vector3(0, 0, 0), Vector3(3, 1, 2.5), MAT_STONE)
 	_box(far, Vector3(0, 0.7, 0), Vector3(2.5, 0.25, 2), MAT_GRASS)
+	var far_underside := MeshInstance3D.new()
+	var far_mesh := CylinderMesh.new()
+	far_mesh.top_radius = 1.15
+	far_mesh.bottom_radius = 0.08
+	far_mesh.height = 2.4
+	far_mesh.radial_segments = 6
+	far_underside.mesh = far_mesh
+	far_underside.position.y = -1.65
+	far_underside.material_override = _material(MAT_STONE_LIGHT)
+	far.add_child(far_underside)
 
 func _build_gatehouse_castle() -> void:
 	var root := Node3D.new()
