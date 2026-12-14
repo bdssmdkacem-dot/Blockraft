@@ -110,7 +110,9 @@ func _roof_surface(parent: Node3D, node_name: String, a: Vector3, b: Vector3, c:
 	var instance := MeshInstance3D.new()
 	instance.name = node_name
 	instance.mesh = mesh
-	instance.material_override = _mat(color, 0.92)
+	var roof_material := _mat(color, 0.92)
+	roof_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	instance.material_override = roof_material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	parent.add_child(instance)
 	return instance
@@ -132,7 +134,9 @@ func _gable_end(parent: Node3D, node_name: String, half_width: float, base_y: fl
 	var instance := MeshInstance3D.new()
 	instance.name = node_name
 	instance.mesh = mesh
-	instance.material_override = _mat(color, 0.94)
+	var gable_material := _mat(color, 0.94)
+	gable_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	instance.material_override = gable_material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 	return instance
