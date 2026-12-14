@@ -1097,6 +1097,10 @@ func _load_chunk(ck: Vector2i) -> void:
 		collision.name = "ChunkCollisionShape"
 		var shape := ConcavePolygonShape3D.new()
 		shape.set_faces(collision_faces)
+		# Preserve the exact input stream for an acceptance test against the
+		# installed ConcavePolygonShape3D resource, not a reconstructed helper.
+		collision.set_meta("expected_installed_faces", collision_faces)
+		collision.set_meta("river_bank_face_count", river_bank_faces.size())
 		# Exposed voxel faces meet the CharacterBody from either side during
 		# spawn settling, chunk rebuilds, and slopes. Two-sided collision avoids
 		# a winding-dependent hole in the concave chunk surface that let the
