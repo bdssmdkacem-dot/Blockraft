@@ -720,11 +720,11 @@ func _generate_world() -> void:
 				# supported, but their trunks fell below the camera horizon and
 				# made detached leaf clusters appear to float in the sky.
 				var forest_signal := sin(float(x) * 0.17) * cos(float(z) * 0.19)
-				var tree_chance := 0.045 if forest_signal > 0.35 else 0.018
-				if camera_clearance < 22.0:
-					tree_chance *= 0.55
-				elif camera_clearance < 30.0:
-					tree_chance *= 0.80
+				var tree_chance := 0.030 if forest_signal > 0.35 else 0.012
+				if camera_clearance < 24.0:
+					tree_chance *= 0.32
+				elif camera_clearance < 32.0:
+					tree_chance *= 0.68
 				if river_d < 8.0: tree_chance *= 0.45
 				if rng.randf() < tree_chance:
 					_make_tree(x, height + 1, z, rng)
@@ -739,13 +739,13 @@ func _generate_world() -> void:
 	var flank_tree_count := 0
 	for side_value in [-1, 1]:
 		var side_sign: int = int(side_value)
-		for target_z_value in [-22, -27]:
+		for target_z_value in [-30, -35]:
 			var target_z: int = int(target_z_value)
 			var best_position := Vector2i.ZERO
 			var best_height := 0
 			var best_score := INF
 			var found_candidate := false
-			for candidate_x_offset in range(8, 19):
+			for candidate_x_offset in range(13, 21):
 				var candidate_x: int = side_sign * candidate_x_offset
 				for candidate_z in range(-40, -20):
 					var candidate_key := Vector2i(candidate_x, candidate_z)
@@ -766,7 +766,7 @@ func _generate_world() -> void:
 						river_clearance = minf(river_clearance, tributary_clearance)
 					# Keep trunks at least 1.4 blocks beyond the 4.4-block bank
 					# transition so the river remains open in the review camera.
-					if river_clearance < 5.8:
+					if river_clearance < 6.4:
 						continue
 					var local_max_step := 0
 					for offset in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
@@ -787,7 +787,7 @@ func _generate_world() -> void:
 							break
 					if too_close_to_previous:
 						continue
-					var score := absf(float(candidate_x_offset) - 11.0) + absf(float(candidate_z - target_z)) * 0.65 + absf(river_clearance - 7.0) * 0.25
+					var score := absf(float(candidate_x_offset) - 16.0) + absf(float(candidate_z - target_z)) * 0.65 + absf(river_clearance - 7.4) * 0.25
 					if score < best_score:
 						best_score = score
 						best_position = candidate_key
@@ -850,15 +850,16 @@ func _ore_noise(x: int, y: int, z: int) -> float:
 
 func _make_tree(x: int, y: int, z: int, rng: RandomNumberGenerator = null) -> void:
 	var r := rng if rng else RandomNumberGenerator.new()
-	var trunk := 3 + r.randi_range(0, 2)
+	var trunk := 2 + r.randi_range(0, 2)
 	for dy in range(trunk):
 		blocks[Vector3i(x, y + dy, z)] = "wood"
 	# A tapered, broken canopy keeps sight lines open while retaining a full
 	# voxel-tree silhouette. Sparse outer leaves avoid solid green walls.
 	var canopy_y := y + trunk - 1
-	var radius := 1
-	for dy in range(-1, 4):
-		var layer_radius := maxi(1, radius - (1 if dy == 3 else 0))
+	var radius := 1 if r.randf() < 0.78 else 2
+	var crown_height := r.randi_range(2, 3)
+	for dy in range(-1, crown_height + 1):
+		var layer_radius := maxi(1, radius - (1 if dy == crown_height + 1 else 0))
 		for dx in range(-radius, radius + 1):
 			for dz in range(-radius, radius + 1):
 				var dist: int = absi(dx) + absi(dz)
@@ -1134,18 +1135,21 @@ func _rebuild_terrain_surface_cache_from_blocks() -> void:
 
 func _refresh_terrain_corner_height(corner: Vector2i) -> void:
 	var total := 0.0
-	var samples := 0
+	var total_weight := 0.0
 	var touches_water := false
-	for ox in [-1, 0]:
-		for oz in [-1, 0]:
+	# A weighted 3x3 neighbourhood softens visible voxel facets while keeping
+	# one shared corner height for both the rendered mesh and collision.
+	for ox in range(-1, 2):
+		for oz in range(-1, 2):
 			var column := Vector2i(corner.x + ox, corner.y + oz)
 			if str(blocks.get(Vector3i(column.x, 2, column.y), "")) == "water":
 				touches_water = true
 			if terrain_surface_heights.has(column):
-				total += float(terrain_surface_heights[column])
-				samples += 1
-	if samples > 0:
-		var blended_height := total / float(samples)
+				var weight := 4.0 if ox == 0 and oz == 0 else (2.0 if ox == 0 or oz == 0 else 1.0)
+				total += float(terrain_surface_heights[column]) * weight
+				total_weight += weight
+	if total_weight > 0.0:
+		var blended_height := total / total_weight
 		# A shared terrain corner may border both high land and a water column.
 		# Averaging only the dry samples let the bank mesh rise above the fixed
 		# y=3 water plane and overhang the river. Keep every river-edge corner
@@ -1317,8 +1321,8 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		# read as an earthy soil-and-rock layer instead of one flat green plane.
 		var noise_value := sin(float(pos.x) * 12.9898 + float(pos.y) * 78.233 + float(pos.z) * 37.719)
 		var broad_biome := 0.5 + 0.5 * sin(float(pos.x) * 0.071 + cos(float(pos.z) * 0.053) * 1.7)
-		var fine_biome := 0.5 + 0.5 * cos(float(pos.x + pos.z) * 0.31 + float(pos.x - pos.z) * 0.17)
-		var variation := 0.88 + (noise_value * 0.5 + 0.5) * 0.20
+		var fine_biome := 0.5 + 0.5 * cos(float(pos.x + pos.z) * 0.19 + float(pos.x - pos.z) * 0.11)
+		var variation := 0.94 + (noise_value * 0.5 + 0.5) * 0.10
 		var tint := Color(variation, variation, variation, 1.0)
 		match kind:
 			"grass":
