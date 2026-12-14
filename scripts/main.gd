@@ -741,18 +741,18 @@ func _generate_world() -> void:
 	var flank_tree_count := 0
 	for side_value in [-1, 1]:
 		var side_sign: int = int(side_value)
-		# Place framing trees ahead of the review camera along the river corridor.
-		# Negative-Z rows behind the camera plane passed world-space placement but
-		# could never appear in the acceptance frame.
-		for target_z_value in [-14, -9]:
+		# Keep the bank trees inside the terrain acceptance corridor, but move them
+		# closer to the camera's projected side margins. The previous x=14 rows
+		# were grounded yet projected beyond the 1280px review frame.
+		for target_z_value in [-28, -34]:
 			var target_z: int = int(target_z_value)
 			var best_position := Vector2i.ZERO
 			var best_height := 0
 			var best_score := INF
 			var found_candidate := false
-			for candidate_x_offset in range(12, 18):
+			for candidate_x_offset in range(8, 14):
 				var candidate_x: int = side_sign * candidate_x_offset
-				for candidate_z in range(-18, -7):
+				for candidate_z in range(-38, -25):
 					var candidate_key := Vector2i(candidate_x, candidate_z)
 					if not heights.has(candidate_key):
 						continue
@@ -792,7 +792,7 @@ func _generate_world() -> void:
 							break
 					if too_close_to_previous:
 						continue
-					var score := absf(float(candidate_x_offset) - 14.0) + absf(float(candidate_z - target_z)) * 0.65 + absf(river_clearance - 7.2) * 0.25
+					var score := absf(float(candidate_x_offset) - 9.0) + absf(float(candidate_z - target_z)) * 0.65 + absf(river_clearance - 7.2) * 0.25
 					if score < best_score:
 						best_score = score
 						best_position = candidate_key
