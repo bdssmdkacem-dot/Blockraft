@@ -781,6 +781,19 @@ func _is_exposed(pos: Vector3i) -> bool:
 		if not blocks.has(n) or str(blocks[n]) == "water": return true
 	return false
 
+func _has_water_near_column(pos: Vector3i, direction: Vector3i) -> bool:
+	for vertical_offset in range(-2, 3):
+		if str(blocks.get(pos + direction + Vector3i(0, vertical_offset, 0), "")) == "water":
+			return true
+	return false
+
+func _has_ground_near_column(pos: Vector3i, direction: Vector3i) -> bool:
+	for vertical_offset in range(-2, 3):
+		var kind := str(blocks.get(pos + direction + Vector3i(0, vertical_offset, 0), ""))
+		if kind != "" and kind != "water":
+			return true
+	return false
+
 func _load_chunk(ck: Vector2i) -> void:
 	if loaded_chunks.has(ck): return
 	var build_started := Time.get_ticks_msec()
@@ -812,8 +825,7 @@ func _load_chunk(ck: Vector2i) -> void:
 				# without changing block data, hit testing, or collision.
 				if kind == "water":
 					for direction in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
-						var neighbor_kind := str(blocks.get(pos + direction, ""))
-						if neighbor_kind == "water" or neighbor_kind == "":
+						if not _has_ground_near_column(pos, direction):
 							continue
 						if not render_groups.has("waterline"):
 							render_groups["waterline"] = []
@@ -827,7 +839,7 @@ func _load_chunk(ck: Vector2i) -> void:
 						render_groups["waterline"].append(Transform3D(edge_basis, edge_position))
 				elif kind in ["sand", "gravel"]:
 					for direction in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
-						if str(blocks.get(pos + direction, "")) != "water":
+						if not _has_water_near_column(pos, direction):
 							continue
 						if not render_groups.has("shoreline"):
 							render_groups["shoreline"] = []
