@@ -855,32 +855,35 @@ func _ore_noise(x: int, y: int, z: int) -> float:
 
 func _make_tree(x: int, y: int, z: int, rng: RandomNumberGenerator = null) -> void:
 	var r := rng if rng else RandomNumberGenerator.new()
-	var trunk := 2 + r.randi_range(0, 2)
+	var trunk := r.randi_range(3, 4)
 	for dy in range(trunk):
 		blocks[Vector3i(x, y + dy, z)] = "wood"
-	# A tapered, broken canopy keeps sight lines open while retaining a full
-	# voxel-tree silhouette. Sparse outer leaves avoid solid green walls.
+
+	# Build a tapered, near-ellipsoidal crown instead of a constant-radius
+	# voxel box. Every layer narrows toward the crown tip and the lower skirt,
+	# while deterministic gaps keep the canopy light enough to preserve views.
 	var canopy_y := y + trunk - 1
-	var radius := 1 if r.randf() < 0.78 else 2
-	var crown_height := r.randi_range(2, 3)
+	var radius := 1 if r.randf() < 0.34 else (2 if r.randf() < 0.88 else 3)
+	var crown_height := r.randi_range(3, 4)
 	for dy in range(-1, crown_height + 1):
-		var layer_radius := maxi(1, radius - (1 if dy == crown_height + 1 else 0))
+		var vertical_t := (float(dy) + 0.5) / float(crown_height + 1)
+		var crown_profile := sqrt(maxf(0.08, 1.0 - pow((vertical_t - 0.48) / 0.72, 2.0)))
+		var layer_radius := maxf(0.72, float(radius) * crown_profile)
 		for dx in range(-radius, radius + 1):
 			for dz in range(-radius, radius + 1):
-				var dist: int = absi(dx) + absi(dz)
-				if dist > layer_radius * 2 + 1:
+				var radial := (float(dx * dx) + float(dz * dz)) / maxf(layer_radius * layer_radius, 0.5)
+				if radial > 1.28:
 					continue
-				if dist > layer_radius + 1 and r.randf() < 0.55:
+				# Break up the outer silhouette without punching holes through the
+				# central crown or creating disconnected leaf voxels.
+				if radial > 0.82 and r.randf() < 0.24:
 					continue
-				if dy == -1 and dist > 1:
+				if dy == -1 and (absi(dx) + absi(dz)) > 1:
 					continue
 				var p := Vector3i(x + dx, canopy_y + dy, z + dz)
-				# Keep every leaf cell physically connected to the trunk or an
-				# earlier canopy layer; random gaps must not create floating leaves.
 				var connected_to_tree := false
 				for support_offset in [Vector3i.UP, Vector3i.DOWN, Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
-					var support_kind := str(blocks.get(p + support_offset, ""))
-					if support_kind in ["wood", "leaves"]:
+					if str(blocks.get(p + support_offset, "")) in ["wood", "leaves"]:
 						connected_to_tree = true
 						break
 				if not blocks.has(p) and connected_to_tree:
