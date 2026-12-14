@@ -89,7 +89,7 @@ func _run_checks() -> void:
 	for terrain_vertex in terrain_vertices:
 		terrain_min_y = minf(terrain_min_y, terrain_vertex.y)
 		terrain_max_y = maxf(terrain_max_y, terrain_vertex.y)
-	if terrain_max_y - terrain_min_y < 0.55:
+	if terrain_max_y - terrain_min_y < 0.75:
 		_fail("menu meadow still reads as a flat slab: relief=%.3f" % (terrain_max_y - terrain_min_y), 60)
 		return
 	var village := world.find_child("Village", true, false) as Node3D
