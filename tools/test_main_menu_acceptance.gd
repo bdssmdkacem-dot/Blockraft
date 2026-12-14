@@ -343,6 +343,25 @@ func _run_checks() -> void:
 			_fail("castle is missing a fully detailed side wing: %s" % wing_name, 53)
 			return
 
+
+	var castle_towers := castle.find_children("CastleTower_*", "Node3D", false, false)
+	if castle_towers.size() != 4:
+		_fail("castle must have four distinct detailed corner towers", 86)
+		return
+	for tower_variant in castle_towers:
+		var tower := tower_variant as Node3D
+		if tower.get_node_or_null("FourSidedTowerCap") == null or tower.get_child_count() < 30:
+			_fail("castle corner tower is missing its masonry courses, openings or pyramid cap", 87)
+			return
+	var gate_arch := castle.get_node_or_null("CastleGateArchVoussoirs") as MeshInstance3D
+	if gate_arch == null or not (gate_arch.mesh is ArrayMesh):
+		_fail("castle entrance must use a modeled semicircular voussoir arch", 88)
+		return
+	var arch_vertices: PackedVector3Array = gate_arch.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	if arch_vertices.size() != 42:
+		_fail("castle gate arch does not have a continuous bounded voussoir profile", 89)
+		return
+
 	var strip := scene.find_child("FeatureStrip", true, false) as HBoxContainer
 	if strip == null:
 		_fail("FeatureStrip is missing", 4)
