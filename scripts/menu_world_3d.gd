@@ -193,7 +193,7 @@ func _build_terrain_art_pass() -> void:
 		for x in range(GRID + 1):
 			var px := -EXTENT + float(x) * (EXTENT * 2.0 / float(GRID))
 			var pz := -EXTENT + float(z) * (EXTENT * 2.0 / float(GRID))
-			var rolling := sin(px * 0.19 + pz * 0.08) * 0.52 + cos(pz * 0.16 - px * 0.05) * 0.34 + sin(px * 0.075 + pz * 0.12) * 0.22
+			var rolling := sin(px * 0.19 + pz * 0.08) * 0.68 + cos(pz * 0.16 - px * 0.05) * 0.44 + sin(px * 0.075 + pz * 0.12) * 0.28
 			var bank := exp(-pow((px - 4.5) / 7.5, 2.0) - pow((pz + 8.0) / 25.0, 2.0)) * 0.28
 			# A broad, subtle natural rise under the hero keeps the silhouette
 			# above the lower feature-card edge without a visible floating plinth.
@@ -212,7 +212,9 @@ func _build_terrain_art_pass() -> void:
 				terrain_y = 0.055
 			vertices.append(Vector3(px, terrain_y, pz))
 			var variation := sin(px * 0.31) * cos(pz * 0.27) + sin(px * 0.13 + pz * 0.21) * 0.35
-			var base := Color("#356d3b").lerp(Color("#8bb653"), clampf(0.5 + variation * 0.30, 0.0, 1.0))
+			var base := Color("#2f6038").lerp(Color("#91b85a"), clampf(0.48 + variation * 0.34, 0.0, 1.0))
+			var elevation_tint := smoothstep(0.30, 1.35, terrain_y) * 0.16
+			base = base.lerp(Color("#a0a184"), elevation_tint)
 			if absf(pz - (sin(px * 0.11) * 8.0 + cos(px * 0.04) * 3.0)) < 5.0:
 				base = base.lerp(Color("#b59a69"), 0.32)
 			colors.append(base)
