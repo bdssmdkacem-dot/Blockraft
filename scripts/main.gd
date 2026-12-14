@@ -462,7 +462,7 @@ func _generate_world() -> void:
 			var trib_d := absf(fx - cos(fz * 0.13) * 5.0 + 10.0)
 			# A gently varying channel width avoids the ruler-straight, uniformly
 			# narrow trench. Width modulation is low-frequency and deterministic.
-			var main_river_width := 1.78 + sin(fx * 0.064 + fz * 0.028) * 0.26 + cos(fz * 0.046) * 0.10
+			var main_river_width := RiverGeometrySource.channel_half_width(fx, fz)
 			var in_main := river_d < main_river_width and dist > 7.0
 			var in_trib := trib_d < 1.25 and dist > 11.0 and fz > 0.0
 			var in_river := in_main or in_trib
@@ -488,7 +488,7 @@ func _generate_world() -> void:
 				if dist > 11.0 and fz > 0.0 and trib_d < bank_distance:
 					bank_distance = trib_d
 					bank_inner_width = 1.25
-				var bank_outer_width := bank_inner_width + 3.25
+				var bank_outer_width := bank_inner_width + RiverGeometrySource.BANK_WIDTH
 				if bank_distance < bank_outer_width and dist > 7.0:
 					var shoreline_t := smoothstep(bank_inner_width * 0.88, bank_outer_width, bank_distance)
 					var bank_height := lerpf(1.15, h, shoreline_t)
