@@ -889,8 +889,8 @@ func _load_chunk(ck: Vector2i) -> void:
 						# the neighboring column contains submerged terrain below it.
 						if _has_water_near_column(pos, direction) or not _has_ground_near_column(pos, direction):
 							continue
-						var bank_x := pos.x + direction.x
-						var bank_z := pos.z + direction.z
+						var bank_x: int = pos.x + direction.x
+						var bank_z: int = pos.z + direction.z
 						var bank_surface_y := _surface_block_y_at(bank_x, bank_z)
 						_append_shore_ramp(shore_vertices, shore_normals, shore_colors, shore_indices, pos, direction, bank_surface_y)
 						if not render_groups.has("waterline"):
