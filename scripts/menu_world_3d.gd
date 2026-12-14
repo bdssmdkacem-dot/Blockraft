@@ -1386,6 +1386,74 @@ func _build_protagonist() -> void:
 	_box(pick, Vector3(0.49, 0.32, 0.0), Vector3(0.14, 0.22, 0.20), Color("#76f5ee"), 0.22)
 
 
+func _build_castle_tower(parent: Node3D, tower_name: String, base: Vector3, width: float, height: float, roof_color: Color, stone: Color, trim: Color, glass: Color) -> void:
+	var tower := Node3D.new()
+	tower.name = tower_name
+	tower.position = base
+	parent.add_child(tower)
+	_box(tower, Vector3(0.0, height * 0.40, 0.0), Vector3(width, height * 0.80, width), stone)
+	_box(tower, Vector3(0.0, height * 0.82, 0.0), Vector3(width + 0.42, 0.42, width + 0.42), trim)
+	_box(tower, Vector3(0.0, height * 0.93, 0.0), Vector3(width + 0.62, 0.20, width + 0.62), stone.darkened(0.18))
+	for side in [-1.0, 1.0]:
+		for notch in range(4):
+			var offset := -width * 0.38 + float(notch) * width * 0.25
+			_box(tower, Vector3(offset, height + 0.42, side * width * 0.48), Vector3(0.42, 0.72, 0.42), trim)
+			_box(tower, Vector3(side * width * 0.48, height + 0.42, offset), Vector3(0.42, 0.72, 0.42), trim)
+	for y in [2.8, 5.5, 8.0]:
+		_box(tower, Vector3(0.0, y, width * 0.5 + 0.06), Vector3(0.42, 0.86, 0.12), stone.darkened(0.42))
+		_box(tower, Vector3(0.0, y, width * 0.5 + 0.13), Vector3(0.12, 0.58, 0.04), glass, 0.25)
+	for course in range(5):
+		_box(tower, Vector3(0.0, 1.7 + float(course) * 1.85, width * 0.5 + 0.08), Vector3(width + 0.24, 0.12, 0.18), trim)
+	for corner_x in [-1.0, 1.0]:
+		for corner_z in [-1.0, 1.0]:
+			for course in range(6):
+				var block_y := 1.0 + float(course) * 1.45
+				_box(tower, Vector3(corner_x * (width * 0.5 + 0.04), block_y, corner_z * (width * 0.5 + 0.04)), Vector3(0.30, 0.72, 0.30), trim if course % 2 == 0 else stone.lightened(0.12))
+	_box(tower, Vector3(0.0, height + 1.0, 0.0), Vector3(width + 0.12, 0.28, width + 0.12), roof_color)
+	var cap_mesh := CylinderMesh.new()
+	cap_mesh.top_radius = 0.08
+	cap_mesh.bottom_radius = width * 0.58
+	cap_mesh.height = 4.0
+	cap_mesh.radial_segments = 4
+	var cap := MeshInstance3D.new()
+	cap.name = "FourSidedTowerCap"
+	cap.mesh = cap_mesh
+	cap.position = Vector3(0.0, height + 3.0, 0.0)
+	cap.rotation.y = PI * 0.25
+	cap.material_override = _material(roof_color.darkened(0.08), 0.78)
+	tower.add_child(cap)
+	_box(tower, Vector3(0.0, height + 5.15, 0.0), Vector3(0.14, 0.52, 0.14), Color("#e4c47c"))
+
+func _build_castle_arch_ring(parent: Node3D, center: Vector3, inner_radius: float, outer_radius: float, color: Color) -> void:
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	const SEGMENTS := 20
+	for i in range(SEGMENTS + 1):
+		var angle := PI - float(i) / float(SEGMENTS) * PI
+		vertices.append(Vector3(cos(angle) * outer_radius, sin(angle) * outer_radius, 0.0))
+		vertices.append(Vector3(cos(angle) * inner_radius, sin(angle) * inner_radius, 0.0))
+		normals.append(Vector3.FORWARD)
+		normals.append(Vector3.FORWARD)
+	for i in range(SEGMENTS):
+		var base := i * 2
+		indices.append_array(PackedInt32Array([base, base + 1, base + 2, base + 1, base + 3, base + 2]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var arch := MeshInstance3D.new()
+	arch.name = "CastleGateArchVoussoirs"
+	arch.mesh = mesh
+	arch.position = center
+	var material := _material(color, 0.9)
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	arch.material_override = material
+	parent.add_child(arch)
+
 func _build_castle_replacement() -> void:
 	# Rebuild the landmark as one coherent composition instead of layering
 	# multiple historical gatehouse passes over one another.
@@ -1455,6 +1523,16 @@ func _build_castle_replacement() -> void:
 	for side in [-1.0, 1.0]:
 		_box(castle, Vector3(side * 4.75, 3.8, -2.5), Vector3(1.0, 7.6, 6.5), stone)
 		_box(castle, Vector3(side * 13.05, 2.6, -2.0), Vector3(2.0, 5.2, 7.0), stone)
+	# Four detailed corner towers carry the masonry language from PR #9 into
+	# the existing PR #8 keep-and-wing composition without replacing its layout.
+	for sx in [-13.2, 13.2]:
+		for sz in [-5.0, 4.2]:
+			var tower_name := "CastleTower_%s_%s" % ["W" if sx < 0.0 else "E", "N" if sz < 0.0 else "S"]
+			_build_castle_tower(castle, tower_name, Vector3(sx, 0.0, sz), 3.1, 10.2, roof_a, stone, trim, glass)
+	# A modeled semicircular voussoir band gives the central entrance a readable
+	# stone arch rather than another flat lintel.
+	_build_castle_arch_ring(castle, Vector3(0.0, 4.55, 4.25), 1.25, 1.78, trim)
+
 	# Grounded forecourt: broad landing, visible paving bands and a stair run.
 	var forecourt := Node3D.new()
 	forecourt.name = "CastleForecourt"
