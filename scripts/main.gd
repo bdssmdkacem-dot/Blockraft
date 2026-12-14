@@ -859,34 +859,28 @@ func _make_tree(x: int, y: int, z: int, rng: RandomNumberGenerator = null) -> vo
 	for dy in range(trunk):
 		blocks[Vector3i(x, y + dy, z)] = "wood"
 
-	# Build a tapered, near-ellipsoidal crown instead of a constant-radius
-	# voxel box. Every layer narrows toward the crown tip and the lower skirt,
-	# while deterministic gaps keep the canopy light enough to preserve views.
+	# Construct a connected, tapered ellipsoidal crown. The central leaf
+	# column overlaps the trunk top, while each layer keeps its axial support
+	# voxels so the canopy cannot collapse into a sparse vertical strand.
 	var canopy_y := y + trunk - 1
 	var radius := 1 if r.randf() < 0.34 else (2 if r.randf() < 0.88 else 3)
 	var crown_height := r.randi_range(3, 4)
 	for dy in range(-1, crown_height + 1):
 		var vertical_t := (float(dy) + 0.5) / float(crown_height + 1)
-		var crown_profile := sqrt(maxf(0.08, 1.0 - pow((vertical_t - 0.48) / 0.72, 2.0)))
-		var layer_radius := maxf(0.72, float(radius) * crown_profile)
+		var crown_profile := sqrt(maxf(0.12, 1.0 - pow((vertical_t - 0.48) / 0.76, 2.0)))
+		var layer_radius := maxf(0.92, float(radius) * crown_profile)
 		for dx in range(-radius, radius + 1):
 			for dz in range(-radius, radius + 1):
 				var radial := (float(dx * dx) + float(dz * dz)) / maxf(layer_radius * layer_radius, 0.5)
-				if radial > 1.28:
+				if radial > 1.45:
 					continue
-				# Break up the outer silhouette without punching holes through the
-				# central crown or creating disconnected leaf voxels.
-				if radial > 0.82 and r.randf() < 0.24:
-					continue
-				if dy == -1 and (absi(dx) + absi(dz)) > 1:
+				# Randomize only the outer diagonal silhouette; retain the centre
+				# and four axial neighbours on every layer for canopy continuity.
+				var axial := (dx == 0 and dz == 0) or (absi(dx) + absi(dz) == 1)
+				if not axial and radial > 0.78 and r.randf() < 0.20:
 					continue
 				var p := Vector3i(x + dx, canopy_y + dy, z + dz)
-				var connected_to_tree := false
-				for support_offset in [Vector3i.UP, Vector3i.DOWN, Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
-					if str(blocks.get(p + support_offset, "")) in ["wood", "leaves"]:
-						connected_to_tree = true
-						break
-				if not blocks.has(p) and connected_to_tree:
+				if not blocks.has(p):
 					blocks[p] = "leaves"
 
 func _ensure_spawn_pad() -> void:
