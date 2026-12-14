@@ -18,10 +18,10 @@ static func signed_distance_to_water_union(x: float, z: float, world_radius: flo
 	var radial_distance := Vector2(x, z).length()
 	var result := INF
 	if radial_distance > 7.0:
-		var width := 1.78 + sin(x * 0.064 + z * 0.028) * 0.26 + cos(z * 0.046) * 0.10
+		var width := 1.58 + sin(x * 0.064 + z * 0.028) * 0.22 + cos(z * 0.046) * 0.08
 		result = minf(result, absf(z - primary_centerline(x)) - width)
 	if radial_distance > 12.0 and radial_distance < 48.0:
-		var scenic_width := 1.78 + sin(x * 0.064 + z * 0.028) * 0.26 + cos(z * 0.046) * 0.10
+		var scenic_width := 1.58 + sin(x * 0.064 + z * 0.028) * 0.22 + cos(z * 0.046) * 0.08
 		result = minf(result, absf(z - scenic_centerline(x)) - scenic_width)
 	if radial_distance > 11.0 and z > 0.0:
 		var tributary_center_x := cos(z * 0.13) * 5.0 - 10.0
@@ -101,12 +101,16 @@ static func _append_polygon_triangles(surface: Dictionary, polygon: Array[Vector
 			var color := Color("#245d70")
 			if material_kind == "wet_silt":
 				var blend := clampf(distance / BANK_WIDTH, 0.0, 1.0)
-				var wet_to_sand := smoothstep(0.04, 0.42, blend)
-				var sand_to_grass := smoothstep(0.52, 1.0, blend)
+				# Keep the saturated wet edge tight, expose a narrow warm silt band,
+				# then break the grass return into subtle natural colour patches.
+				var wet_to_sand := smoothstep(0.025, 0.34, blend)
+				var sand_to_grass := smoothstep(0.46, 0.96, blend)
 				var color_point: Vector3 = world_points[vertex_index]
-				var color_noise := (sin(color_point.x * 1.17 + color_point.z * 0.53) + cos(color_point.z * 0.91 - color_point.x * 0.31)) * 0.018
-				color = Color("#405f5d").lerp(Color("#9a8967"), wet_to_sand)
-				color = color.lerp(Color("#456b45"), sand_to_grass * 0.78)
+				var broad_noise := sin(color_point.x * 0.37 + color_point.z * 0.21) * 0.022
+				var fine_noise := (sin(color_point.x * 1.17 + color_point.z * 0.53) + cos(color_point.z * 0.91 - color_point.x * 0.31)) * 0.026
+				var color_noise := broad_noise + fine_noise
+				color = Color("#354f4d").lerp(Color("#a28a65"), wet_to_sand)
+				color = color.lerp(Color("#3f6943"), sand_to_grass * 0.82)
 				color = color.lightened(color_noise)
 			colors.append(color)
 		indices.append_array(PackedInt32Array([base, base + 1, base + 2]))
