@@ -547,60 +547,74 @@ func _build_village_details() -> void:
 		_box(details, Vector3(x + 1.25, 1.3, -5.0), Vector3(0.08, 1.2, 0.08), MAT_WOOD)
 		_box(details, Vector3(x + 1.25, 1.85, -5.0), Vector3(0.34, 0.24, 0.12), Color("#ffd58a"), 0.25)
 
+func _spawn_menu_tree(parent: Node3D, position: Vector3, height: float, broadleaf: bool, phase: float) -> void:
+	var ground_y := _terrain_height(position.x, position.z)
+	var trunk := MeshInstance3D.new()
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.15 + height * 0.012
+	trunk_mesh.bottom_radius = 0.27 + height * 0.014
+	trunk_mesh.height = height * 0.68
+	trunk_mesh.radial_segments = 7
+	trunk_mesh.rings = 2
+	trunk.mesh = trunk_mesh
+	trunk.position = Vector3(position.x, ground_y + height * 0.34, position.z)
+	trunk.rotation.z = sin(phase) * 0.035
+	trunk.material_override = _material(Color("#62452f"), 0.96)
+	parent.add_child(trunk)
+	if broadleaf:
+		var crown := MeshInstance3D.new()
+		var crown_mesh := SphereMesh.new()
+		crown_mesh.radius = height * 0.31
+		crown_mesh.height = height * 0.72
+		crown_mesh.radial_segments = 9
+		crown_mesh.rings = 6
+		crown.mesh = crown_mesh
+		crown.position = Vector3(position.x, ground_y + height * 0.88, position.z)
+		crown.scale = Vector3(1.0 + sin(phase) * 0.08, 0.86, 0.92)
+		crown.material_override = _material(Color("#397b49") if int(phase * 100.0) % 2 == 0 else Color("#4c8950"), 0.96)
+		parent.add_child(crown)
+	else:
+		for tier in range(4):
+			var foliage := MeshInstance3D.new()
+			var foliage_mesh := CylinderMesh.new()
+			var tier_scale := 1.0 - float(tier) * 0.18
+			foliage_mesh.top_radius = 0.035
+			foliage_mesh.bottom_radius = height * 0.30 * tier_scale
+			foliage_mesh.height = height * (0.40 - float(tier) * 0.035)
+			foliage_mesh.radial_segments = 8
+			foliage.mesh = foliage_mesh
+			foliage.position = Vector3(position.x, ground_y + height * (0.58 + float(tier) * 0.20), position.z)
+			foliage.rotation.y = phase + float(tier) * 0.24
+			var leaf_colors := [Color("#174d39"), Color("#286747"), Color("#397b49"), Color("#5b9451")]
+			foliage.material_override = _material(leaf_colors[tier], 0.96)
+			parent.add_child(foliage)
+
 func _build_forests() -> void:
-	# Layered conifers and broadleaf crowns create a continuous forest edge,
-	# while the centre corridor stays open for the river, village and keep.
+	# Asymmetric woodland clusters frame the valley. Irregular spacing, mixed
+	# tree heights and a broad central clearing preserve the river/settlement
+	# silhouette instead of creating the previous regimented six-column wall.
 	var forest := Node3D.new()
 	forest.name = "Forests"
 	add_child(forest)
-	var trunk_mat := _material(Color("#62452f"), 0.94)
-	var leaf_dark := _material(Color("#174d39"), 0.96)
-	var leaf_mid := _material(Color("#286747"), 0.94)
-	var leaf_light := _material(Color("#4c8950"), 0.92)
-	var broadleaf := _material(Color("#397b49"), 0.96)
-	# Keep the near-left tree line behind the hero and outside the village
-	# sightline. The previous 28-tree wall dominated half of the camera frame.
-	for i in range(18):
-		var lane := i % 6
-		var row := i / 6
-		var tx := -35.0 + float(lane) * 2.15 + sin(float(i) * 1.71) * 0.48
-		var tz := -17.0 - float(row) * 5.2 + cos(float(i) * 1.19) * 0.85
-		var height := 3.6 + float((i * 7) % 5) * 0.48
-		var trunk := MeshInstance3D.new()
-		var trunk_mesh := CylinderMesh.new()
-		trunk_mesh.top_radius = 0.18
-		trunk_mesh.bottom_radius = 0.32
-		trunk_mesh.height = height * 0.64
-		trunk_mesh.radial_segments = 6
-		trunk.mesh = trunk_mesh
-		var tree_ground := _terrain_height(tx, tz)
-		trunk.position = Vector3(tx, tree_ground + height * 0.32, tz)
-		trunk.material_override = trunk_mat
-		forest.add_child(trunk)
-		if i % 4 == 0:
-			# Rounded, faceted deciduous crowns break up the conifer rhythm.
-			var crown := MeshInstance3D.new()
-			var crown_mesh := SphereMesh.new()
-			crown_mesh.radius = 1.35 + float(i % 3) * 0.16
-			crown_mesh.height = 2.8 + float(i % 3) * 0.32
-			crown_mesh.radial_segments = 8
-			crown_mesh.rings = 5
-			crown.mesh = crown_mesh
-			crown.position = Vector3(tx, tree_ground + height + 1.0, tz)
-			crown.material_override = broadleaf
-			forest.add_child(crown)
-		else:
-			for tier in range(3):
-				var foliage := MeshInstance3D.new()
-				var foliage_mesh := CylinderMesh.new()
-				foliage_mesh.top_radius = 0.04
-				foliage_mesh.bottom_radius = 1.32 - float(tier) * 0.26
-				foliage_mesh.height = 2.25 - float(tier) * 0.18
-				foliage_mesh.radial_segments = 7
-				foliage.mesh = foliage_mesh
-				foliage.position = Vector3(tx, tree_ground + height + 0.35 + float(tier) * 1.28, tz)
-				foliage.material_override = leaf_dark if tier == 0 else (leaf_mid if tier == 1 else leaf_light)
-				forest.add_child(foliage)
+	var trees := [
+		[Vector3(-48.0, 0.0, -12.0), 7.8, false], [Vector3(-42.0, 0.0, -18.0), 6.2, true],
+		[Vector3(-36.0, 0.0, -11.0), 8.4, false], [Vector3(-31.0, 0.0, -21.0), 6.8, false],
+		[Vector3(-46.0, 0.0, -29.0), 9.1, false], [Vector3(-39.0, 0.0, -34.0), 7.0, true],
+		[Vector3(-32.0, 0.0, -31.0), 8.6, false], [Vector3(-49.0, 0.0, -43.0), 7.2, false],
+		[Vector3(-41.0, 0.0, -48.0), 9.4, false], [Vector3(-34.0, 0.0, -43.0), 6.4, true],
+		[Vector3(-25.0, 0.0, -49.0), 7.5, false], [Vector3(-28.0, 0.0, -38.0), 6.1, false],
+		[Vector3(34.0, 0.0, -13.0), 7.0, true], [Vector3(42.0, 0.0, -17.0), 9.0, false],
+		[Vector3(50.0, 0.0, -12.0), 7.7, false], [Vector3(31.0, 0.0, -27.0), 8.5, false],
+		[Vector3(39.0, 0.0, -31.0), 6.4, true], [Vector3(48.0, 0.0, -27.0), 9.6, false],
+		[Vector3(55.0, 0.0, -37.0), 7.2, false], [Vector3(34.0, 0.0, -43.0), 6.8, false],
+		[Vector3(43.0, 0.0, -48.0), 8.8, true], [Vector3(52.0, 0.0, -49.0), 7.5, false],
+		[Vector3(-55.0, 0.0, -62.0), 8.6, false], [Vector3(-44.0, 0.0, -67.0), 7.1, true],
+		[Vector3(-32.0, 0.0, -62.0), 9.2, false], [Vector3(33.0, 0.0, -64.0), 7.4, false],
+		[Vector3(45.0, 0.0, -68.0), 9.0, false], [Vector3(56.0, 0.0, -61.0), 6.5, true]
+	]
+	for i in range(trees.size()):
+		var spec: Array = trees[i]
+		_spawn_menu_tree(forest, spec[0], float(spec[1]), bool(spec[2]), float(i) * 1.37)
 
 func _build_floating_islands() -> void:
 	var island := Node3D.new()
