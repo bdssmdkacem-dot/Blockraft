@@ -19,6 +19,16 @@ func _run_checks() -> void:
     if RiverGeometrySource.BANK_WIDTH < 1.8 or RiverGeometrySource.BANK_WIDTH > 2.2:
         _fail("riverbank transition width must remain a narrow 1.8–2.2 unit shoreline", 89)
         return
+    var minimum_channel_width := INF
+    var maximum_channel_width := 0.0
+    for sample_x in range(-48, 49, 4):
+        for sample_z in range(-32, 33, 4):
+            var half_width := RiverGeometrySource.channel_half_width(float(sample_x), float(sample_z))
+            minimum_channel_width = minf(minimum_channel_width, half_width)
+            maximum_channel_width = maxf(maximum_channel_width, half_width)
+    if minimum_channel_width < 1.25 or maximum_channel_width > 1.90:
+        _fail("river channel width escaped its controlled 1.25–1.90 unit half-width: min=%.3f max=%.3f" % [minimum_channel_width, maximum_channel_width], 90)
+        return
     root.size = Vector2i(1280, 720)
     print("GAMEPLAY_ACCEPTANCE: loading gameplay scene")
     var packed := load("res://scenes/main.tscn") as PackedScene
