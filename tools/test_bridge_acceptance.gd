@@ -100,6 +100,10 @@ func _run() -> void:
 				return
 	print("BRIDGE_REPLACEMENT_GEOMETRY_PASS: meshes=", meshes.size(), " deck_width=", collider_size.x, " deck_length=", collider_size.z)
 	print("BRIDGE_LANE_COLLISION_PASS: 3 lanes, 6 approach samples and 6 natural-bank contacts hit collision")
+	for lane in [-0.5, 0.5, 1.5]:
+		var near_sample := _ray_surface(scene, lane, BANK_ZS[0])
+		var far_sample := _ray_surface(scene, lane, BANK_ZS[1])
+		print("BRIDGE_BANK_HEIGHT_TRACE lane=", lane, " near_y=", near_sample.get("position", Vector3.ZERO).y, " far_y=", far_sample.get("position", Vector3.ZERO).y)
 
 	# A real CharacterBody3D must walk from the near bank, across the full
 	# replacement deck, and onto the far bank without a scripted teleport.
@@ -142,6 +146,8 @@ func _run() -> void:
 		if walker.global_position.z >= -9.3 and walker.is_on_floor():
 			reached_far_bank = true
 			break
+		if frame % 30 == 0:
+			print("BRIDGE_WALKER_TRACE frame=", frame, " position=", walker.global_position, " velocity=", walker.velocity, " floor=", walker.is_on_floor(), " floor_normal=", walker.get_floor_normal())
 		if walker.global_position.y < -1.0:
 			break
 	if not reached_deck:
