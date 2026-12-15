@@ -23,6 +23,21 @@ func _run() -> void:
 			var report: Dictionary = RiverGeometrySource.triangle_report(surface)
 			_expect(report["degenerate"] == 0, "%s contains degenerate triangles in %s" % [material_key, key])
 			_expect(report["inverted"] == 0, "%s contains inverted triangles in %s" % [material_key, key])
+			if material_key == "bank":
+				var bank_vertices: PackedVector3Array = surface["vertices"]
+				var bank_normals: PackedVector3Array = surface["normals"]
+				var bank_indices: PackedInt32Array = surface["indices"]
+				var found_sloped_normal := false
+				for offset in range(0, bank_indices.size(), 3):
+					var ia := bank_indices[offset]
+					var ib := bank_indices[offset + 1]
+					var ic := bank_indices[offset + 2]
+					var geometric_normal := -(bank_vertices[ib] - bank_vertices[ia]).cross(bank_vertices[ic] - bank_vertices[ia]).normalized()
+					for vertex_index in [ia, ib, ic]:
+						_expect(bank_normals[vertex_index].dot(geometric_normal) > 0.999, "bank vertex normal does not match its rendered triangle")
+					if geometric_normal.y < 0.999:
+						found_sloped_normal = true
+				_expect(found_sloped_normal, "bank geometry has no correctly shaded sloped triangles")
 			_expect(surface["indices"] == second[material_key]["indices"], "%s indices are nondeterministic in %s" % [material_key, key])
 			_expect(surface["vertices"] == second[material_key]["vertices"], "%s vertices are nondeterministic in %s" % [material_key, key])
 			var collision := RiverGeometrySource.collision_faces_from_surface(surface)
