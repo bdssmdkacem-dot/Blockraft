@@ -478,19 +478,14 @@ func _generate_world() -> void:
 				var channel_floor_height := lerpf(0.35, 1.2, edge_t)
 				h = mini(h, channel_floor_height)
 			else:
-				# Treat the shoreline as a continuous landform, not a narrow
-				# trench followed by a one-cell retaining wall. The profile starts
-				# just outside the channel and eases into the surrounding valley
-				# over several cells; the same profile is used by the main river
-				# and its scenic tributary.
-				var bank_distance := river_d
-				var bank_inner_width := main_river_width
-				if dist > 11.0 and fz > 0.0 and trib_d < bank_distance:
-					bank_distance = trib_d
-					bank_inner_width = 1.25
-				var bank_outer_width := bank_inner_width + RiverGeometrySource.BANK_WIDTH
-				if bank_distance < bank_outer_width and dist > 7.0:
-					var shoreline_t := smoothstep(bank_inner_width * 0.88, bank_outer_width, bank_distance)
+				# Shape every shoreline from the same signed-distance union used by
+				# the rendered water and wet-silt ribbon. This includes the main
+				# channel, scenic branch, tributary and lake; independent centreline
+				# approximations previously left the lake and branch junctions with
+				# mismatched voxel shelves.
+				var shoreline_distance := RiverGeometrySource.signed_distance_to_water_union(fx, fz, float(WORLD_RADIUS))
+				if shoreline_distance < RiverGeometrySource.BANK_WIDTH:
+					var shoreline_t := smoothstep(0.0, RiverGeometrySource.BANK_WIDTH, shoreline_distance)
 					var bank_height := lerpf(1.15, h, shoreline_t)
 					h = minf(h, bank_height)
 			var in_lake := (fx + 22.0) * (fx + 22.0) + (fz - 18.0) * (fz - 18.0) < 55.0
