@@ -806,6 +806,7 @@ func _generate_world() -> void:
 			starter_forest_tree_bases.append(tree_base)
 			flank_tree_count += 1
 	print("STARTER_FOREST_FLANKS trees_placed=", flank_tree_count, " bases=", starter_forest_tree_bases)
+	_prune_disconnected_foliage()
 
 	# Guarantee one discoverable chest in the generated overworld. The
 	# procedural rarity roll remains for additional loot, but a fixed seed must
@@ -882,6 +883,46 @@ func _make_tree(x: int, y: int, z: int, rng: RandomNumberGenerator = null) -> vo
 				var p := Vector3i(x + dx, canopy_y + dy, z + dz)
 				if not blocks.has(p):
 					blocks[p] = "leaves"
+
+func _prune_disconnected_foliage() -> void:
+	# Overlapping tree trunks can replace the narrow leaf bridges between
+	# adjacent crowns. Rebuild canopy connectivity after every tree has been
+	# placed, retaining only leaf voxels connected to timber through six-axis
+	# neighbours. This is a deterministic world-generation invariant, not a
+	# camera-specific exception.
+	var connected_foliage: Dictionary = {}
+	var frontier: Array[Vector3i] = []
+	var leaf_offsets: Array[Vector3i] = [
+		Vector3i.UP, Vector3i.DOWN, Vector3i.LEFT,
+		Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK
+	]
+	for position_variant in blocks.keys():
+		var position: Vector3i = position_variant
+		if str(blocks[position]) != "wood":
+			continue
+		for offset in leaf_offsets:
+			var neighbour: Vector3i = position + offset
+			if str(blocks.get(neighbour, "")) == "leaves" and not connected_foliage.has(neighbour):
+				connected_foliage[neighbour] = true
+				frontier.append(neighbour)
+	var frontier_index := 0
+	while frontier_index < frontier.size():
+		var current: Vector3i = frontier[frontier_index]
+		frontier_index += 1
+		for offset in leaf_offsets:
+			var neighbour: Vector3i = current + offset
+			if str(blocks.get(neighbour, "")) == "leaves" and not connected_foliage.has(neighbour):
+				connected_foliage[neighbour] = true
+				frontier.append(neighbour)
+	var orphaned: Array[Vector3i] = []
+	for position_variant in blocks.keys():
+		var position: Vector3i = position_variant
+		if str(blocks[position]) == "leaves" and not connected_foliage.has(position):
+			orphaned.append(position)
+	for position in orphaned:
+		blocks.erase(position)
+	print("TREE_CANOPY_CONNECTIVITY_PASS connected_leaves=", connected_foliage.size(), " removed_orphans=", orphaned.size())
+
 
 func _ensure_spawn_pad() -> void:
 	# Reserve a level 7x7 landing area, then blend it into the original terrain.
