@@ -125,12 +125,14 @@ func _run() -> void:
 	if start_hit.is_empty():
 		_fail("near bank start surface is missing", 13)
 		return
+	print("BRIDGE_WALKER_START_SURFACE position=", start_hit.position)
 	walker.global_position = Vector3(BRIDGE_X, float(start_hit.position.y) + 0.84, BANK_ZS[0])
 	for _settle in range(4):
 		await physics_frame
 		walker.velocity = Vector3.ZERO
 		walker.move_and_slide()
 
+	print("BRIDGE_WALKER_SETTLED position=", walker.global_position, " floor=", walker.is_on_floor(), " floor_normal=", walker.get_floor_normal())
 	var reached_deck := false
 	var reached_far_bank := false
 	var min_y := walker.global_position.y
@@ -151,7 +153,7 @@ func _run() -> void:
 		if walker.global_position.y < -1.0:
 			break
 	if not reached_deck:
-		_fail("CharacterBody3D could not enter and traverse the replacement deck", 14)
+		_fail("CharacterBody3D could not enter and traverse the replacement deck: start=%s final=%s min_y=%.3f floor=%s velocity=%s" % [str(start_hit.position), str(walker.global_position), min_y, str(walker.is_on_floor()), str(walker.velocity)], 14)
 		return
 	if not reached_far_bank:
 		_fail("CharacterBody3D did not reach the opposite bank", 15)
