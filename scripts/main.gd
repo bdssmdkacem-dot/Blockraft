@@ -440,6 +440,15 @@ func _generate_world() -> void:
 			if dist > 22.0:
 				var ridge_peak := maxf(0.0, terrain_noise.get_noise_2d(fx * 0.72 + 91.0, fz * 0.72 - 47.0))
 				h += pow(ridge_peak, 1.65) * 3.0
+			# Carve a broad, low-gradient basin around the forward scenic river.
+			# This is part of the heightfield itself (before slope relaxation and
+			# voxelization), so the valley floor, banks and collision all inherit
+			# one coherent profile instead of hiding the bridge with a foreground
+			# terrace. The tapered envelope preserves the outer mountain shoulders.
+			var scenic_valley_center := _scenic_river_centerline(fx)
+			var scenic_valley_extent := smoothstep(10.0, 18.0, dist) * (1.0 - smoothstep(40.0, 52.0, dist))
+			var scenic_valley_profile := exp(-pow((fz - scenic_valley_center) / 15.0, 2.0))
+			h -= scenic_valley_profile * scenic_valley_extent * 1.8
 			# Keep the spawn valley open, then blend into rolling hills instead
 			# of creating a sudden high wall at the edge of the starter plateau.
 			# Keep only the protected spawn pad level. Blend into the nearby
