@@ -93,12 +93,18 @@ static func _append_polygon_triangles(surface: Dictionary, polygon: Array[Vector
 			var swap := b
 			b = c
 			c = swap
+			var point_swap: Vector3 = world_points[1]
+			world_points[1] = world_points[2]
+			world_points[2] = point_swap
 			var distance_swap := vertex_distances[1]
 			vertex_distances[1] = vertex_distances[2]
 			vertex_distances[2] = distance_swap
+		# The clipped shoreline is a real sloped surface. Preserve its geometric
+		# lighting instead of assigning every bank vertex a flat UP normal.
+		var face_normal := -cross.normalized()
 		var base := vertices.size()
 		vertices.append_array(PackedVector3Array([a, b, c]))
-		normals.append_array(PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP]))
+		normals.append_array(PackedVector3Array([face_normal, face_normal, face_normal]))
 		for vertex_index in range(vertex_distances.size()):
 			var distance: float = vertex_distances[vertex_index]
 			var color := Color("#245d70")
