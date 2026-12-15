@@ -95,6 +95,23 @@ func _build_deck_and_collision() -> void:
 	collision.shape = shape
 	collision.position = Vector3(0.0, DECK_TOP - 0.12, (DECK_Z_START + DECK_Z_END) * 0.5)
 	body.add_child(collision)
+	# Sloped timber transitions remove the vertical step at each deck end.
+	# Their top planes meet the natural bank profile and the flat deck without
+	# relying on CharacterBody3D to auto-step over a box collider.
+	var approach_specs := [
+		{"name": "NearApproach", "position": Vector3(0.0, 3.82, -23.75), "angle": -0.12},
+		{"name": "FarApproach", "position": Vector3(0.0, 4.01, -10.25), "angle": -0.12},
+	]
+	for approach in approach_specs:
+		var ramp_collision := CollisionShape3D.new()
+		ramp_collision.name = str(approach.name) + "Collision"
+		var ramp_shape := BoxShape3D.new()
+		ramp_shape.size = Vector3(DECK_WIDTH, 0.16, 1.5)
+		ramp_collision.shape = ramp_shape
+		ramp_collision.position = approach.position
+		ramp_collision.rotation.x = float(approach.angle)
+		body.add_child(ramp_collision)
+		_append_box(str(approach.name) + "Visual", Vector3(DECK_WIDTH, 0.16, 1.5), approach.position, wood_mid, Basis(Vector3.RIGHT, float(approach.angle)))
 	# Eleven longitudinal hardwood planks form the visible walking surface.
 	var plank_count := 11
 	var plank_width := 0.30
