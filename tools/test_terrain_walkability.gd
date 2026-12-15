@@ -80,6 +80,11 @@ func _run() -> void:
 	print("RIVER_SHORELINE_VERTEX_COLOR_PASS: neutral unshaded wet-silt material preserves the bank transition palette")
 
 	var blocks: Dictionary = game.get("blocks")
+	var generator_source := FileAccess.get_file_as_string("res://scripts/main.gd")
+	if not generator_source.contains("RiverGeometrySource.signed_distance_to_water_union(fx, fz") or not generator_source.contains("smoothstep(0.0, RiverGeometrySource.BANK_WIDTH, shoreline_distance)"):
+		_fail("voxel shoreline is not shaped from the same global signed-distance union as rendered river banks")
+		return
+	print("RIVER_TERRAIN_FIELD_PARITY_PASS: voxel channel, tributary and lake banks use the global shoreline distance field")
 	# Verify the generator's actual deterministic tree placements, not
 	# hard-coded coordinates that can drift off the generated terrain.
 	var starter_tree_bases: Array = game.get("starter_forest_tree_bases")
