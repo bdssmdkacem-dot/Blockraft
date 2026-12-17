@@ -8,8 +8,12 @@ script = ExtResource("1")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
 rotation = Vector3(-0.9, -0.6, 0)
+light_color = Color(1, 0.91, 0.78, 1)
+light_energy = 1.12
 shadow_enabled = true
-directional_shadow_max_distance = 70.0
+shadow_bias = 0.04
+shadow_normal_bias = 1.0
+directional_shadow_max_distance = 80.0
 
 [node name="Player" type="CharacterBody3D" parent="."]
 position = Vector3(0, 8, 0)

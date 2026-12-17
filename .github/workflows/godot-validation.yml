@@ -2,7 +2,7 @@ name: Godot validation
 
 on:
   push:
-    branches: [main]
+    branches: [main, perf/culled-chunk-surface-meshes]
   pull_request:
   workflow_dispatch:
 
@@ -18,7 +18,7 @@ jobs:
       image: barichello/godot-ci:4.4.1
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
       - name: Import project and parse scripts
         run: godot --headless --path . --editor --quit
       - name: Verify configured launcher icon
@@ -34,17 +34,26 @@ jobs:
       - name: Test deterministic spawn and fall recovery
         timeout-minutes: 5
         run: godot --headless --path . --script res://tests/spawn_safety_test.gd
+      - name: Verify independent global river union, triangle validity, and render/collision identity
+        timeout-minutes: 3
+        run: godot --headless --path . --script res://tools/test_river_geometry_source.gd
       - name: Verify generated terrain has walkable adjacent slopes
         timeout-minutes: 5
         run: godot --headless --path . --script res://tools/test_terrain_walkability.gd
+      - name: Verify distant valley coverage and playable-world seam
+        run: godot --headless --path . --script res://tests/distant_valley_backdrop_test.gd
       - name: Verify gameplay HUD layout at desktop and phone sizes
         run: godot --headless --path . --script res://tools/test_gameplay_ui_layout.gd
       - name: Verify main menu structure, interactions, and responsive layout
         run: godot --headless --verbose --path . --script res://tools/test_main_menu_acceptance.gd
       - name: Verify raw Android touch movement and action controls
         run: timeout 60s godot --headless --path . --script res://tools/test_touch_controls.gd
+      - name: Verify bridge lanes, both bank approaches, and real character traversal
+        timeout-minutes: 3
+        run: timeout 150s godot --headless --verbose --path . --script res://tools/test_bridge_acceptance.gd
       - name: Verify gameplay world interactions and persistence
-        run: godot --headless --verbose --path . --script res://tools/test_gameplay_acceptance.gd
+        timeout-minutes: 3
+        run: timeout 150s godot --headless --verbose --path . --script res://tools/test_gameplay_acceptance.gd
       - name: Save world and inventory before simulated process restart
         timeout-minutes: 3
         run: timeout 120s godot --headless --path . --script res://tools/test_save_process_restart.gd -- --write
@@ -68,21 +77,28 @@ jobs:
       - name: Verify animal gallery screenshot was generated
         run: test -s animal_gallery_capture.png
       - name: Upload animal visual gallery
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: blockraft-animal-gallery
           path: animal_gallery_capture.png
           if-no-files-found: error
           retention-days: 7
       - name: Capture rendered gameplay world at 1280x720
-        run: timeout 60s xvfb-run -a godot --audio-driver Dummy --path . --rendering-method gl_compatibility --script res://tools/capture_gameplay_world.gd
-      - name: Verify gameplay world screenshot was generated
-        run: test -s gameplay_world_capture.png
+        run: |
+          capture_home="$(mktemp -d)"
+          mkdir -p "$capture_home/.local/share"
+          HOME="$capture_home" XDG_DATA_HOME="$capture_home/.local/share" timeout 60s xvfb-run -a godot --audio-driver Dummy --path . --rendering-method gl_compatibility --script res://tools/capture_gameplay_world.gd
+      - name: Verify gameplay world and bridge replacement screenshots were generated
+        run: |
+          test -s gameplay_world_capture.png
+          test -s bridge_replacement_review.png
       - name: Upload rendered gameplay world screenshot
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: blockraft-gameplay-world-capture
-          path: gameplay_world_capture.png
+          path: |
+            gameplay_world_capture.png
+            bridge_replacement_review.png
           if-no-files-found: error
           retention-days: 7
       - name: Capture rendered main menu at 1280x720
@@ -90,7 +106,7 @@ jobs:
       - name: Verify screenshot was generated
         run: test -s main_menu_capture.png
       - name: Upload rendered menu screenshot
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: blockraft-main-menu-capture
           path: main_menu_capture.png
@@ -100,10 +116,19 @@ jobs:
         run: timeout 45s xvfb-run -a godot --audio-driver Dummy --path . --rendering-method gl_compatibility --script res://tools/capture_reference_assets.gd
       - name: Verify reference asset screenshot was generated
         run: test -s reference_assets_capture.png
-      - name: Upload rendered reference asset screenshot
-        uses: actions/upload-artifact@v4
+      - name: Upload reference asset gallery
+        uses: actions/upload-artifact@v6
         with:
           name: blockraft-reference-assets-capture
           path: reference_assets_capture.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: Verify north-star visual reference is available
+        run: test -s assets/reference/blockraft_visual_north_star.png
+      - name: Upload north-star visual reference for direct review
+        uses: actions/upload-artifact@v6
+        with:
+          name: blockraft-visual-north-star-reference
+          path: assets/reference/blockraft_visual_north_star.png
           if-no-files-found: error
           retention-days: 7
