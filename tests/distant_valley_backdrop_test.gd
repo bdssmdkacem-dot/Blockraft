@@ -77,4 +77,13 @@ func _run() -> void:
 		return
 
 	print("DISTANT_BACKDROP_GEOMETRY_ACCEPTANCE_PASS extent=256 max_height=", bounds.end.y, " vertices=", vertices.size(), " triangles=", indices.size() / 3, " four_sides=true inner_edge_match=true playable_overlap=false collision=false")
+	# Release the generated scene/resource graph before SceneTree::quit(). This
+	# test constructs a Node3D with a FastNoiseLite member plus transient mesh and
+	# material resources; exiting with those locals alive produces ObjectDB and
+	# Resource leak diagnostics even though the geometry assertions pass.
+	backdrop.free()
+	backdrop = null
+	mesh = null
+	material = null
+	await process_frame
 	quit(0)
