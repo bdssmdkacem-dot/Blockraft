@@ -1491,17 +1491,19 @@ func _build_chunk_surface_meshes(parent: Node3D, render_groups: Dictionary) -> v
 		# Preserve normal back-face culling after emitting clockwise front faces.
 		surface_material.cull_mode = BaseMaterial3D.CULL_BACK
 		surface_material.vertex_color_use_as_albedo = kind != "sand"
-		# Water vertex colours already contain the full display colour. A dark
-		# blue base albedo multiplied them a second time and crushed the river.
-		if kind == "water":
+		# These terrain batches bake their complete biome colour into the
+		# vertex buffer. Multiplying that colour by the old dark block albedo
+		# crushed the grass, foliage, soil and stone into near-monochrome green.
+		# Keep the vertex-coloured surfaces neutral so their authored palette
+		# reaches the renderer unchanged; sand retains its material tint path.
+		if kind in ["grass", "dirt", "stone", "rock", "gravel", "leaves", "water", "wet_silt"]:
 			surface_material.albedo_color = Color.WHITE
-		elif kind == "sand":
+		if kind == "sand":
 			surface_material.albedo_color = Color("#c6b997")
 		elif kind == "wet_silt":
-			# The bank ribbon is generated with the same outward-facing winding
-			# contract as the other terrain batches. Keep back-face culling enabled
-			# so the high-resolution transition does not double its raster workload.
-			surface_material.albedo_color = Color.WHITE
+			# The bank ribbon shares the outward-facing winding contract. Keep
+			# back-face culling and unshaded colour so the narrow shoreline stays
+			# crisp without doubling raster work.
 			surface_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			surface_material.cull_mode = BaseMaterial3D.CULL_BACK
 			surface_material.roughness = 1.0
