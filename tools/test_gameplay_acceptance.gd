@@ -596,8 +596,8 @@ func _run_checks() -> void:
     scene.blocks[face_test_origin] = "wood"
     scene.blocks[face_test_neighbor] = "wood"
     var face_test_groups: Dictionary = {}
-    scene.call("_append_exposed_render_faces", face_test_groups, face_test_origin, "stone")
-    scene.call("_append_exposed_render_faces", face_test_groups, face_test_neighbor, "stone")
+    scene.call("_append_exposed_render_faces", face_test_groups, face_test_origin, "wood")
+    scene.call("_append_exposed_render_faces", face_test_groups, face_test_neighbor, "wood")
     var face_test_group: Dictionary = face_test_groups["wood"]
     var face_test_vertices: PackedVector3Array = face_test_group["vertices"]
     var face_test_normals: PackedVector3Array = face_test_group["normals"]
@@ -626,6 +626,27 @@ func _run_checks() -> void:
     else:
         scene.blocks[face_test_neighbor] = old_neighbor
     print("CULLED_SURFACE_MESH_ACCEPTANCE_PASS: two adjacent blocks emit ten boundary quads, with the shared face removed")
+
+    # The natural terrain top is now a true 4x4 curved surface. Keep a direct
+    # geometry contract so a future refactor cannot silently return to one quad.
+    var tess_vertices := PackedVector3Array()
+    var tess_normals := PackedVector3Array()
+    var tess_colors := PackedColorArray()
+    var tess_indices := PackedInt32Array()
+    scene.call("_append_subdivided_terrain_render_top", tess_vertices, tess_normals, tess_colors, tess_indices, 0, 0, Color.WHITE)
+    if tess_vertices.size() != 96 or tess_normals.size() != 96 or tess_colors.size() != 96 or tess_indices.size() != 96:
+        _fail("terrain top did not emit the expected 4x4 curved tessellation: vertices=%d indices=%d" % [tess_vertices.size(), tess_indices.size()], 78)
+        return
+    for index_offset in range(0, tess_indices.size(), 3):
+        var ia := tess_indices[index_offset]
+        var ib := tess_indices[index_offset + 1]
+        var ic := tess_indices[index_offset + 2]
+        var geometric_normal := (tess_vertices[ib] - tess_vertices[ia]).cross(tess_vertices[ic] - tess_vertices[ia])
+        if geometric_normal.length_squared() < 0.0001 or geometric_normal.normalized().dot(tess_normals[ia]) > -0.99:
+            _fail("subdivided terrain triangle winding disagrees with its geometric normal", 79)
+            return
+    print("TERRAIN_TESSELLATION_ACCEPTANCE_PASS: 16 curved cells, 32 correctly wound triangles")
+
     # Independently validate a real global water mesh, not a polygon rebuilt
     # from one voxel. The source field and chunk lattice must produce valid,
     # level, deterministic water triangles in the live river region.
