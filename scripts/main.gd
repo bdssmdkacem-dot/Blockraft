@@ -780,31 +780,31 @@ func _generate_world() -> void:
 						river_clearance = minf(river_clearance, tributary_clearance)
 					if river_clearance < 6.4:
 						continue
-				var local_max_step := 0
-				for offset in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-					var neighbor_key: Vector2i = candidate_key + offset
-					if heights.has(neighbor_key):
-						local_max_step = maxi(local_max_step, absi(candidate_height - int(heights[neighbor_key]["h"])))
-				if local_max_step > 1:
-					continue
-				var base_position := Vector3i(candidate_x, candidate_height + 1, candidate_z)
-				var existing_kind := str(blocks.get(base_position, ""))
-				if existing_kind != "" and existing_kind != "wood":
-					continue
-				var too_close_to_previous := false
-				for previous_base in starter_forest_tree_bases:
-					var separation := Vector2(float(previous_base.x - candidate_x), float(previous_base.z - candidate_z)).length()
-					if separation < 4.8:
-						too_close_to_previous = true
-						break
-				if too_close_to_previous:
-					continue
-				var score := absf(float(candidate_x_offset) - 11.5) + absf(float(candidate_z - target_z)) * 0.8 + absf(river_clearance - 7.4) * 0.3
-				if score < best_score:
-					best_score = score
-					best_position = candidate_key
-					best_height = candidate_height
-					found_candidate = true
+					var local_max_step := 0
+					for offset in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+						var neighbor_key: Vector2i = candidate_key + offset
+						if heights.has(neighbor_key):
+							local_max_step = maxi(local_max_step, absi(candidate_height - int(heights[neighbor_key]["h"])))
+					if local_max_step > 1:
+						continue
+					var base_position := Vector3i(candidate_x, candidate_height + 1, candidate_z)
+					var existing_kind := str(blocks.get(base_position, ""))
+					if existing_kind != "" and existing_kind != "wood":
+						continue
+					var too_close_to_previous := false
+					for previous_base in starter_forest_tree_bases:
+						var separation := Vector2(float(previous_base.x - candidate_x), float(previous_base.z - candidate_z)).length()
+						if separation < 4.8:
+							too_close_to_previous = true
+							break
+					if too_close_to_previous:
+						continue
+					var score := absf(float(candidate_x_offset) - 11.5) + absf(float(candidate_z - target_z)) * 0.8 + absf(river_clearance - 7.4) * 0.3
+					if score < best_score:
+						best_score = score
+						best_position = candidate_key
+						best_height = candidate_height
+						found_candidate = true
 			if not found_candidate:
 				push_warning("Blockraft: no valid starter forest site on flank %d near z=%d" % [side_sign, target_z])
 				continue
