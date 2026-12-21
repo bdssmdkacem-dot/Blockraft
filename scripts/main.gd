@@ -872,25 +872,25 @@ func _make_tree(x: int, y: int, z: int, rng: RandomNumberGenerator = null) -> vo
 	for dy in range(trunk):
 		blocks[Vector3i(x, y + dy, z)] = "wood"
 
-	# Construct a connected, tapered ellipsoidal crown. The central leaf
-	# column overlaps the trunk top, while each layer keeps its axial support
-	# voxels so the canopy cannot collapse into a sparse vertical strand.
+	# A compact, tiered crown keeps the tree readable at gameplay distance.
+	# Two-block maximum radius avoids the oversized dark canopy masses seen
+	# around the bridge camera while preserving a connected silhouette.
 	var canopy_y := y + trunk - 1
-	var radius := 1 if r.randf() < 0.34 else (2 if r.randf() < 0.88 else 3)
+	var radius := 1 if r.randf() < 0.48 else 2
 	var crown_height := r.randi_range(3, 4)
 	for dy in range(-1, crown_height + 1):
 		var vertical_t := (float(dy) + 0.5) / float(crown_height + 1)
-		var crown_profile := sqrt(maxf(0.12, 1.0 - pow((vertical_t - 0.48) / 0.76, 2.0)))
-		var layer_radius := maxf(0.92, float(radius) * crown_profile)
+		var crown_profile := sqrt(maxf(0.16, 1.0 - pow((vertical_t - 0.48) / 0.76, 2.0)))
+		var layer_radius := maxf(0.82, float(radius) * crown_profile)
 		for dx in range(-radius, radius + 1):
 			for dz in range(-radius, radius + 1):
 				var radial := (float(dx * dx) + float(dz * dz)) / maxf(layer_radius * layer_radius, 0.5)
-				if radial > 1.45:
+				if radial > 1.30:
 					continue
-				# Randomize only the outer diagonal silhouette; retain the centre
-				# and four axial neighbours on every layer for canopy continuity.
+				# Keep a continuous axial core; irregularly trim only the outer
+				# diagonal cells to create a layered rather than cubic outline.
 				var axial := (dx == 0 and dz == 0) or (absi(dx) + absi(dz) == 1)
-				if not axial and radial > 0.78 and r.randf() < 0.20:
+				if not axial and radial > 0.72 and r.randf() < 0.28:
 					continue
 				var p := Vector3i(x + dx, canopy_y + dy, z + dz)
 				if not blocks.has(p):
@@ -1384,8 +1384,8 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		match kind:
 			"grass":
 				if normal.y > 0.5:
-					var meadow := Color("#397b35").lerp(Color("#86b94a"), broad_biome * 0.72 + fine_biome * 0.28)
-					tint = meadow * variation * 1.04
+					var meadow := Color("#4a8840").lerp(Color("#a0c45a"), broad_biome * 0.62 + fine_biome * 0.38)
+					tint = meadow * variation * 1.07
 				else:
 					var soil := Color("#604b35").lerp(Color("#8a7048"), fine_biome * 0.55)
 					tint = soil * variation * 0.92
@@ -1402,7 +1402,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 				var water_variation := 0.97 + depth_tint * 0.045
 				tint = Color("#1d5366").lerp(Color("#367d83"), depth_tint * 0.18) * water_variation
 			"leaves":
-				tint = Color("#245c2c").lerp(Color("#69a83e"), broad_biome * 0.65 + fine_biome * 0.35) * variation
+				tint = Color("#39763b").lerp(Color("#91bb50"), broad_biome * 0.62 + fine_biome * 0.38) * variation * 1.04
 		if normal.y > 0.5:
 			tint = tint.lightened(0.035)
 		elif absf(normal.y) < 0.5:
