@@ -593,12 +593,12 @@ func _run_checks() -> void:
     var face_test_neighbor := face_test_origin + Vector3i(1, 0, 0)
     var old_origin: Variant = scene.blocks.get(face_test_origin, null)
     var old_neighbor: Variant = scene.blocks.get(face_test_neighbor, null)
-    scene.blocks[face_test_origin] = "stone"
-    scene.blocks[face_test_neighbor] = "stone"
+    scene.blocks[face_test_origin] = "wood"
+    scene.blocks[face_test_neighbor] = "wood"
     var face_test_groups: Dictionary = {}
     scene.call("_append_exposed_render_faces", face_test_groups, face_test_origin, "stone")
     scene.call("_append_exposed_render_faces", face_test_groups, face_test_neighbor, "stone")
-    var face_test_group: Dictionary = face_test_groups["stone"]
+    var face_test_group: Dictionary = face_test_groups["wood"]
     var face_test_vertices: PackedVector3Array = face_test_group["vertices"]
     var face_test_normals: PackedVector3Array = face_test_group["normals"]
     var face_test_colors: PackedColorArray = face_test_group["colors"]
