@@ -5,11 +5,17 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	var exit_code := _run_checks()
+	# _run_checks owns all temporary references; returning releases them before exit.
+	await process_frame
+	quit(exit_code)
+
+
+func _run_checks() -> int:
 	var backdrop_script = load("res://scripts/distant_valley_backdrop.gd")
 	if backdrop_script == null:
 		push_error("Distant valley backdrop script could not be loaded")
-		quit(1)
-		return
+		return 1
 	var backdrop = backdrop_script.new()
 	var corners: Dictionary = {}
 	for x in range(-57, 58):
@@ -18,27 +24,23 @@ func _run() -> void:
 	var mesh: ArrayMesh = backdrop.call("_build_mesh", corners, 56)
 	if mesh == null or mesh.get_surface_count() != 1:
 		push_error("Distant valley backdrop did not produce exactly one mesh surface")
-		quit(2)
-		return
+		return 2
 
 	var arrays := mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	if vertices.size() < 10000 or indices.size() < 15000:
 		push_error("Distant backdrop geometry is too small to cover the horizon: vertices=%d indices=%d" % [vertices.size(), indices.size()])
-		quit(3)
-		return
+		return 3
 
 	var bounds := mesh.get_aabb()
 	if bounds.position.x > -256.0 or bounds.position.z > -256.0 or bounds.end.x < 256.0 or bounds.end.z < 256.0:
 		push_error("Distant backdrop does not cover the required 256-unit horizon extent: %s" % bounds)
-		quit(4)
-		return
+		return 4
 
 	if bounds.end.y < 12.0:
 		push_error("Distant backdrop has no meaningful far-hill relief: max_height=%s" % bounds.end.y)
-		quit(9)
-		return
+		return 9
 
 	var side_coverage := {"west": false, "east": false, "north": false, "south": false}
 	var perimeter_match := false
@@ -56,34 +58,21 @@ func _run() -> void:
 	for side in side_coverage:
 		if not bool(side_coverage[side]):
 			push_error("Distant backdrop is missing perimeter coverage on %s" % side)
-			quit(5)
-			return
+			return 5
 	if not perimeter_match:
 		push_error("Distant backdrop inner edge does not retain the exact terrain-corner height")
-		quit(6)
-		return
+		return 6
 
 	for base in range(0, vertices.size(), 4):
 		var center := (vertices[base] + vertices[base + 1] + vertices[base + 2] + vertices[base + 3]) * 0.25
 		if absf(center.x) < 56.0 and absf(center.z) < 56.0:
 			push_error("Distant backdrop overlaps the playable voxel square at %s" % center)
-			quit(7)
-			return
+			return 7
 
 	var material: StandardMaterial3D = backdrop.call("_make_material")
 	if material.cull_mode != BaseMaterial3D.CULL_DISABLED:
 		push_error("Distant backdrop material must remain two-sided")
-		quit(8)
-		return
+		return 8
 
 	print("DISTANT_BACKDROP_GEOMETRY_ACCEPTANCE_PASS extent=256 max_height=", bounds.end.y, " vertices=", vertices.size(), " triangles=", indices.size() / 3, " four_sides=true inner_edge_match=true playable_overlap=false collision=false")
-	# Release the generated scene/resource graph before SceneTree::quit(). This
-	# test constructs a Node3D with a FastNoiseLite member plus transient mesh and
-	# material resources; exiting with those locals alive produces ObjectDB and
-	# Resource leak diagnostics even though the geometry assertions pass.
-	backdrop.free()
-	backdrop = null
-	mesh = null
-	material = null
-	await process_frame
-	quit(0)
+	return 0
