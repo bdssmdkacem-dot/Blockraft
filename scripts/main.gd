@@ -1196,8 +1196,14 @@ func _refresh_terrain_corner_height(corner: Vector2i) -> void:
 		corner + Vector2i(-1, 0),
 		corner
 	]
+	var touches_water := false
+	for ox in range(-3, 4):
+		for oz in range(-3, 4):
+			var water_column := Vector2i(corner.x + ox, corner.y + oz)
+			if str(blocks.get(Vector3i(water_column.x, 2, water_column.y), "")) == "water":
+				touches_water = true
 	var plateau_height := NAN
-	var is_level_plateau := true
+	var is_level_plateau := not touches_water
 	for column in adjacent_columns:
 		if not terrain_surface_heights.has(column):
 			is_level_plateau = false
@@ -1213,7 +1219,6 @@ func _refresh_terrain_corner_height(corner: Vector2i) -> void:
 		return
 	var total := 0.0
 	var total_weight := 0.0
-	var touches_water := false
 	# A seven-sample Gaussian-like footprint softens the broad voxel heightfield
 	# into continuous valley shoulders. Rendering and collision consume this
 	# exact shared corner cache; shoreline corners remain clamped below water.
@@ -1221,8 +1226,6 @@ func _refresh_terrain_corner_height(corner: Vector2i) -> void:
 	for ox in range(-3, 4):
 		for oz in range(-3, 4):
 			var column := Vector2i(corner.x + ox, corner.y + oz)
-			if str(blocks.get(Vector3i(column.x, 2, column.y), "")) == "water":
-				touches_water = true
 			if terrain_surface_heights.has(column):
 				var weight: float = kernel[ox + 3] * kernel[oz + 3]
 				total += float(terrain_surface_heights[column]) * weight
@@ -1258,6 +1261,86 @@ func _refresh_terrain_surface_column(x: int, z: int) -> void:
 	for corner_x in [x, x + 1]:
 		for corner_z in [z, z + 1]:
 			_refresh_terrain_corner_height(Vector2i(corner_x, corner_z))
+
+func _catmull_rom_height(a: float, b: float, c: float, d: float, t: float) -> float:
+	var t2 := t * t
+	var t3 := t2 * t
+	return 0.5 * ((2.0 * b) + (-a + c) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2 + (-a + 3.0 * b - 3.0 * c + d) * t3)
+
+func _sample_terrain_surface_height(world_x: float, world_z: float) -> float:
+	# A globally sampled Catmull-Rom height field adds real curvature between
+	# voxel corners. The same sampler feeds render and collision, including
+	# chunk borders, so subdivision cannot create a visual/physical mismatch.
+	var cell_x := floori(world_x)
+	var cell_z := floori(world_z)
+	var u := clampf(world_x - float(cell_x), 0.0, 1.0)
+	var v := clampf(world_z - float(cell_z), 0.0, 1.0)
+	var rows := PackedFloat32Array()
+	rows.resize(4)
+	var support_min := INF
+	var support_max := -INF
+	for row in range(4):
+		var samples := PackedFloat32Array()
+		samples.resize(4)
+		for column in range(4):
+			var key := Vector2i(cell_x + column - 1, cell_z + row - 1)
+			var value := float(terrain_corner_heights.get(key, 2.84))
+			samples[column] = value
+			support_min = minf(support_min, value)
+			support_max = maxf(support_max, value)
+		rows[row] = _catmull_rom_height(samples[0], samples[1], samples[2], samples[3], u)
+	var sampled := _catmull_rom_height(rows[0], rows[1], rows[2], rows[3], v)
+	return clampf(sampled, support_min, support_max)
+
+func _append_subdivided_terrain_render_top(
+	vertices: PackedVector3Array,
+	normals: PackedVector3Array,
+	colors: PackedColorArray,
+	indices: PackedInt32Array,
+	cell_x: int,
+	cell_z: int,
+	color: Color,
+	divisions: int = 4
+) -> void:
+	for sx in range(divisions):
+		for sz in range(divisions):
+			var x0 := float(cell_x) + float(sx) / float(divisions)
+			var x1 := float(cell_x) + float(sx + 1) / float(divisions)
+			var z0 := float(cell_z) + float(sz) / float(divisions)
+			var z1 := float(cell_z) + float(sz + 1) / float(divisions)
+			var a := Vector3(x0, _sample_terrain_surface_height(x0, z0), z0)
+			var b := Vector3(x0, _sample_terrain_surface_height(x0, z1), z1)
+			var c := Vector3(x1, _sample_terrain_surface_height(x1, z1), z1)
+			var d := Vector3(x1, _sample_terrain_surface_height(x1, z0), z0)
+			var first := -(c - a).cross(b - a)
+			var second := -(d - a).cross(c - a)
+			if first.length_squared() < 0.0001 or second.length_squared() < 0.0001:
+				continue
+			var base := vertices.size()
+			vertices.append_array(PackedVector3Array([a, c, b, a, d, c]))
+			var n1 := first.normalized()
+			var n2 := second.normalized()
+			normals.append_array(PackedVector3Array([n1, n1, n1, n2, n2, n2]))
+			colors.append_array(PackedColorArray([color, color, color, color, color, color]))
+			indices.append_array(PackedInt32Array([base, base + 1, base + 2, base + 3, base + 4, base + 5]))
+
+func _append_subdivided_terrain_collision_top(
+	faces: PackedVector3Array,
+	cell_x: int,
+	cell_z: int,
+	divisions: int = 4
+) -> void:
+	for sx in range(divisions):
+		for sz in range(divisions):
+			var x0 := float(cell_x) + float(sx) / float(divisions)
+			var x1 := float(cell_x) + float(sx + 1) / float(divisions)
+			var z0 := float(cell_z) + float(sz) / float(divisions)
+			var z1 := float(cell_z) + float(sz + 1) / float(divisions)
+			var a := Vector3(x0, _sample_terrain_surface_height(x0, z0), z0)
+			var b := Vector3(x0, _sample_terrain_surface_height(x0, z1), z1)
+			var c := Vector3(x1, _sample_terrain_surface_height(x1, z1), z1)
+			var d := Vector3(x1, _sample_terrain_surface_height(x1, z0), z0)
+			faces.append_array(PackedVector3Array([a, c, b, a, d, c]))
 
 func _terrain_normal_at_corner(corner: Vector2i) -> Vector3:
 	var center_height := float(terrain_corner_heights.get(corner, 3.0))
@@ -1440,7 +1523,11 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		var target_indices: PackedInt32Array = indices
 		var output_group: Dictionary = {}
 		var base_index := target_vertices.size()
-		if smoothed_face:
+		if smoothed_face and normal.y > 0.5 and kind in TERRAIN_SURFACE_KINDS:
+			# Four-by-four Catmull-Rom tessellation follows a curved height field;
+			# its matching collision triangles are emitted from the same sampler.
+			_append_subdivided_terrain_render_top(target_vertices, target_normals, target_colors, target_indices, pos.x, pos.z, tint)
+		elif smoothed_face:
 			# A warped quad is two non-coplanar triangles. Give each triangle its
 			# own three vertices/normals so the mesh winding test and lighting stay exact.
 			var first_normal := (c - a).cross(b - a)
@@ -1568,7 +1655,10 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	# Preserve horizontal ground collision and the river floor. The continuous
 	# bank triangles are appended from the same indexed payload as the renderer.
 	if not blocks.has(pos + Vector3i(0, 1, 0)) or str(blocks.get(pos + Vector3i(0, 1, 0), "")) == "water":
-		_append_surface_aware_collision_quad(faces, Vector3(x, y + 1, z), Vector3(x, y + 1, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y + 1, z), smooth_surface, y)
+		if smooth_surface:
+			_append_subdivided_terrain_collision_top(faces, pos.x, pos.z)
+		else:
+			_append_surface_aware_collision_quad(faces, Vector3(x, y + 1, z), Vector3(x, y + 1, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y + 1, z), false, y)
 		count += 1
 	if not blocks.has(pos + Vector3i(0, -1, 0)) or str(blocks.get(pos + Vector3i(0, -1, 0), "")) == "water":
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x + 1, y, z), Vector3(x + 1, y, z + 1), Vector3(x, y, z + 1), smooth_surface, y)
