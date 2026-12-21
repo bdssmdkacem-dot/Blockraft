@@ -864,29 +864,31 @@ func _ore_noise(x: int, y: int, z: int) -> float:
 
 func _make_tree(x: int, y: int, z: int, rng: RandomNumberGenerator = null) -> void:
 	var r := rng if rng else RandomNumberGenerator.new()
-	var trunk := r.randi_range(2, 3)
+	var trunk := r.randi_range(2, 4)
 	for dy in range(trunk):
 		blocks[Vector3i(x, y + dy, z)] = "wood"
 
-	# A compact, tiered crown keeps the tree readable at gameplay distance.
-	# Two-block maximum radius avoids the oversized dark canopy masses seen
-	# around the bridge camera while preserving a connected silhouette.
+	# Compact crowns keep the near-camera silhouettes from swallowing the
+	# bridge view. A weighted mix of narrow and broad crowns creates visible
+	# size variation while preserving a connected foliage core.
 	var canopy_y := y + trunk - 1
-	var radius := 1 if r.randf() < 0.48 else 2
-	var crown_height := r.randi_range(3, 4)
+	var radius := 1 if r.randf() < 0.68 else 2
+	var crown_height := r.randi_range(2, 4)
+	var crown_shape := r.randf()
 	for dy in range(-1, crown_height + 1):
 		var vertical_t := (float(dy) + 0.5) / float(crown_height + 1)
-		var crown_profile := sqrt(maxf(0.16, 1.0 - pow((vertical_t - 0.48) / 0.76, 2.0)))
-		var layer_radius := maxf(0.82, float(radius) * crown_profile)
+		var profile_power := 0.62 if crown_shape < 0.34 else (1.05 if crown_shape < 0.72 else 1.45)
+		var crown_profile := pow(maxf(0.12, 1.0 - pow((vertical_t - 0.48) / 0.78, 2.0)), profile_power)
+		var layer_radius := maxf(0.78, float(radius) * crown_profile)
 		for dx in range(-radius, radius + 1):
 			for dz in range(-radius, radius + 1):
 				var radial := (float(dx * dx) + float(dz * dz)) / maxf(layer_radius * layer_radius, 0.5)
-				if radial > 1.30:
+				if radial > 1.18:
 					continue
-				# Keep a continuous axial core; irregularly trim only the outer
-				# diagonal cells to create a layered rather than cubic outline.
+				# Preserve a connected axial core; irregularly trim only the
+				# outer diagonal cells for a naturally stepped voxel silhouette.
 				var axial := (dx == 0 and dz == 0) or (absi(dx) + absi(dz) == 1)
-				if not axial and radial > 0.72 and r.randf() < 0.28:
+				if not axial and radial > 0.68 and r.randf() < 0.22:
 					continue
 				var p := Vector3i(x + dx, canopy_y + dy, z + dz)
 				if not blocks.has(p):
