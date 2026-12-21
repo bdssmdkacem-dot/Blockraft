@@ -1190,17 +1190,17 @@ func _refresh_terrain_corner_height(corner: Vector2i) -> void:
 	var total := 0.0
 	var total_weight := 0.0
 	var touches_water := false
-	# A five-sample Gaussian-like footprint turns the voxel heightfield into
-	# broad connected landforms rather than adjacent triangular ramps. The same
-	# corner cache still drives both rendering and collision, preserving parity.
-	var kernel := [1.0, 2.0, 3.0, 2.0, 1.0]
-	for ox in range(-2, 3):
-		for oz in range(-2, 3):
+	# A seven-sample Gaussian-like footprint softens the broad voxel heightfield
+	# into continuous valley shoulders. Rendering and collision consume this
+	# exact shared corner cache; shoreline corners remain clamped below water.
+	var kernel := [1.0, 2.0, 3.0, 4.0, 3.0, 2.0, 1.0]
+	for ox in range(-3, 4):
+		for oz in range(-3, 4):
 			var column := Vector2i(corner.x + ox, corner.y + oz)
 			if str(blocks.get(Vector3i(column.x, 2, column.y), "")) == "water":
 				touches_water = true
 			if terrain_surface_heights.has(column):
-				var weight: float = kernel[ox + 2] * kernel[oz + 2]
+				var weight: float = kernel[ox + 3] * kernel[oz + 3]
 				total += float(terrain_surface_heights[column]) * weight
 				total_weight += weight
 	if total_weight > 0.0:
