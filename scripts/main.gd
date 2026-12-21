@@ -1187,6 +1187,30 @@ func _rebuild_terrain_surface_cache_from_blocks() -> void:
 			_refresh_terrain_corner_height(Vector2i(x, z))
 
 func _refresh_terrain_corner_height(corner: Vector2i) -> void:
+	# Preserve truly level four-cell plateaus exactly. This keeps reserved flat
+	# gameplay surfaces (including the spawn landing) stable while the wider
+	# kernel blends the surrounding natural slopes.
+	var adjacent_columns := [
+		corner + Vector2i(-1, -1),
+		corner + Vector2i(0, -1),
+		corner + Vector2i(-1, 0),
+		corner
+	]
+	var plateau_height := NAN
+	var is_level_plateau := true
+	for column in adjacent_columns:
+		if not terrain_surface_heights.has(column):
+			is_level_plateau = false
+			break
+		var column_height := float(terrain_surface_heights[column])
+		if is_nan(plateau_height):
+			plateau_height = column_height
+		elif not is_equal_approx(column_height, plateau_height):
+			is_level_plateau = false
+			break
+	if is_level_plateau:
+		terrain_corner_heights[corner] = plateau_height
+		return
 	var total := 0.0
 	var total_weight := 0.0
 	var touches_water := false
