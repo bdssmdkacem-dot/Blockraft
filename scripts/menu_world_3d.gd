@@ -1519,16 +1519,31 @@ func _build_castle_tower(parent: Node3D, tower_name: String, base: Vector3, widt
 			var half_extent := width * (0.54 - float(tier) * 0.12)
 			_box(tower, Vector3(0.0, height + 1.30 + float(tier) * 0.46, 0.0),
 				Vector3(half_extent * 2.0, 0.32, half_extent * 2.0), roof_color.lightened(float(tier) * 0.08))
-	var cap_mesh := CylinderMesh.new()
-	cap_mesh.top_radius = 0.08
-	cap_mesh.bottom_radius = width * (0.42 if watch_tower else (0.50 if lantern_tower else 0.58))
-	cap_mesh.height = 2.8 if watch_tower else (3.2 if lantern_tower else 4.0)
-	cap_mesh.radial_segments = 4
 	var cap := MeshInstance3D.new()
 	cap.name = "FourSidedTowerCap"
-	cap.mesh = cap_mesh
-	cap.position = Vector3(0.0, height + (2.5 if watch_tower else (3.1 if lantern_tower else 3.0)), 0.0)
-	cap.rotation.y = PI * 0.25
+	if watch_tower:
+		var watch_roof := BoxMesh.new()
+		watch_roof.size = Vector3(width + 0.62, 0.18, width + 0.62)
+		cap.mesh = watch_roof
+		cap.position = Vector3(0.0, height + 1.34, 0.0)
+	elif lantern_tower:
+		var lantern_cap := CylinderMesh.new()
+		lantern_cap.top_radius = 0.08
+		lantern_cap.bottom_radius = width * 0.34
+		lantern_cap.height = 2.0
+		lantern_cap.radial_segments = 4
+		cap.mesh = lantern_cap
+		cap.position = Vector3(0.0, height + 2.35, 0.0)
+		cap.rotation.y = PI * 0.25
+	else:
+		var pointed_cap := CylinderMesh.new()
+		pointed_cap.top_radius = 0.08
+		pointed_cap.bottom_radius = width * 0.58
+		pointed_cap.height = 4.0
+		pointed_cap.radial_segments = 4
+		cap.mesh = pointed_cap
+		cap.position = Vector3(0.0, height + 3.0, 0.0)
+		cap.rotation.y = PI * 0.25
 	cap.material_override = _material(roof_color.darkened(0.08), 0.78)
 	tower.add_child(cap)
 	_box(tower, Vector3(0.0, height + (4.0 if watch_tower else 4.95), 0.0), Vector3(0.14, 0.52, 0.14), Color("#e4c47c"))
