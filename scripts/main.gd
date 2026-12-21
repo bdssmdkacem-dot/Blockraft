@@ -745,32 +745,29 @@ func _generate_world() -> void:
 			if not is_river and not steep and height >= 3 and abs(x) > 10 and abs(z) > 10 and rng.randf() < 0.0024:
 				blocks[Vector3i(x, height + 1, z)] = "chest"
 
-	# Guarantee visible trees on both sides of the starter river. Search the
-	# generated heightfield rather than relying on a few fixed coordinates:
-	# the scenic channel moves with the seeded centerline and can invalidate
-	# hard-coded points. Keep the trunks at mid-distance so their crowns frame,
-	# rather than dominate, the river and third-person camera.
+	# Establish a readable starter woodland on both sides of the river.
+	# Candidate locations are selected from the final relaxed heightfield and
+	# checked against every water branch, path and existing structure. Three
+	# staggered rows create an actual grove in the opening camera vista rather
+	# than two distant trunks whose crowns disappear above the ridge line.
 	var flank_tree_count := 0
 	for side_value in [-1, 1]:
 		var side_sign: int = int(side_value)
-		# Keep the bank trees inside the terrain acceptance corridor, but move them
-		# closer to the camera's projected side margins. The previous x=14 rows
-		# were grounded yet projected beyond the 1280px review frame.
-		for target_z_value in [-28, -34]:
+		for target_z_value in [-20, -26, -32]:
 			var target_z: int = int(target_z_value)
 			var best_position := Vector2i.ZERO
 			var best_height := 0
 			var best_score := INF
 			var found_candidate := false
-			for candidate_x_offset in range(8, 14):
+			for candidate_x_offset in range(9, 17):
 				var candidate_x: int = side_sign * candidate_x_offset
-				for candidate_z in range(-38, -25):
+				for candidate_z in range(-36, -17):
 					var candidate_key := Vector2i(candidate_x, candidate_z)
 					if not heights.has(candidate_key):
 						continue
 					var candidate_info: Dictionary = heights[candidate_key]
 					var candidate_height := int(candidate_info["h"])
-					if bool(candidate_info["river"]) or candidate_height < 4 or candidate_height > 12:
+					if bool(candidate_info["river"]) or candidate_height < 4 or candidate_height > 11:
 						continue
 					if bool(candidate_info.get("path", false)):
 						continue
@@ -781,43 +778,42 @@ func _generate_world() -> void:
 					if radial_distance > 11.0 and candidate_z > 0:
 						var tributary_clearance := absf(float(candidate_x) - cos(float(candidate_z) * 0.13) * 5.0 + 10.0)
 						river_clearance = minf(river_clearance, tributary_clearance)
-					# Keep trunks at least 1.4 blocks beyond the 4.4-block bank
-					# transition so the river remains open in the review camera.
 					if river_clearance < 6.4:
 						continue
-					var local_max_step := 0
-					for offset in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-						var neighbor_key: Vector2i = candidate_key + Vector2i(int(offset.x), int(offset.y))
-						if heights.has(neighbor_key):
-							local_max_step = maxi(local_max_step, absi(candidate_height - int(heights[neighbor_key]["h"])))
-					if local_max_step >= 1 and candidate_height >= 8:
-						continue
-					var base_position := Vector3i(candidate_x, candidate_height + 1, candidate_z)
-					var existing_kind := str(blocks.get(base_position, ""))
-					if existing_kind != "" and existing_kind != "wood":
-						continue
-					var too_close_to_previous := false
-					for previous_base in starter_forest_tree_bases:
-						var separation := Vector2(float(previous_base.x - candidate_x), float(previous_base.z - candidate_z)).length()
-						if separation < 6.0:
-							too_close_to_previous = true
-							break
-					if too_close_to_previous:
-						continue
-					var score := absf(float(candidate_x_offset) - 9.0) + absf(float(candidate_z - target_z)) * 0.65 + absf(river_clearance - 7.2) * 0.25
-					if score < best_score:
-						best_score = score
-						best_position = candidate_key
-						best_height = candidate_height
-						found_candidate = true
+				var local_max_step := 0
+				for offset in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var neighbor_key: Vector2i = candidate_key + offset
+					if heights.has(neighbor_key):
+						local_max_step = maxi(local_max_step, absi(candidate_height - int(heights[neighbor_key]["h"])))
+				if local_max_step > 1:
+					continue
+				var base_position := Vector3i(candidate_x, candidate_height + 1, candidate_z)
+				var existing_kind := str(blocks.get(base_position, ""))
+				if existing_kind != "" and existing_kind != "wood":
+					continue
+				var too_close_to_previous := false
+				for previous_base in starter_forest_tree_bases:
+					var separation := Vector2(float(previous_base.x - candidate_x), float(previous_base.z - candidate_z)).length()
+					if separation < 4.8:
+						too_close_to_previous = true
+						break
+				if too_close_to_previous:
+					continue
+				var score := absf(float(candidate_x_offset) - 11.5) + absf(float(candidate_z - target_z)) * 0.8 + absf(river_clearance - 7.4) * 0.3
+				if score < best_score:
+					best_score = score
+					best_position = candidate_key
+					best_height = candidate_height
+					found_candidate = true
 			if not found_candidate:
+				push_warning("Blockraft: no valid starter forest site on flank %d near z=%d" % [side_sign, target_z])
 				continue
 			var tree_base := Vector3i(best_position.x, best_height + 1, best_position.y)
 			if str(blocks.get(tree_base, "")) != "wood":
 				_make_tree(best_position.x, best_height + 1, best_position.y, rng)
 			starter_forest_tree_bases.append(tree_base)
 			flank_tree_count += 1
-	print("STARTER_FOREST_FLANKS trees_placed=", flank_tree_count, " bases=", starter_forest_tree_bases)
+	print("STARTER_FOREST_FLANKS trees_placed=", flank_tree_count, " expected=6 bases=", starter_forest_tree_bases)
 	_prune_disconnected_foliage()
 
 	# Guarantee one discoverable chest in the generated overworld. The
@@ -868,7 +864,7 @@ func _ore_noise(x: int, y: int, z: int) -> float:
 
 func _make_tree(x: int, y: int, z: int, rng: RandomNumberGenerator = null) -> void:
 	var r := rng if rng else RandomNumberGenerator.new()
-	var trunk := r.randi_range(3, 4)
+	var trunk := r.randi_range(2, 3)
 	for dy in range(trunk):
 		blocks[Vector3i(x, y + dy, z)] = "wood"
 
