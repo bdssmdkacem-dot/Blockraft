@@ -1357,23 +1357,9 @@ func _smooth_terrain_vertex(vertex: Vector3) -> Vector3:
 	return vertex
 
 func _terrain_collision_height_at(world_x: float, world_z: float) -> float:
-	# Sample the exact two-triangle top surface used by
-	# _append_surface_aware_collision_quad. This lets the higher-resolution
-	# bank ribbon follow collision rather than inventing a floating ramp.
-	var cell_x := floori(world_x)
-	var cell_z := floori(world_z)
-	var u := clampf(world_x - float(cell_x), 0.0, 1.0)
-	var v := clampf(world_z - float(cell_z), 0.0, 1.0)
-	var h00 := float(terrain_corner_heights.get(Vector2i(cell_x, cell_z), 2.84))
-	var h10 := float(terrain_corner_heights.get(Vector2i(cell_x + 1, cell_z), 2.84))
-	var h11 := float(terrain_corner_heights.get(Vector2i(cell_x + 1, cell_z + 1), 2.84))
-	var h01 := float(terrain_corner_heights.get(Vector2i(cell_x, cell_z + 1), 2.84))
-	# Collision triangles use the a-c diagonal. Match their barycentric plane
-	# on either side so every subdivided render vertex remains collision-backed.
-	if v >= u:
-		return h00 + (h01 - h00) * v + (h11 - h01) * u
-	return h00 + (h10 - h00) * u + (h11 - h10) * v
-
+	# River bank vertices sample the same curved surface used by terrain render
+	# and collision. This prevents a secondary planar approximation at shores.
+	return _sample_terrain_surface_height(world_x, world_z)
 
 func _new_owned_surface_group() -> Dictionary:
 	# Each material batch owns its buffers. Never alias a shoreline group to a
