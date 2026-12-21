@@ -16,8 +16,8 @@ func _contains_vertex(vertices: PackedVector3Array, expected: Vector3) -> bool:
     return false
 
 func _run_checks() -> void:
-    if RiverGeometrySource.BANK_WIDTH < 1.8 or RiverGeometrySource.BANK_WIDTH > 2.2:
-        _fail("riverbank transition width must remain a narrow 1.8–2.2 unit shoreline", 89)
+    if RiverGeometrySource.BANK_WIDTH < 1.65 or RiverGeometrySource.BANK_WIDTH > 1.85:
+        _fail("riverbank transition width must remain a narrow 1.65–1.85 unit shoreline", 89)
         return
     var minimum_channel_width := INF
     var maximum_channel_width := 0.0
