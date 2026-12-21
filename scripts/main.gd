@@ -1491,14 +1491,18 @@ func _build_chunk_surface_meshes(parent: Node3D, render_groups: Dictionary) -> v
 		# Preserve normal back-face culling after emitting clockwise front faces.
 		surface_material.cull_mode = BaseMaterial3D.CULL_BACK
 		surface_material.vertex_color_use_as_albedo = kind != "sand"
-		# Terrain vertex colours carry the biome hue, while a restrained
-		# neutral multiplier keeps the bright midday renderer from washing the
-		# meadow and foliage toward fluorescent yellow-green. Water and the
-		# unshaded shoreline keep their full authored vertex colour.
-		if kind in ["grass", "dirt", "stone", "rock", "gravel", "leaves"]:
-			surface_material.albedo_color = Color(0.64, 0.64, 0.64)
-		elif kind in ["water", "wet_silt"]:
-			surface_material.albedo_color = Color.WHITE
+		# Terrain vertex colours carry the biome hue, while per-material neutral
+		# multipliers keep midday grass natural, foliage readable, and exposed
+		# soil/stone distinct. Water and the unshaded shoreline retain full colour.
+		match kind:
+			"grass":
+				surface_material.albedo_color = Color(0.46, 0.46, 0.46)
+			"leaves":
+				surface_material.albedo_color = Color(0.56, 0.56, 0.56)
+			"dirt", "stone", "rock", "gravel":
+				surface_material.albedo_color = Color(0.58, 0.58, 0.58)
+			"water", "wet_silt":
+				surface_material.albedo_color = Color.WHITE
 		if kind == "sand":
 			surface_material.albedo_color = Color("#c6b997")
 		elif kind == "wet_silt":
