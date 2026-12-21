@@ -1523,7 +1523,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		var target_indices: PackedInt32Array = indices
 		var output_group: Dictionary = {}
 		var base_index := target_vertices.size()
-		if smoothed_face and normal.y > 0.5 and kind in TERRAIN_SURFACE_KINDS:
+		if normal.y > 0.5 and kind in TERRAIN_SURFACE_KINDS:
 			# Four-by-four Catmull-Rom tessellation follows a curved height field;
 			# its matching collision triangles are emitted from the same sampler.
 			_append_subdivided_terrain_render_top(target_vertices, target_normals, target_colors, target_indices, pos.x, pos.z, tint)
