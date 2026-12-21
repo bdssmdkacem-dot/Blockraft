@@ -1502,19 +1502,36 @@ func _build_castle_tower(parent: Node3D, tower_name: String, base: Vector3, widt
 				var block_y := 1.0 + float(course) * 1.45
 				_box(tower, Vector3(corner_x * (width * 0.5 + 0.04), block_y, corner_z * (width * 0.5 + 0.04)), Vector3(0.30, 0.72, 0.30), trim if course % 2 == 0 else stone.lightened(0.12))
 	_box(tower, Vector3(0.0, height + 1.0, 0.0), Vector3(width + 0.12, 0.28, width + 0.12), roof_color)
+	var watch_tower := tower_name.ends_with("_W_N")
+	var lantern_tower := tower_name.ends_with("_E_N")
+	if watch_tower:
+		# The north-west bastion is a crenellated watch platform, not a fifth
+		# copy of the pointed roof silhouette.
+		_box(tower, Vector3(0.0, height + 1.22, 0.0), Vector3(width + 0.42, 0.16, width + 0.42), trim)
+		for edge in [-1.0, 1.0]:
+			for notch in range(3):
+				var offset := -width * 0.34 + float(notch) * width * 0.34
+				_box(tower, Vector3(offset, height + 1.72, edge * width * 0.48), Vector3(0.42, 0.78, 0.42), trim)
+				_box(tower, Vector3(edge * width * 0.48, height + 1.72, offset), Vector3(0.42, 0.78, 0.42), trim)
+	elif lantern_tower:
+		# The north-east tower uses a stepped pavilion cap and lantern crown.
+		for tier in range(3):
+			var half_extent := width * (0.54 - float(tier) * 0.12)
+			_box(tower, Vector3(0.0, height + 1.30 + float(tier) * 0.46, 0.0),
+				Vector3(half_extent * 2.0, 0.32, half_extent * 2.0), roof_color.lightened(float(tier) * 0.08))
 	var cap_mesh := CylinderMesh.new()
 	cap_mesh.top_radius = 0.08
-	cap_mesh.bottom_radius = width * 0.58
-	cap_mesh.height = 4.0
+	cap_mesh.bottom_radius = width * (0.42 if watch_tower else (0.50 if lantern_tower else 0.58))
+	cap_mesh.height = 2.8 if watch_tower else (3.2 if lantern_tower else 4.0)
 	cap_mesh.radial_segments = 4
 	var cap := MeshInstance3D.new()
 	cap.name = "FourSidedTowerCap"
 	cap.mesh = cap_mesh
-	cap.position = Vector3(0.0, height + 3.0, 0.0)
+	cap.position = Vector3(0.0, height + (2.5 if watch_tower else (3.1 if lantern_tower else 3.0)), 0.0)
 	cap.rotation.y = PI * 0.25
 	cap.material_override = _material(roof_color.darkened(0.08), 0.78)
 	tower.add_child(cap)
-	_box(tower, Vector3(0.0, height + 5.15, 0.0), Vector3(0.14, 0.52, 0.14), Color("#e4c47c"))
+	_box(tower, Vector3(0.0, height + (4.0 if watch_tower else 4.95), 0.0), Vector3(0.14, 0.52, 0.14), Color("#e4c47c"))
 
 func _build_castle_arch_ring(parent: Node3D, center: Vector3, inner_radius: float, outer_radius: float, color: Color) -> void:
 	var vertices := PackedVector3Array()
