@@ -480,5 +480,35 @@ func _capture_gameplay() -> void:
 			quit(18)
 			return
 		print("GAMEPLAY_SHADOWLESS_DIAGNOSTIC=", diagnostic_path)
+
+		# Second diagnostic keeps shadows off and disables back-face culling on
+		# terrain/shoreline surfaces only. A visible change isolates winding or
+		# duplicate-face problems without modifying the shipped materials.
+		var restored_materials: Array[Dictionary] = []
+		for surface_variant in gameplay.find_children("*", "MeshInstance3D", true, false):
+			var surface := surface_variant as MeshInstance3D
+			if surface == null or not (surface.name in ["Surface_grass", "Surface_sand", "Surface_wet_silt"]):
+				continue
+			var original_material := surface.material_override as StandardMaterial3D
+			if original_material == null:
+				continue
+			var diagnostic_material := original_material.duplicate() as StandardMaterial3D
+			diagnostic_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+			surface.material_override = diagnostic_material
+			restored_materials.append({"node": surface, "material": original_material})
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var winding_diagnostic := root.get_texture().get_image()
+		var winding_path := output_dir.path_join("gameplay-camera-no-shadows-no-culling.png")
+		if winding_diagnostic.is_empty() or winding_diagnostic.save_png(winding_path) != OK:
+			push_error("Could not save terrain winding diagnostic frame.")
+			for entry in restored_materials:
+				(entry["node"] as MeshInstance3D).material_override = entry["material"]
+			directional_light.shadow_enabled = original_shadow_enabled
+			quit(19)
+			return
+		for entry in restored_materials:
+			(entry["node"] as MeshInstance3D).material_override = entry["material"]
+		print("GAMEPLAY_WINDING_DIAGNOSTIC=", winding_path)
 		directional_light.shadow_enabled = original_shadow_enabled
 	quit(0)
