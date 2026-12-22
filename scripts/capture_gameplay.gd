@@ -457,4 +457,28 @@ func _capture_gameplay() -> void:
 		output_path, viewport_image.get_width(), viewport_image.get_height(),
 		gameplay.blocks.size(), gameplay.loaded_chunks.size()
 	])
+
+	# Diagnostic-only A/B frame: preserve every mesh/material and render once
+	# with the gameplay sun shadows disabled. This distinguishes shadow acne
+	# from actual terrain/river geometry or material seams before touching art.
+	var directional_light := gameplay.get_node_or_null("DirectionalLight3D") as DirectionalLight3D
+	if directional_light:
+		var original_shadow_enabled := directional_light.shadow_enabled
+		directional_light.shadow_enabled = false
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var shadowless_image := root.get_texture().get_image()
+		if shadowless_image.is_empty() or shadowless_image.get_width() != 1280 or shadowless_image.get_height() != 720:
+			push_error("Shadowless diagnostic frame returned an invalid image.")
+			directional_light.shadow_enabled = original_shadow_enabled
+			quit(17)
+			return
+		var diagnostic_path := output_dir.path_join("gameplay-camera-no-shadows.png")
+		if shadowless_image.save_png(diagnostic_path) != OK:
+			push_error("Could not save shadowless diagnostic frame.")
+			directional_light.shadow_enabled = original_shadow_enabled
+			quit(18)
+			return
+		print("GAMEPLAY_SHADOWLESS_DIAGNOSTIC=", diagnostic_path)
+		directional_light.shadow_enabled = original_shadow_enabled
 	quit(0)
