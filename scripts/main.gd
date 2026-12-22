@@ -1292,10 +1292,10 @@ func _sample_terrain_surface_height(world_x: float, world_z: float) -> float:
 	var sampled := _catmull_rom_height(rows[0], rows[1], rows[2], rows[3], v)
 	return clampf(sampled, support_min, support_max)
 
-func _terrain_cell_subdivision_count(cell_x: int, cell_z: int) -> int:
-	# Spend geometry only where the shared height field actually bends. Flat
-	# spawn pads and broad plateaus stay one quad; rolling shoulders get 2x2,
-	# and sharper valley transitions retain the full 4x4 tessellation.
+func _terrain_cell_local_subdivision_count(cell_x: int, cell_z: int) -> int:
+	# Spend geometry only where the shared height field actually bends. Keep
+	# gentle shoulders coarse, moderate slopes at 2x2, and reserve 4x4 for
+	# genuinely steep curvature so the mobile chunk budget remains bounded.
 	var minimum_height := INF
 	var maximum_height := -INF
 	for sx in range(3):
@@ -1306,11 +1306,19 @@ func _terrain_cell_subdivision_count(cell_x: int, cell_z: int) -> int:
 			minimum_height = minf(minimum_height, sample_height)
 			maximum_height = maxf(maximum_height, sample_height)
 	var height_span := maximum_height - minimum_height
-	if height_span < 0.025:
+	if height_span < 0.18:
 		return 1
-	if height_span < 0.12:
+	if height_span < 0.42:
 		return 2
 	return 4
+
+func _terrain_cell_subdivision_count(cell_x: int, cell_z: int) -> int:
+	# Neighbouring cells share their maximum local edge resolution so no
+	# adaptive LOD transition can leave a T-junction along a common boundary.
+	var divisions := _terrain_cell_local_subdivision_count(cell_x, cell_z)
+	for offset in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
+		divisions = maxi(divisions, _terrain_cell_local_subdivision_count(cell_x + offset.x, cell_z + offset.y))
+	return divisions
 
 func _append_subdivided_terrain_render_top(
 	vertices: PackedVector3Array,
