@@ -514,6 +514,7 @@ func _run_checks() -> void:
         _fail("flora root is missing after world initialization", 68)
         return
     var grounded_plants := 0
+    var visible_valley_flank_plants := 0
     for plant_node in flora_root.get_children():
         var plant := plant_node as Node3D
         if plant == null:
@@ -537,9 +538,15 @@ func _run_checks() -> void:
                 _fail("plant is not supported by continuous terrain at %s" % str(ground_cell), 71)
                 return
         grounded_plants += 1
+        if plant.position.z < -6.0 and plant.position.z > -42.0 and absf(plant.position.x) >= 8.0 and absf(plant.position.x) <= 28.0:
+            visible_valley_flank_plants += 1
     if grounded_plants < 20:
         _fail("too few grounded plants were spawned: %d" % grounded_plants, 72)
         return
+    if visible_valley_flank_plants < 20:
+        _fail("valley vegetation is still absent outside the player corridor: %d flank plants" % visible_valley_flank_plants, 72)
+        return
+    print("VALLEY_FLANK_FLORA_DISTRIBUTION_PASS grounded=", grounded_plants, " flank=", visible_valley_flank_plants)
     for block_position in scene.blocks:
         var block_cell: Vector3i = block_position
         # The four outer bridge rail posts are structural timber, not tree
