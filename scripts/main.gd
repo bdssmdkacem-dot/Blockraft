@@ -68,6 +68,9 @@ var world_generation_block_count := 0
 var terrain_surface_heights: Dictionary = {}
 var terrain_corner_heights: Dictionary = {}
 var terrain_surface_sample_cache: Dictionary = {}
+# Vertical voxel faces are checked once for collision and again for rendering.
+# Cache their analytic river-bank classification by integer world-space face centre.
+var river_face_visibility_cache: Dictionary = {}
 
 func _ready() -> void:
 	player = get_node_or_null("Player") as CharacterBody3D
@@ -1755,14 +1758,36 @@ func _build_chunk_surface_meshes(parent: Node3D, render_groups: Dictionary) -> v
 		parent.add_child(instance)
 
 func _river_face_is_outside_bank(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> bool:
-	# Sample both horizontal endpoints and the midpoint. A voxel wall is removed
-	# as a whole whenever any part enters the global water/bank field; the
-	# continuous wet-silt ribbon owns that shoreline transition.
+	# Collision and rendering query the same exposed terrain face in sequence.
+	# Classify it once; five trigonometric signed-distance samples per duplicate
+	# query added measurable CPU cost on river-adjacent chunks.
+	var centre := (a + b + c + d) * 0.25
+	var face_axis := 0
+	if is_equal_approx(a.x, b.x) and is_equal_approx(a.x, c.x):
+		face_axis = 1
+	elif is_equal_approx(a.z, b.z) and is_equal_approx(a.z, c.z):
+		face_axis = 2
+	var cache_key := Vector4i(
+		roundi(centre.x * 2.0),
+		roundi(centre.y * 2.0),
+		roundi(centre.z * 2.0),
+		face_axis
+	)
+	if river_face_visibility_cache.has(cache_key):
+		return bool(river_face_visibility_cache[cache_key])
+	# Sample every corner and the face centre. A voxel wall is removed as a
+	# whole whenever any part enters the global water/bank field; the continuous
+	# wet-silt ribbon owns that shoreline transition.
 	var samples: Array[Vector3] = [a, b, c, d, (a + c) * 0.5]
+	var outside_bank := true
 	for point in samples:
 		if RiverGeometrySource.signed_distance_to_water_union(point.x, point.z, float(WORLD_RADIUS)) <= RiverGeometrySource.BANK_WIDTH + 0.05:
-			return false
-	return true
+			outside_bank = false
+			break
+	if river_face_visibility_cache.size() >= 32768:
+		river_face_visibility_cache.clear()
+	river_face_visibility_cache[cache_key] = outside_bank
+	return outside_bank
 
 func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -> int:
 	var x := float(pos.x)
