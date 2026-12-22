@@ -699,6 +699,15 @@ func _run_checks() -> void:
         if not is_equal_approx(shared_edge_left, shared_edge_right):
             _fail("adjacent terrain cells disagree on their shared edge height", 79)
             return
+    var shoreline_partial_wall := bool(scene.call("_river_face_is_outside_bank",
+        Vector3(0.0, 0.0, 6.0), Vector3(0.0, 1.0, 6.0),
+        Vector3(0.0, 1.0, 7.2), Vector3(0.0, 0.0, 7.2)))
+    var shoreline_inner_wall := bool(scene.call("_river_face_is_outside_bank",
+        Vector3(0.0, 0.0, 5.2), Vector3(0.0, 1.0, 5.2),
+        Vector3(0.0, 1.0, 6.0), Vector3(0.0, 0.0, 6.0)))
+    if not shoreline_partial_wall or shoreline_inner_wall:
+        _fail("shoreline masking removed a partially landward wall or retained a fully bank-covered wall", 79)
+        return
     print("TERRAIN_TESSELLATION_ACCEPTANCE_PASS: shared 5x5 vertices, 16 curved cells, 32 correctly wound triangles")
 
     # Independently validate a real global water mesh, not a polygon rebuilt
