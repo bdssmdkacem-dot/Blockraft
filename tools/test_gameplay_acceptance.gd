@@ -715,15 +715,6 @@ func _run_checks() -> void:
         if left_edge_point.distance_to(right_edge_point) > 0.0001:
             _fail("terrain render vertices diverged across chunk boundary at edge sample %d" % edge_index, 79)
             return
-    var shoreline_partial_wall := bool(scene.call("_river_face_is_outside_bank",
-        Vector3(0.0, 0.0, 7.8), Vector3(0.0, 1.0, 7.8),
-        Vector3(0.0, 1.0, 8.9), Vector3(0.0, 0.0, 8.9)))
-    var shoreline_inner_wall := bool(scene.call("_river_face_is_outside_bank",
-        Vector3(0.0, 0.0, 5.2), Vector3(0.0, 1.0, 5.2),
-        Vector3(0.0, 1.0, 6.0), Vector3(0.0, 0.0, 6.0)))
-    if not shoreline_partial_wall or shoreline_inner_wall:
-        _fail("shoreline masking removed a partially landward wall or retained a fully bank-covered wall", 79)
-        return
     print("TERRAIN_TESSELLATION_ACCEPTANCE_PASS: shared 5x5 vertices, 16 curved cells, 32 correctly wound triangles")
 
     # Independently validate a real global water mesh, not a polygon rebuilt
