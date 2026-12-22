@@ -700,8 +700,8 @@ func _run_checks() -> void:
             _fail("adjacent terrain cells disagree on their shared edge height", 79)
             return
     var shoreline_partial_wall := bool(scene.call("_river_face_is_outside_bank",
-        Vector3(0.0, 0.0, 6.0), Vector3(0.0, 1.0, 6.0),
-        Vector3(0.0, 1.0, 7.2), Vector3(0.0, 0.0, 7.2)))
+        Vector3(0.0, 0.0, 7.8), Vector3(0.0, 1.0, 7.8),
+        Vector3(0.0, 1.0, 8.9), Vector3(0.0, 0.0, 8.9)))
     var shoreline_inner_wall := bool(scene.call("_river_face_is_outside_bank",
         Vector3(0.0, 0.0, 5.2), Vector3(0.0, 1.0, 5.2),
         Vector3(0.0, 1.0, 6.0), Vector3(0.0, 0.0, 6.0)))
