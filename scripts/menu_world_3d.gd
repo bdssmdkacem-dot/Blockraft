@@ -1312,6 +1312,39 @@ func _build_castle_arch_ring(parent: Node3D, center: Vector3, inner_radius: floa
 	arch.material_override = material
 	parent.add_child(arch)
 
+func _build_continuous_roof(parent: Node3D, roof_name: String, half_width: float,
+	half_depth: float, eave_y: float, ridge_y: float, roof_color_a: Color,
+	roof_color_b: Color) -> MeshInstance3D:
+	# One shared six-vertex roof surface keeps both slopes and end caps joined.
+	var roof := MeshInstance3D.new()
+	roof.name = roof_name
+	var vertices := PackedVector3Array([
+		Vector3(-half_width, eave_y, -half_depth), Vector3(0.0, ridge_y, -half_depth),
+		Vector3(half_width, eave_y, -half_depth), Vector3(-half_width, eave_y, half_depth),
+		Vector3(0.0, ridge_y, half_depth), Vector3(half_width, eave_y, half_depth)
+	])
+	var colors := PackedColorArray([
+		roof_color_a, roof_color_a.lightened(0.08), roof_color_b,
+		roof_color_a.darkened(0.04), roof_color_a.lightened(0.08), roof_color_b.darkened(0.04)
+	])
+	var indices := PackedInt32Array([0, 3, 1, 3, 4, 1, 1, 4, 2, 4, 5, 2, 0, 1, 2, 3, 5, 4])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	roof.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 0.91
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	roof.material_override = material
+	parent.add_child(roof)
+	return roof
+
+
 func _build_castle_replacement() -> void:
 	# Rebuild the landmark as one coherent composition instead of layering
 	# multiple historical gatehouse passes over one another.
