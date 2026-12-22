@@ -1299,6 +1299,11 @@ func _terrain_cell_subdivision_count(_cell_x: int, _cell_z: int) -> int:
 	# multiplied chunk build cost without a reliable curvature benefit.
 	return 2
 
+func _terrain_side_subdivision_count(_cell_x: int, _cell_z: int) -> int:
+	# Retaining faces need a finer edge profile to meet the curved top surface
+	# and bridge approaches without a visible or physical lip.
+	return 4
+
 func _append_subdivided_terrain_render_top(
 	vertices: PackedVector3Array,
 	normals: PackedVector3Array,
@@ -1617,7 +1622,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		elif smooth_surface and absf(normal.y) < 0.5:
 			# Subdivide exposed retaining faces along the same curved top edge as
 			# the terrain mesh; an unsplit vertical quad leaves visible dark cracks.
-			_append_subdivided_terrain_side_render(target_vertices, target_normals, target_colors, target_indices, a, b, c, d, y, tint, _terrain_cell_subdivision_count(pos.x, pos.z))
+			_append_subdivided_terrain_side_render(target_vertices, target_normals, target_colors, target_indices, a, b, c, d, y, tint, _terrain_side_subdivision_count(pos.x, pos.z))
 		elif smoothed_face:
 			# A warped quad is two non-coplanar triangles. Give each triangle its
 			# own three vertices/normals so the mesh winding test and lighting stay exact.
@@ -1768,7 +1773,7 @@ func _append_surface_aware_collision_quad(faces: PackedVector3Array, a: Vector3,
 		if absf(face_normal.y) < 0.5:
 			var cell_x := terrain_cell_x if terrain_cell_x != -2147483648 else floori(minf(a.x, minf(b.x, minf(c.x, d.x))))
 			var cell_z := terrain_cell_z if terrain_cell_z != -2147483648 else floori(minf(a.z, minf(b.z, minf(c.z, d.z))))
-			_append_subdivided_terrain_side_collision(faces, a, b, c, d, base_y, _terrain_cell_subdivision_count(cell_x, cell_z))
+			_append_subdivided_terrain_side_collision(faces, a, b, c, d, base_y, _terrain_side_subdivision_count(cell_x, cell_z))
 			return
 		if a.y > base_y + 0.5: a = _smooth_terrain_vertex(a)
 		if b.y > base_y + 0.5: b = _smooth_terrain_vertex(b)
