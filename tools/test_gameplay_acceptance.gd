@@ -634,18 +634,18 @@ func _run_checks() -> void:
     var tess_colors := PackedColorArray()
     var tess_indices := PackedInt32Array()
     scene.call("_append_subdivided_terrain_render_top", tess_vertices, tess_normals, tess_colors, tess_indices, 0, 0, Color.WHITE)
-    if tess_vertices.size() != 96 or tess_normals.size() != 96 or tess_colors.size() != 96 or tess_indices.size() != 96:
-        _fail("terrain top did not emit the expected 4x4 curved tessellation: vertices=%d indices=%d" % [tess_vertices.size(), tess_indices.size()], 78)
+    if tess_vertices.size() != 25 or tess_normals.size() != 25 or tess_colors.size() != 25 or tess_indices.size() != 96:
+        _fail("terrain top did not emit a shared 5x5 vertex grid and 4x4 curved triangle lattice: vertices=%d indices=%d" % [tess_vertices.size(), tess_indices.size()], 78)
         return
     for index_offset in range(0, tess_indices.size(), 3):
         var ia := tess_indices[index_offset]
         var ib := tess_indices[index_offset + 1]
         var ic := tess_indices[index_offset + 2]
         var geometric_normal := (tess_vertices[ib] - tess_vertices[ia]).cross(tess_vertices[ic] - tess_vertices[ia])
-        if geometric_normal.length_squared() < 0.0001 or geometric_normal.normalized().dot(tess_normals[ia]) > -0.99:
+        if geometric_normal.length_squared() < 0.0001 or geometric_normal.normalized().dot(tess_normals[ia]) > -0.85:
             _fail("subdivided terrain triangle winding disagrees with its geometric normal", 79)
             return
-    print("TERRAIN_TESSELLATION_ACCEPTANCE_PASS: 16 curved cells, 32 correctly wound triangles")
+    print("TERRAIN_TESSELLATION_ACCEPTANCE_PASS: shared 5x5 vertices, 16 curved cells, 32 correctly wound triangles")
 
     # Independently validate a real global water mesh, not a polygon rebuilt
     # from one voxel. The source field and chunk lattice must produce valid,
@@ -733,7 +733,7 @@ func _run_checks() -> void:
                     # vertex normals while their geometric normals are tilted.
                     # Require correct front-face sign, not near-perfect angular
                     # alignment; vertical voxel faces retain the strict threshold.
-                    var winding_invalid := normal_alignment > -0.99
+                    var winding_invalid := normal_alignment > (-0.85 if child.name == "Surface_dirt" else -0.99)
                     if child.name == "Surface_wet_silt":
                         winding_invalid = normal_alignment >= 0.0
                     if geometric_normal.length_squared() < minimum_triangle_area_squared or winding_invalid:
