@@ -109,6 +109,7 @@ func _run() -> void:
 		if far_land_sample.is_empty() or absf(float(far_land_sample.position.y) - 4.0) > 1.25:
 			_fail("far bridge ramp does not meet natural land in lane x=%.1f: %s" % [lane, str(far_land_sample)], 12)
 			return
+		print("BRIDGE_FAR_LAND_TRACE lane=", lane, " y=", far_land_sample.position.y)
 
 	# A real CharacterBody3D must walk from the near bank, across the full
 	# replacement deck, and through the far ramp onto natural land without a scripted teleport.
