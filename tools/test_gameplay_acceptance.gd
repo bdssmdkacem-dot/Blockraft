@@ -699,6 +699,22 @@ func _run_checks() -> void:
         if not is_equal_approx(shared_edge_left, shared_edge_right):
             _fail("adjacent terrain cells disagree on their shared edge height", 79)
             return
+    var left_edge_vertices := PackedVector3Array()
+    var left_edge_normals := PackedVector3Array()
+    var left_edge_colors := PackedColorArray()
+    var left_edge_indices := PackedInt32Array()
+    var right_edge_vertices := PackedVector3Array()
+    var right_edge_normals := PackedVector3Array()
+    var right_edge_colors := PackedColorArray()
+    var right_edge_indices := PackedInt32Array()
+    scene.call("_append_subdivided_terrain_render_top", left_edge_vertices, left_edge_normals, left_edge_colors, left_edge_indices, 15, -16, Color.WHITE, 2)
+    scene.call("_append_subdivided_terrain_render_top", right_edge_vertices, right_edge_normals, right_edge_colors, right_edge_indices, 16, -16, Color.WHITE, 2)
+    for edge_index in range(3):
+        var left_edge_point: Vector3 = left_edge_vertices[6 + edge_index]
+        var right_edge_point: Vector3 = right_edge_vertices[edge_index]
+        if left_edge_point.distance_to(right_edge_point) > 0.0001:
+            _fail("terrain render vertices diverged across chunk boundary at edge sample %d" % edge_index, 79)
+            return
     var shoreline_partial_wall := bool(scene.call("_river_face_is_outside_bank",
         Vector3(0.0, 0.0, 7.8), Vector3(0.0, 1.0, 7.8),
         Vector3(0.0, 1.0, 8.9), Vector3(0.0, 0.0, 8.9)))
