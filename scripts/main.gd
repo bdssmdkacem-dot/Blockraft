@@ -1268,29 +1268,29 @@ func _catmull_rom_height(a: float, b: float, c: float, d: float, t: float) -> fl
 	return 0.5 * ((2.0 * b) + (-a + c) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2 + (-a + 3.0 * b - 3.0 * c + d) * t3)
 
 func _sample_terrain_surface_height(world_x: float, world_z: float) -> float:
-	# A globally sampled Catmull-Rom height field adds real curvature between
-	# voxel corners. The same sampler feeds render and collision, including
-	# chunk borders, so subdivision cannot create a visual/physical mismatch.
 	var cell_x := floori(world_x)
 	var cell_z := floori(world_z)
 	var u := clampf(world_x - float(cell_x), 0.0, 1.0)
 	var v := clampf(world_z - float(cell_z), 0.0, 1.0)
+	return _sample_terrain_surface_height_in_cell(cell_x, cell_z, u, v)
+
+func _sample_terrain_surface_height_in_cell(cell_x: int, cell_z: int, u: float, v: float) -> float:
+	# Clamp each Catmull-Rom segment to its own central support interval.
+	# Clamping to the full 4x4 neighbourhood made adjacent cells use different
+	# extrema at their shared edge, producing tiny height discontinuities and
+	# dark raster cracks despite identical world-space sample coordinates.
 	var rows := PackedFloat32Array()
 	rows.resize(4)
-	var support_min := INF
-	var support_max := -INF
 	for row in range(4):
 		var samples := PackedFloat32Array()
 		samples.resize(4)
 		for column in range(4):
 			var key := Vector2i(cell_x + column - 1, cell_z + row - 1)
-			var value := float(terrain_corner_heights.get(key, 2.84))
-			samples[column] = value
-			support_min = minf(support_min, value)
-			support_max = maxf(support_max, value)
-		rows[row] = _catmull_rom_height(samples[0], samples[1], samples[2], samples[3], u)
+			samples[column] = float(terrain_corner_heights.get(key, 2.84))
+		var row_value := _catmull_rom_height(samples[0], samples[1], samples[2], samples[3], u)
+		rows[row] = clampf(row_value, minf(samples[1], samples[2]), maxf(samples[1], samples[2]))
 	var sampled := _catmull_rom_height(rows[0], rows[1], rows[2], rows[3], v)
-	return clampf(sampled, support_min, support_max)
+	return clampf(sampled, minf(rows[1], rows[2]), maxf(rows[1], rows[2]))
 
 func _terrain_cell_subdivision_count(_cell_x: int, _cell_z: int) -> int:
 	# A uniform 2x2 lattice is intentional: it preserves a curved Catmull-Rom
