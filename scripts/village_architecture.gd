@@ -67,6 +67,12 @@ func _beam(parent: Node3D, a: Vector3, b: Vector3, thickness: float, color: Colo
 	var instance := _box(parent, (a + b) * 0.5, Vector3(thickness, thickness, delta.length()), color)
 	instance.look_at(b, Vector3.UP)
 
+func _village_ground_offset(village: Node3D, local_position: Vector3) -> float:
+	var world_x := village.position.x + local_position.x * village.scale.x
+	var world_z := village.position.z + local_position.z * village.scale.z
+	return (_menu_terrain_height(world_x, world_z) - village.position.y) / village.scale.y
+
+
 func _build_village() -> void:
 	var village := Node3D.new()
 	village.name = "Village"
@@ -74,24 +80,106 @@ func _build_village() -> void:
 	village.scale = Vector3.ONE * 1.30
 	add_child(village)
 
-	# A deliberately varied street plan: no repeated row of identical huts.
-	_build_house(village, Vector3(10.0, 0.0, -3.0), 3.2, 3.0, 2.45, PLASTER, ROOF_RED, 0)
-	_build_house(village, Vector3(15.0, 0.0, -7.0), 3.8, 3.4, 2.8, PLASTER_PALE, ROOF_DARK, 1)
-	_build_house(village, Vector3(21.0, 0.0, -2.8), 3.1, 3.0, 2.35, Color("#c6ad82"), Color("#a45b42"), 2)
-	_build_house(village, Vector3(26.0, 0.0, -7.5), 4.1, 3.5, 2.9, Color("#d9c8a5"), Color("#75443b"), 3)
-	_build_house(village, Vector3(13.0, 0.0, -12.5), 3.0, 3.2, 2.3, Color("#bda985"), Color("#a95c43"), 4)
-	_build_house(village, Vector3(22.0, 0.0, -13.0), 3.5, 3.1, 2.6, PLASTER_PALE, Color("#75453b"), 5)
+	# Four neighbourhoods contain nine distinct authored buildings. Each
+	# building is individually seated against the same continuous terrain field.
+	var group_specs := [
+		{
+			"name": "CottageQuarter", "style": 0,
+			"positions": [Vector3(6.0, 0.0, 1.5), Vector3(11.0, 0.0, -5.5), Vector3(5.5, 0.0, -12.5)],
+			"rotations": [0.0, -0.12, 0.10]
+		},
+		{
+			"name": "LonghouseQuarter", "style": 1,
+			"positions": [Vector3(16.5, 0.0, 2.0), Vector3(21.0, 0.0, -6.5), Vector3(15.0, 0.0, -15.0)],
+			"rotations": [0.08, -0.08, 0.16]
+		},
+		{
+			"name": "StoneHallQuarter", "style": 2,
+			"positions": [Vector3(27.0, 0.0, -1.0)],
+			"rotations": [-0.08]
+		},
+		{
+			"name": "StoneCottageQuarter", "style": 3,
+			"positions": [Vector3(31.0, 0.0, -8.5), Vector3(25.0, 0.0, -17.0)],
+			"rotations": [0.12, -0.14]
+		}
+	]
+	for group_spec_variant in group_specs:
+		var group_spec: Dictionary = group_spec_variant
+		var group := Node3D.new()
+		group.name = str(group_spec["name"])
+		group.set_meta("architecture_style", int(group_spec["style"]))
+		village.add_child(group)
+		var positions: Array = group_spec["positions"]
+		var rotations: Array = group_spec["rotations"]
+		for house_index in range(positions.size()):
+			var house_position: Vector3 = positions[house_index]
+			var house: Node3D
+			match int(group_spec["style"]):
+				0:
+					house = _build_house(group, house_position, 3.2, 3.0, 2.45, PLASTER, ROOF_RED, house_index)
+				1:
+					house = _build_house(group, house_position, 3.8, 3.4, 2.8, PLASTER_PALE, ROOF_DARK, house_index)
+				2:
+					house = _build_house(group, house_position, 4.85, 3.75, 3.0, Color("#c6ad82"), Color("#56636a"), house_index)
+				_:
+					house = _build_house(group, house_position, 3.35, 2.82, 2.5, Color("#d9c8a5"), Color("#75443b"), house_index)
+			house.name = "%s_%02d" % [group.name, house_index + 1]
+			house.rotation.y = float(rotations[house_index])
+			house.position.y = _village_ground_offset(village, house_position)
 
-	# Shared civic space, stone edging and a small market canopy.
-	_box(village, Vector3(18.0, 0.10, -9.8), Vector3(9.5, 0.18, 3.2), PATH)
-	_box(village, Vector3(18.0, 0.20, -9.8), Vector3(7.4, 0.10, 2.2), Color("#c6b18b"))
-	_build_market_stall(village, Vector3(18.5, 0.0, -5.8))
-	_build_well(village, Vector3(18.0, 0.0, -10.0))
-	_build_lamp(village, Vector3(11.0, 0.0, -9.0))
-	_build_lamp(village, Vector3(25.0, 0.0, -10.0))
-	_build_garden(village, Vector3(8.0, 0.0, -12.0))
-	_build_garden(village, Vector3(28.8, 0.0, -2.5))
-	_build_fence(village, Vector3(15.0, 0.0, -15.0), 8.0)
+	# Market square sits directly on the terrain height field; the paving is
+	# one readable public space with a stall, roofed well, lamps and stone edging.
+	var market := Node3D.new()
+	market.name = "VillageMarketSquare"
+	market.position = Vector3(18.0, _village_ground_offset(village, Vector3(18.0, 0.0, -9.8)), -9.8)
+	village.add_child(market)
+	_box(market, Vector3.ZERO, Vector3(11.2, 0.18, 8.0), STONE_DARK)
+	_box(market, Vector3(0.0, 0.12, 0.0), Vector3(10.75, 0.10, 7.55), PATH)
+	for x in [-4.95, 4.95]:
+		_box(market, Vector3(x, 0.20, 0.0), Vector3(0.075, 0.04, 7.15), PLASTER_PALE)
+	for z in [-3.45, 3.45]:
+		_box(market, Vector3(0.0, 0.20, z), Vector3(10.4, 0.04, 0.075), PLASTER_PALE)
+	for row in range(5):
+		for col in range(6):
+			_box(market, Vector3(-2.38 + float(col) * 0.95, 0.21, -1.9 + float(row) * 0.95),
+				Vector3(0.83, 0.035, 0.83), PATH if (row + col) % 2 == 0 else Color("#c6b18b"))
+	_build_market_stall(market, Vector3(0.5, 0.20, 3.0))
+	_build_well(market, Vector3(0.0, 0.20, -0.25))
+	_build_lamp(market, Vector3(-4.2, 0.20, -2.4))
+	_build_lamp(market, Vector3(4.2, 0.20, 2.5))
+
+	# A small green commons and an open fence define a second village scale.
+	var commons := Node3D.new()
+	commons.name = "CottageCommons"
+	commons.position = Vector3(6.0, _village_ground_offset(village, Vector3(6.0, 0.0, -7.0)), -7.0)
+	village.add_child(commons)
+	_box(commons, Vector3.ZERO, Vector3(6.0, 0.10, 5.2), GRASS)
+	for side in [-1.0, 1.0]:
+		for segment in range(4):
+			_box(commons, Vector3(side * 3.05, 0.25, -1.55 + float(segment) * 1.02),
+				Vector3(0.12, 0.42, 0.12), TIMBER)
+		_box(commons, Vector3(side * 3.05, 0.48, 0.0), Vector3(0.12, 0.08, 3.65), TIMBER_LIGHT)
+	for garden_position in [Vector3(-0.8, 0.0, -2.6), Vector3(25.0, 0.0, -2.5)]:
+		_build_garden(village, garden_position)
+	_build_fence(village, Vector3(15.0, _village_ground_offset(village, Vector3(15.0, 0.0, -15.0)), -15.0), 8.0)
+
+	# The lane network is made from short, overlapping stone segments so it
+	# follows the settlement's curved footprint without a single raised slab.
+	var lane := Node3D.new()
+	lane.name = "VillageLaneNetwork"
+	village.add_child(lane)
+	var route_points: Array[Vector3] = []
+	for step in range(25):
+		var t := float(step) / 24.0
+		route_points.append(Vector3(14.0 + t * 11.0 + sin(t * PI) * 0.8, 0.0, 11.5 - t * 27.0))
+	for step in range(route_points.size() - 1):
+		var a: Vector3 = route_points[step]
+		var b: Vector3 = route_points[step + 1]
+		var midpoint := (a + b) * 0.5
+		var segment := _box(lane, midpoint + Vector3(0.0, _village_ground_offset(village, midpoint) + 0.10, 0.0),
+			Vector3(2.4, 0.12, a.distance_to(b) + 0.22), PATH if step % 3 else Color("#c6b18b"))
+		segment.rotation.y = atan2(b.x - a.x, b.z - a.z)
 
 func _roof_surface(parent: Node3D, node_name: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> MeshInstance3D:
 	# A thin, double-sided roof plane with a true ridge/eave profile.
@@ -140,7 +228,7 @@ func _gable_end(parent: Node3D, node_name: String, half_width: float, base_y: fl
 	parent.add_child(instance)
 	return instance
 
-func _build_house(parent: Node3D, center: Vector3, width: float, depth: float, wall_height: float, wall_color: Color, roof_color: Color, variant: int) -> void:
+func _build_house(parent: Node3D, center: Vector3, width: float, depth: float, wall_height: float, wall_color: Color, roof_color: Color, variant: int) -> Node3D:
 	var house := Node3D.new()
 	house.position = center
 	house.name = "House_%02d" % variant
@@ -215,6 +303,7 @@ func _build_house(parent: Node3D, center: Vector3, width: float, depth: float, w
 	# Small side awning and wall lantern.
 	_box(house, Vector3(width * 0.50 + 0.05, 1.95, 0.0), Vector3(0.18, 1.8, depth * 0.72), TIMBER)
 	_box(house, Vector3(0.0, 2.25, front + 0.25), Vector3(0.18, 0.42, 0.16), GLASS, Vector3.ZERO, 0.25, 0.75)
+	return house
 
 func _build_market_stall(parent: Node3D, center: Vector3) -> void:
 	var stall := Node3D.new()
