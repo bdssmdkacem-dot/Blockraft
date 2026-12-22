@@ -1292,33 +1292,12 @@ func _sample_terrain_surface_height(world_x: float, world_z: float) -> float:
 	var sampled := _catmull_rom_height(rows[0], rows[1], rows[2], rows[3], v)
 	return clampf(sampled, support_min, support_max)
 
-func _terrain_cell_local_subdivision_count(cell_x: int, cell_z: int) -> int:
-	# Spend geometry only where the shared height field actually bends. Keep
-	# gentle shoulders coarse, moderate slopes at 2x2, and reserve 4x4 for
-	# genuinely steep curvature so the mobile chunk budget remains bounded.
-	var minimum_height := INF
-	var maximum_height := -INF
-	for sx in range(3):
-		for sz in range(3):
-			var sample_x := float(cell_x) + float(sx) * 0.5
-			var sample_z := float(cell_z) + float(sz) * 0.5
-			var sample_height := _sample_terrain_surface_height(sample_x, sample_z)
-			minimum_height = minf(minimum_height, sample_height)
-			maximum_height = maxf(maximum_height, sample_height)
-	var height_span := maximum_height - minimum_height
-	if height_span < 0.18:
-		return 1
-	if height_span < 0.42:
-		return 2
-	return 4
-
-func _terrain_cell_subdivision_count(cell_x: int, cell_z: int) -> int:
-	# Neighbouring cells share their maximum local edge resolution so no
-	# adaptive LOD transition can leave a T-junction along a common boundary.
-	var divisions := _terrain_cell_local_subdivision_count(cell_x, cell_z)
-	for offset in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
-		divisions = maxi(divisions, _terrain_cell_local_subdivision_count(cell_x + offset.x, cell_z + offset.y))
-	return divisions
+func _terrain_cell_subdivision_count(_cell_x: int, _cell_z: int) -> int:
+	# A uniform 2x2 lattice is intentional: it preserves a curved Catmull-Rom
+	# terrain profile while guaranteeing identical edge samples for every
+	# adjacent cell and chunk. Per-cell adaptive counts caused T-junctions and
+	# multiplied chunk build cost without a reliable curvature benefit.
+	return 2
 
 func _append_subdivided_terrain_render_top(
 	vertices: PackedVector3Array,
