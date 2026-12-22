@@ -1109,6 +1109,7 @@ func _load_chunk(ck: Vector2i) -> void:
 	var collision_faces := PackedVector3Array()
 	var block_count := 0
 	var collision_face_count := 0
+	var block_scan_started_usec := Time.get_ticks_usec()
 	for x in range(x0, x0 + CHUNK_SIZE):
 		for z in range(z0, z0 + CHUNK_SIZE):
 			for y in range(MIN_Y, 28):
@@ -1121,6 +1122,8 @@ func _load_chunk(ck: Vector2i) -> void:
 					collision_face_count += _append_exposed_collision_faces(collision_faces, pos)
 				_append_exposed_render_faces(render_groups, pos, kind, x0, x0 + CHUNK_SIZE)
 				block_count += 1
+	var block_scan_usec := Time.get_ticks_usec() - block_scan_started_usec
+	var river_build_started_usec := Time.get_ticks_usec()
 	# One independent world-space field generates the complete water union and
 	# terrain-matched 3.25-unit wet-silt/grass transition before chunk ownership.
 	# The exact bank triangle stream is shared by rendering and collision.
@@ -1133,6 +1136,7 @@ func _load_chunk(ck: Vector2i) -> void:
 	var river_bank_faces := RiverGeometrySource.collision_faces_from_surface(river_surface["bank"])
 	collision_faces.append_array(river_bank_faces)
 	collision_face_count += river_bank_faces.size() / 3
+	var river_build_usec := Time.get_ticks_usec() - river_build_started_usec
 	print("RIVER_GLOBAL_CHUNK_PASS chunk=", root.name, " water_triangles=", (river_surface["water"]["indices"] as PackedInt32Array).size() / 3, " bank_triangles=", (river_surface["bank"]["indices"] as PackedInt32Array).size() / 3)
 	var render_triangles := 0
 	var render_vertex_bytes := 0
@@ -1148,7 +1152,10 @@ func _load_chunk(ck: Vector2i) -> void:
 	chunk_render_vertex_bytes_total += render_vertex_bytes
 	chunk_render_full_cube_triangle_equivalent_total += block_count * 12
 	chunk_render_face_quads_total += render_face_quads
+	var mesh_build_started_usec := Time.get_ticks_usec()
 	_build_chunk_surface_meshes(root, render_groups)
+	var render_mesh_usec := Time.get_ticks_usec() - mesh_build_started_usec
+	var collision_build_started_usec := Time.get_ticks_usec()
 	if not collision_faces.is_empty():
 		var body := StaticBody3D.new()
 		body.name = "ChunkCollision"
@@ -1176,7 +1183,11 @@ func _load_chunk(ck: Vector2i) -> void:
 	chunk_build_ms_peak = maxf(chunk_build_ms_peak, chunk_build_ms_last)
 	chunk_peak_loaded = maxi(chunk_peak_loaded, loaded_chunks.size())
 	if OS.is_debug_build():
-		print("CHUNK_PERF key=", ck, " blocks=", block_count, " batches=", render_groups.size(), " collision_faces=", collision_face_count, " render_triangles=", render_triangles, " full_cube_triangles=", block_count * 12, " render_face_quads=", render_face_quads, " render_buffer_bytes=", render_vertex_bytes, " nodes=", root.get_child_count(), " build_ms=", Time.get_ticks_msec() - build_started)
+		var collision_build_usec := Time.get_ticks_usec() - collision_build_started_usec
+		var total_build_usec := Time.get_ticks_usec() - build_started * 1000
+		print("CHUNK_PERF key=", ck, " blocks=", block_count, " batches=", render_groups.size(), " collision_faces=", collision_face_count, " render_triangles=", render_triangles, " full_cube_triangles=", block_count * 12, " render_face_quads=", render_face_quads, " render_buffer_bytes=", render_vertex_bytes, " nodes=", root.get_child_count(), " build_ms=", snappedf(float(total_build_usec) / 1000.0, 0.1))
+		if block_count >= 600 or total_build_usec >= 80000:
+			print("CHUNK_PHASE key=", ck, " scan_ms=", snappedf(float(block_scan_usec) / 1000.0, 0.1), " river_ms=", snappedf(float(river_build_usec) / 1000.0, 0.1), " render_mesh_ms=", snappedf(float(render_mesh_usec) / 1000.0, 0.1), " collision_ms=", snappedf(float(collision_build_usec) / 1000.0, 0.1))
 
 func _rebuild_terrain_surface_cache_from_blocks() -> void:
 	terrain_surface_heights.clear()
