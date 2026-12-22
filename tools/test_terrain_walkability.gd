@@ -119,15 +119,15 @@ func _run() -> void:
 
 	var surface_heights: Dictionary = {}
 	var water_columns: Dictionary = {}
-	# The replacement bridge is an independent static structure, not voxel
-	# terrain. Keep this map empty; its deck and bank contacts are checked by
-	# test_bridge_acceptance.gd against the actual physics collider.
+	# The replacement bridge and its extended far-bank approach are independent
+	# structures, not procedural terrain. Their deck and bank contacts are
+	# checked by test_bridge_acceptance.gd against the actual physics collider.
 	var bridge_columns: Dictionary = {}
 	# Exclude the cleared bridge opening and its one-cell edge halo from
 	# natural slope continuity. The dedicated bridge test verifies both bank
 	# transitions and the actual deck collision across this engineered cut.
 	for bridge_x in range(-3, 4):
-		for bridge_z in range(-24, -10):
+		for bridge_z in range(-24, -9):
 			bridge_columns[Vector2i(bridge_x, bridge_z)] = true
 	for position in blocks:
 		var kind := str(blocks[position])
