@@ -100,7 +100,7 @@ func _build_deck_and_collision() -> void:
 	# relying on CharacterBody3D to auto-step over a box collider.
 	var approach_specs := [
 		{"name": "NearApproach", "position": Vector3(0.0, 3.82, -23.75), "angle": -0.12},
-		{"name": "FarApproach", "position": Vector3(0.0, 4.31, -9.6), "angle": -0.22, "length": 2.8},
+		{"name": "FarApproach", "position": Vector3(0.0, 4.60, -9.6), "angle": -0.38, "length": 2.8},
 	]
 	for approach in approach_specs:
 		var ramp_collision := CollisionShape3D.new()
