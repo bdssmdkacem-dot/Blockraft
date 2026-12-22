@@ -4,6 +4,7 @@ const BRIDGE_X := 0.5
 const DECK_Z := -17.0
 const APPROACH_ZS := [-22.5, -11.5]
 const BANK_ZS := [-23.5, -10.5]
+const FAR_LAND_Z := -8.0
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -104,9 +105,13 @@ func _run() -> void:
 		var near_sample := _ray_surface(scene, lane, BANK_ZS[0])
 		var far_sample := _ray_surface(scene, lane, BANK_ZS[1])
 		print("BRIDGE_BANK_HEIGHT_TRACE lane=", lane, " near_y=", near_sample.get("position", Vector3.ZERO).y, " far_y=", far_sample.get("position", Vector3.ZERO).y)
+		var far_land_sample := _ray_surface(scene, lane, FAR_LAND_Z)
+		if far_land_sample.is_empty() or absf(float(far_land_sample.position.y) - 4.0) > 1.25:
+			_fail("far bridge ramp does not meet natural land in lane x=%.1f: %s" % [lane, str(far_land_sample)], 12)
+			return
 
 	# A real CharacterBody3D must walk from the near bank, across the full
-	# replacement deck, and onto the far bank without a scripted teleport.
+	# replacement deck, and through the far ramp onto natural land without a scripted teleport.
 	var walker := CharacterBody3D.new()
 	walker.name = "BridgeReplacementWalker"
 	walker.collision_layer = 0
@@ -145,7 +150,7 @@ func _run() -> void:
 		min_y = minf(min_y, walker.global_position.y)
 		if walker.global_position.z >= -22.9 and walker.global_position.z <= -11.1 and walker.global_position.y >= 4.7:
 			reached_deck = true
-		if walker.global_position.z >= -9.3 and walker.is_on_floor():
+		if walker.global_position.z >= -7.8 and walker.is_on_floor():
 			reached_far_bank = true
 			break
 		if frame % 30 == 0:
