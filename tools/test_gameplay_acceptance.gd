@@ -698,15 +698,14 @@ func _run_checks() -> void:
                         if water_normal.dot(Vector3.UP) < 0.99:
                             _fail("water chunk surface contains a non-upward top normal: %s" % str(water_normal), 65)
                             return
-                # Voxel face batches are block-aligned in XZ, even when their
-                # top vertices have fractional smoothed heights. Non-grid XZ
-                # coordinates belong to the curved shoreline generator and
-                # must never leak into Surface_dirt (or inherit its stricter
-                # voxel-triangle area contract through a shared buffer).
+                # Terrain top tessellation intentionally introduces quarter-cell
+                # XZ coordinates. Keep the voxel batch on its own material group,
+                # while requiring every vertex to remain on the deterministic
+                # 4x4 terrain lattice (rather than the old integer-only lattice).
                 if child.name == "Surface_dirt":
                     for terrain_vertex in mesh_vertices:
-                        if absf(terrain_vertex.x - roundf(terrain_vertex.x)) > 0.0001 or absf(terrain_vertex.z - roundf(terrain_vertex.z)) > 0.0001:
-                            _fail("curved shoreline geometry leaked into the independently owned dirt voxel batch: %s" % str(terrain_vertex), 67)
+                        if absf(terrain_vertex.x * 4.0 - roundf(terrain_vertex.x * 4.0)) > 0.0001 or absf(terrain_vertex.z * 4.0 - roundf(terrain_vertex.z * 4.0)) > 0.0001:
+                            _fail("terrain vertex escaped the shared quarter-cell tessellation lattice: %s" % str(terrain_vertex), 67)
                             return
                 var mesh_material := child.material_override as StandardMaterial3D
                 if mesh_vertices.is_empty() or mesh_vertices.size() != mesh_normals.size() or mesh_vertices.size() != mesh_colors.size() or mesh_material == null or not mesh_material.vertex_color_use_as_albedo or mesh_indices.is_empty() or mesh_indices.size() % 3 != 0:
