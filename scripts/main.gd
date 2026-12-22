@@ -1372,6 +1372,75 @@ func _append_subdivided_terrain_collision_top(
 			var d := Vector3(x1, _sample_terrain_surface_height(x1, z0), z0)
 			faces.append_array(PackedVector3Array([a, c, b, a, d, c]))
 
+func _terrain_side_edge_points(a: Vector3, b: Vector3, c: Vector3, d: Vector3, base_y: float) -> Array:
+	# The exposed vertical face perimeter is ordered a-b-c-d. Detect which
+	# adjacent pair is its lower edge, then pair it with the corresponding top.
+	if absf(a.y - base_y) < 0.01 and absf(b.y - base_y) < 0.01:
+		return [a, b, d, c]
+	return [a, d, b, c]
+
+func _append_subdivided_terrain_side_render(
+	vertices: PackedVector3Array,
+	normals: PackedVector3Array,
+	colors: PackedColorArray,
+	indices: PackedInt32Array,
+	a: Vector3,
+	b: Vector3,
+	c: Vector3,
+	d: Vector3,
+	base_y: float,
+	color: Color,
+	divisions: int
+) -> void:
+	var edges := _terrain_side_edge_points(a, b, c, d, base_y)
+	var bottom_start: Vector3 = edges[0]
+	var bottom_end: Vector3 = edges[1]
+	var top_start: Vector3 = edges[2]
+	var top_end: Vector3 = edges[3]
+	for step in range(divisions):
+		var t0 := float(step) / float(divisions)
+		var t1 := float(step + 1) / float(divisions)
+		var bottom0 := bottom_start.lerp(bottom_end, t0)
+		var bottom1 := bottom_start.lerp(bottom_end, t1)
+		var top0_point := top_start.lerp(top_end, t0)
+		var top1_point := top_start.lerp(top_end, t1)
+		var top0 := Vector3(top0_point.x, _sample_terrain_surface_height(top0_point.x, top0_point.z), top0_point.z)
+		var top1 := Vector3(top1_point.x, _sample_terrain_surface_height(top1_point.x, top1_point.z), top1_point.z)
+		var first := -(top1 - bottom0).cross(top0 - bottom0)
+		var second := -(bottom1 - bottom0).cross(top1 - bottom0)
+		if first.length_squared() < 0.0001 or second.length_squared() < 0.0001:
+			continue
+		var base := vertices.size()
+		vertices.append_array(PackedVector3Array([bottom0, top1, top0, bottom0, bottom1, top1]))
+		normals.append_array(PackedVector3Array([first.normalized(), first.normalized(), first.normalized(), second.normalized(), second.normalized(), second.normalized()]))
+		colors.append_array(PackedColorArray([color, color, color, color, color, color]))
+		indices.append_array(PackedInt32Array([base, base + 1, base + 2, base + 3, base + 4, base + 5]))
+
+func _append_subdivided_terrain_side_collision(
+	faces: PackedVector3Array,
+	a: Vector3,
+	b: Vector3,
+	c: Vector3,
+	d: Vector3,
+	base_y: float,
+	divisions: int
+) -> void:
+	var edges := _terrain_side_edge_points(a, b, c, d, base_y)
+	var bottom_start: Vector3 = edges[0]
+	var bottom_end: Vector3 = edges[1]
+	var top_start: Vector3 = edges[2]
+	var top_end: Vector3 = edges[3]
+	for step in range(divisions):
+		var t0 := float(step) / float(divisions)
+		var t1 := float(step + 1) / float(divisions)
+		var bottom0 := bottom_start.lerp(bottom_end, t0)
+		var bottom1 := bottom_start.lerp(bottom_end, t1)
+		var top0_point := top_start.lerp(top_end, t0)
+		var top1_point := top_start.lerp(top_end, t1)
+		var top0 := Vector3(top0_point.x, _sample_terrain_surface_height(top0_point.x, top0_point.z), top0_point.z)
+		var top1 := Vector3(top1_point.x, _sample_terrain_surface_height(top1_point.x, top1_point.z), top1_point.z)
+		faces.append_array(PackedVector3Array([bottom0, top1, top0, bottom0, bottom1, top1]))
+
 func _terrain_normal_at_corner(corner: Vector2i) -> Vector3:
 	var center_height := float(terrain_corner_heights.get(corner, 3.0))
 	var left_height := float(terrain_corner_heights.get(corner + Vector2i(-1, 0), center_height))
@@ -1543,6 +1612,10 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 			# Adaptive Catmull-Rom tessellation concentrates triangles on curved
 			# slopes; matching collision uses the same subdivision policy/sampler.
 			_append_subdivided_terrain_render_top(target_vertices, target_normals, target_colors, target_indices, pos.x, pos.z, tint, _terrain_cell_subdivision_count(pos.x, pos.z))
+		elif smooth_surface and absf(normal.y) < 0.5:
+			# Subdivide exposed retaining faces along the same curved top edge as
+			# the terrain mesh; an unsplit vertical quad leaves visible dark cracks.
+			_append_subdivided_terrain_side_render(target_vertices, target_normals, target_colors, target_indices, a, b, c, d, y, tint, _terrain_cell_subdivision_count(pos.x, pos.z))
 		elif smoothed_face:
 			# A warped quad is two non-coplanar triangles. Give each triangle its
 			# own three vertices/normals so the mesh winding test and lighting stay exact.
@@ -1689,6 +1762,12 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 
 func _append_surface_aware_collision_quad(faces: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3, smooth_surface: bool, base_y: float) -> void:
 	if smooth_surface:
+		var face_normal := (b - a).cross(c - a).normalized()
+		if absf(face_normal.y) < 0.5:
+			var cell_x := floori(minf(a.x, minf(b.x, minf(c.x, d.x))))
+			var cell_z := floori(minf(a.z, minf(b.z, minf(c.z, d.z))))
+			_append_subdivided_terrain_side_collision(faces, a, b, c, d, base_y, _terrain_cell_subdivision_count(cell_x, cell_z))
+			return
 		if a.y > base_y + 0.5: a = _smooth_terrain_vertex(a)
 		if b.y > base_y + 0.5: b = _smooth_terrain_vertex(b)
 		if c.y > base_y + 0.5: c = _smooth_terrain_vertex(c)
