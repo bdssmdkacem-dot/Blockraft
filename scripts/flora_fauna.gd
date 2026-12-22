@@ -93,7 +93,7 @@ func _spawn_plants() -> void:
 		# Keep only the player/bridge centreline open. The former 28-column
 		# exclusion removed vegetation from nearly the entire visible valley;
 		# the gameplay acceptance camera protects this narrower corridor.
-		if z < -6 and z > -42 and abs(x) < 8:
+		if z < -6 and z > -42 and abs(x) < 9:
 			continue
 		var sy := _surface_y(x, z)
 		# Keep decorative flora inside the readable playable landscape. Plants
