@@ -645,6 +645,24 @@ func _run_checks() -> void:
         if geometric_normal.length_squared() < 0.0001 or geometric_normal.normalized().dot(tess_normals[ia]) > -0.85:
             _fail("subdivided terrain triangle winding disagrees with its geometric normal", 79)
             return
+    var side_render_vertices := PackedVector3Array()
+    var side_render_normals := PackedVector3Array()
+    var side_render_colors := PackedColorArray()
+    var side_render_indices := PackedInt32Array()
+    var side_collision_faces := PackedVector3Array()
+    var side_a := Vector3(0.0, 0.0, 0.0)
+    var side_b := Vector3(0.0, 1.0, 0.0)
+    var side_c := Vector3(0.0, 1.0, 1.0)
+    var side_d := Vector3(0.0, 0.0, 1.0)
+    scene.call("_append_subdivided_terrain_side_render", side_render_vertices, side_render_normals, side_render_colors, side_render_indices, side_a, side_b, side_c, side_d, 0.0, Color.WHITE, 4)
+    scene.call("_append_subdivided_terrain_side_collision", side_collision_faces, side_a, side_b, side_c, side_d, 0.0, 4)
+    if side_render_vertices.size() != side_collision_faces.size() or side_render_indices.size() != side_collision_faces.size():
+        _fail("curved terrain side render/collision subdivision counts do not match", 79)
+        return
+    for side_index in range(side_collision_faces.size()):
+        if side_render_vertices[side_index].distance_to(side_collision_faces[side_index]) > 0.0001:
+            _fail("curved terrain side render/collision vertices diverged at index %d" % side_index, 79)
+            return
     print("TERRAIN_TESSELLATION_ACCEPTANCE_PASS: shared 5x5 vertices, 16 curved cells, 32 correctly wound triangles")
 
     # Independently validate a real global water mesh, not a polygon rebuilt
