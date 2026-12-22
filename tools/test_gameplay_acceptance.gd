@@ -722,7 +722,7 @@ func _run_checks() -> void:
             return
         var left_edge_color: Color = left_edge_colors[6 + edge_index]
         var right_edge_color: Color = right_edge_colors[edge_index]
-        if left_edge_color.distance_to(right_edge_color) > 0.0001:
+        if absf(left_edge_color.r - right_edge_color.r) + absf(left_edge_color.g - right_edge_color.g) + absf(left_edge_color.b - right_edge_color.b) + absf(left_edge_color.a - right_edge_color.a) > 0.0001:
             _fail("terrain vertex colours diverged across chunk boundary at edge sample %d" % edge_index, 79)
             return
 
