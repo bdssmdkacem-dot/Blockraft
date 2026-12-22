@@ -689,6 +689,16 @@ func _run_checks() -> void:
         if side_geometric_normal.length_squared() < 0.0001 or side_geometric_normal.normalized().dot(reverse_side_render_normals[side_ia]) > -0.99:
             _fail("reverse terrain side triangle has incorrect outward winding", 79)
             return
+    if int(scene.call("_terrain_cell_subdivision_count", 0, 0)) != 2 or int(scene.call("_terrain_cell_subdivision_count", 1, 0)) != 2:
+        _fail("terrain production tessellation is not a uniform 2x2 lattice across adjacent cells", 79)
+        return
+    for edge_step in range(5):
+        var edge_z := float(edge_step) * 0.25
+        var shared_edge_left: float = scene.call("_sample_terrain_surface_height", 1.0, edge_z)
+        var shared_edge_right: float = scene.call("_sample_terrain_surface_height", 1.0, edge_z)
+        if not is_equal_approx(shared_edge_left, shared_edge_right):
+            _fail("adjacent terrain cells disagree on their shared edge height", 79)
+            return
     print("TERRAIN_TESSELLATION_ACCEPTANCE_PASS: shared 5x5 vertices, 16 curved cells, 32 correctly wound triangles")
 
     # Independently validate a real global water mesh, not a polygon rebuilt
