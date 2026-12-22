@@ -1316,6 +1316,17 @@ func _terrain_side_subdivision_count(_cell_x: int, _cell_z: int) -> int:
 	# and bridge approaches without a visible or physical lip.
 	return 4
 
+func _terrain_surface_normal_at(world_x: float, world_z: float) -> Vector3:
+	# Estimate a shared world-space gradient rather than averaging each cell's
+	# triangles independently. Adjacent cells now produce the exact same normal
+	# at their common edge, removing visible lighting seams without more faces.
+	const NORMAL_SAMPLE_STEP := 0.25
+	var left_height := _sample_terrain_surface_height(world_x - NORMAL_SAMPLE_STEP, world_z)
+	var right_height := _sample_terrain_surface_height(world_x + NORMAL_SAMPLE_STEP, world_z)
+	var north_height := _sample_terrain_surface_height(world_x, world_z - NORMAL_SAMPLE_STEP)
+	var south_height := _sample_terrain_surface_height(world_x, world_z + NORMAL_SAMPLE_STEP)
+	return Vector3(left_height - right_height, 2.0, north_height - south_height).normalized()
+
 func _append_subdivided_terrain_render_top(
 	vertices: PackedVector3Array,
 	normals: PackedVector3Array,
@@ -1328,13 +1339,12 @@ func _append_subdivided_terrain_render_top(
 ) -> void:
 	var side := divisions + 1
 	var base := vertices.size()
-	var grid_normals := PackedVector3Array()
-	grid_normals.resize(side * side)
 	for sx in range(side):
 		for sz in range(side):
 			var x := float(cell_x) + float(sx) / float(divisions)
 			var z := float(cell_z) + float(sz) / float(divisions)
 			vertices.append(Vector3(x, _sample_terrain_surface_height(x, z), z))
+			normals.append(_terrain_surface_normal_at(x, z))
 			colors.append(color)
 	for sx in range(divisions):
 		for sz in range(divisions):
@@ -1350,13 +1360,7 @@ func _append_subdivided_terrain_render_top(
 			var second := -(pd - pa).cross(pc - pa)
 			if first.length_squared() < 0.0001 or second.length_squared() < 0.0001:
 				continue
-			for vertex_index in [a, c, b]:
-				grid_normals[vertex_index] = grid_normals[vertex_index] + first
-			for vertex_index in [a, d, c]:
-				grid_normals[vertex_index] = grid_normals[vertex_index] + second
 			indices.append_array(PackedInt32Array([base + a, base + c, base + b, base + a, base + d, base + c]))
-	for normal in grid_normals:
-		normals.append(normal.normalized() if normal.length_squared() > 0.000001 else Vector3.UP)
 
 func _append_subdivided_terrain_collision_top(
 	faces: PackedVector3Array,
