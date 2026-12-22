@@ -720,6 +720,11 @@ func _run_checks() -> void:
         if left_edge_normal.distance_to(right_edge_normal) > 0.0001:
             _fail("terrain lighting normals diverged across chunk boundary at edge sample %d" % edge_index, 79)
             return
+        var left_edge_color: Color = left_edge_colors[6 + edge_index]
+        var right_edge_color: Color = right_edge_colors[edge_index]
+        if left_edge_color.distance_to(right_edge_color) > 0.0001:
+            _fail("terrain vertex colours diverged across chunk boundary at edge sample %d" % edge_index, 79)
+            return
 
     for seam_sample in [0.0, 0.5, 1.0]:
         var from_left_x: float = scene.call("_sample_terrain_surface_height_in_cell", 15, -16, 1.0, seam_sample)
