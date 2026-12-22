@@ -663,6 +663,32 @@ func _run_checks() -> void:
         if side_render_vertices[side_index].distance_to(side_collision_faces[side_index]) > 0.0001:
             _fail("curved terrain side render/collision vertices diverged at index %d" % side_index, 79)
             return
+    var reverse_side_render_vertices := PackedVector3Array()
+    var reverse_side_render_normals := PackedVector3Array()
+    var reverse_side_render_colors := PackedColorArray()
+    var reverse_side_render_indices := PackedInt32Array()
+    var reverse_side_collision_faces := PackedVector3Array()
+    var reverse_side_a := Vector3(0.0, 0.0, 0.0)
+    var reverse_side_b := Vector3(0.0, 0.0, 1.0)
+    var reverse_side_c := Vector3(0.0, 1.0, 1.0)
+    var reverse_side_d := Vector3(0.0, 1.0, 0.0)
+    scene.call("_append_subdivided_terrain_side_render", reverse_side_render_vertices, reverse_side_render_normals, reverse_side_render_colors, reverse_side_render_indices, reverse_side_a, reverse_side_b, reverse_side_c, reverse_side_d, 0.0, Color.WHITE, 4)
+    scene.call("_append_subdivided_terrain_side_collision", reverse_side_collision_faces, reverse_side_a, reverse_side_b, reverse_side_c, reverse_side_d, 0.0, 4)
+    if reverse_side_render_vertices.size() != reverse_side_collision_faces.size() or reverse_side_render_indices.size() != reverse_side_collision_faces.size():
+        _fail("reverse terrain side render/collision subdivision counts do not match", 79)
+        return
+    for side_index in range(reverse_side_collision_faces.size()):
+        if reverse_side_render_vertices[side_index].distance_to(reverse_side_collision_faces[side_index]) > 0.0001:
+            _fail("reverse terrain side render/collision vertices diverged at index %d" % side_index, 79)
+            return
+    for side_triangle in range(0, reverse_side_render_indices.size(), 3):
+        var side_ia: int = reverse_side_render_indices[side_triangle]
+        var side_ib: int = reverse_side_render_indices[side_triangle + 1]
+        var side_ic: int = reverse_side_render_indices[side_triangle + 2]
+        var side_geometric_normal := (reverse_side_render_vertices[side_ib] - reverse_side_render_vertices[side_ia]).cross(reverse_side_render_vertices[side_ic] - reverse_side_render_vertices[side_ia])
+        if side_geometric_normal.length_squared() < 0.0001 or side_geometric_normal.normalized().dot(reverse_side_render_normals[side_ia]) > -0.99:
+            _fail("reverse terrain side triangle has incorrect outward winding", 79)
+            return
     print("TERRAIN_TESSELLATION_ACCEPTANCE_PASS: shared 5x5 vertices, 16 curved cells, 32 correctly wound triangles")
 
     # Independently validate a real global water mesh, not a polygon rebuilt
