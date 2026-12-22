@@ -105,6 +105,9 @@ func _run_checks() -> void:
     var near_camera_foliage_cells := 0
     var visible_tree_sides: Dictionary = {}
     var starter_tree_bases: Array = scene.get("starter_forest_tree_bases")
+    if starter_tree_bases.size() != 8:
+        _fail("starter woodland must provide four grounded trees on each river flank; found %d" % starter_tree_bases.size(), 98)
+        return
     for block_position in scene.blocks:
         var forest_cell: Vector3i = block_position
         var forest_kind := str(scene.blocks[forest_cell])
