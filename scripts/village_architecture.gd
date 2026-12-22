@@ -31,7 +31,19 @@ func _menu_terrain_height(x: float, z: float) -> float:
 	var river_center_x := 3.5 + sin((z - 3.0) * 0.075) * 3.8
 	var river_distance := absf(x - river_center_x)
 	var river_channel := (1.0 - smoothstep(3.1, 5.5, river_distance)) * 0.85
-	return rolling - valley_cut - river_channel - 0.35
+	var height := rolling - valley_cut - river_channel - 0.35
+	# Match the menu's broad civic paving bench and curved connecting lane;
+	# both this architecture and the visual terrain sample the same field.
+	var market_offset := Vector2(x, z) - Vector2(17.82, 12.15)
+	if absf(market_offset.x) <= 8.0 and absf(market_offset.y) <= 5.8:
+		return 0.055
+	var lane_start := Vector2(17.82, 17.67)
+	var lane_end := Vector2(30.93, -11.03)
+	var lane_delta := lane_end - lane_start
+	var lane_t := clampf((Vector2(x, z) - lane_start).dot(lane_delta) / lane_delta.length_squared(), 0.0, 1.0)
+	if Vector2(x, z).distance_to(lane_start + lane_delta * lane_t) <= 2.7:
+		return 0.055
+	return height
 
 func _ready() -> void:
 	_build_village()
@@ -127,12 +139,16 @@ func _build_village() -> void:
 			house.name = "%s_%02d" % [group.name, house_index + 1]
 			house.rotation.y = float(rotations[house_index])
 			house.position.y = _village_ground_offset(village, house_position)
+			var footing := house.get_node_or_null("Footprint") as MeshInstance3D
+			if footing:
+				footing.position.y = 0.10
+				footing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	# Market square sits directly on the terrain height field; the paving is
-	# one readable public space with a stall, roofed well, lamps and stone edging.
+	# The market sits in the north-east village forecourt at the same flattened
+	# ground bench sampled by TerrainArtPass and the menu road.
 	var market := Node3D.new()
 	market.name = "VillageMarketSquare"
-	market.position = Vector3(18.0, _village_ground_offset(village, Vector3(18.0, 0.0, -9.8)), -9.8)
+	market.position = Vector3(14.86, _village_ground_offset(village, Vector3(14.86, 0.0, 8.96)), 8.96)
 	village.add_child(market)
 	_box(market, Vector3.ZERO, Vector3(11.2, 0.18, 8.0), STONE_DARK)
 	_box(market, Vector3(0.0, 0.12, 0.0), Vector3(10.75, 0.10, 7.55), PATH)
@@ -170,8 +186,8 @@ func _build_village() -> void:
 	lane.name = "VillageLaneNetwork"
 	village.add_child(lane)
 	var route_points: Array[Vector3] = []
-	for step in range(25):
-		var t := float(step) / 24.0
+	for step in range(26):
+		var t := float(step) / 25.0
 		route_points.append(Vector3(14.0 + t * 11.0 + sin(t * PI) * 0.8, 0.0, 11.5 - t * 27.0))
 	for step in range(route_points.size() - 1):
 		var a: Vector3 = route_points[step]
