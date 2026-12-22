@@ -1723,13 +1723,14 @@ func _build_chunk_surface_meshes(parent: Node3D, render_groups: Dictionary) -> v
 		parent.add_child(instance)
 
 func _river_face_is_outside_bank(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> bool:
-	# Sample both horizontal endpoints and the midpoint. A one-metre voxel wall
-	# is removed as a whole whenever any part enters the global water/bank field.
+	# Retain a voxel wall whenever any part of it extends beyond the analytic
+	# shoreline. Removing the whole quad when only one corner touched the bank
+	# left triangular holes on the landward side of the ribbon.
 	var samples: Array[Vector3] = [a, b, c, d, (a + c) * 0.5]
 	for point in samples:
-		if RiverGeometrySource.signed_distance_to_water_union(point.x, point.z, float(WORLD_RADIUS)) <= RiverGeometrySource.BANK_WIDTH + 0.05:
-			return false
-	return true
+		if RiverGeometrySource.signed_distance_to_water_union(point.x, point.z, float(WORLD_RADIUS)) > RiverGeometrySource.BANK_WIDTH + 0.05:
+			return true
+	return false
 
 func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -> int:
 	var x := float(pos.x)
