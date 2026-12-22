@@ -1376,8 +1376,8 @@ func _terrain_side_edge_points(a: Vector3, b: Vector3, c: Vector3, d: Vector3, b
 	# The exposed vertical face perimeter is ordered a-b-c-d. Detect which
 	# adjacent pair is its lower edge, then pair it with the corresponding top.
 	if absf(a.y - base_y) < 0.01 and absf(b.y - base_y) < 0.01:
-		return [a, b, d, c]
-	return [a, d, b, c]
+		return [a, b, d, c, true]
+	return [a, d, b, c, false]
 
 func _append_subdivided_terrain_side_render(
 	vertices: PackedVector3Array,
@@ -1406,12 +1406,24 @@ func _append_subdivided_terrain_side_render(
 		var top1_point := top_start.lerp(top_end, t1)
 		var top0 := Vector3(top0_point.x, _sample_terrain_surface_height(top0_point.x, top0_point.z), top0_point.z)
 		var top1 := Vector3(top1_point.x, _sample_terrain_surface_height(top1_point.x, top1_point.z), top1_point.z)
-		var first := -(top1 - bottom0).cross(top0 - bottom0)
-		var second := -(bottom1 - bottom0).cross(top1 - bottom0)
+		var bottom_pair_is_ab := bool(edges[4])
+		var first: Vector3
+		var second: Vector3
+		var segment_vertices: PackedVector3Array
+		if bottom_pair_is_ab:
+			# -X and +Z faces use [a,c,b] / [a,d,c] winding.
+			first = -(top1 - bottom0).cross(bottom1 - bottom0)
+			second = -(top0 - bottom0).cross(top1 - bottom0)
+			segment_vertices = PackedVector3Array([bottom0, top1, bottom1, bottom0, top0, top1])
+		else:
+			# +X and -Z faces use the opposite perimeter pairing.
+			first = -(top1 - bottom0).cross(top0 - bottom0)
+			second = -(bottom1 - bottom0).cross(top1 - bottom0)
+			segment_vertices = PackedVector3Array([bottom0, top1, top0, bottom0, bottom1, top1])
 		if first.length_squared() < 0.0001 or second.length_squared() < 0.0001:
 			continue
 		var base := vertices.size()
-		vertices.append_array(PackedVector3Array([bottom0, top1, top0, bottom0, bottom1, top1]))
+		vertices.append_array(segment_vertices)
 		normals.append_array(PackedVector3Array([first.normalized(), first.normalized(), first.normalized(), second.normalized(), second.normalized(), second.normalized()]))
 		colors.append_array(PackedColorArray([color, color, color, color, color, color]))
 		indices.append_array(PackedInt32Array([base, base + 1, base + 2, base + 3, base + 4, base + 5]))
@@ -1439,7 +1451,10 @@ func _append_subdivided_terrain_side_collision(
 		var top1_point := top_start.lerp(top_end, t1)
 		var top0 := Vector3(top0_point.x, _sample_terrain_surface_height(top0_point.x, top0_point.z), top0_point.z)
 		var top1 := Vector3(top1_point.x, _sample_terrain_surface_height(top1_point.x, top1_point.z), top1_point.z)
-		faces.append_array(PackedVector3Array([bottom0, top1, top0, bottom0, bottom1, top1]))
+		if bool(edges[4]):
+			faces.append_array(PackedVector3Array([bottom0, top1, bottom1, bottom0, top0, top1]))
+		else:
+			faces.append_array(PackedVector3Array([bottom0, top1, top0, bottom0, bottom1, top1]))
 
 func _terrain_normal_at_corner(corner: Vector2i) -> Vector3:
 	var center_height := float(terrain_corner_heights.get(corner, 3.0))
