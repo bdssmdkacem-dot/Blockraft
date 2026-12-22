@@ -1292,6 +1292,26 @@ func _sample_terrain_surface_height(world_x: float, world_z: float) -> float:
 	var sampled := _catmull_rom_height(rows[0], rows[1], rows[2], rows[3], v)
 	return clampf(sampled, support_min, support_max)
 
+func _terrain_cell_subdivision_count(cell_x: int, cell_z: int) -> int:
+	# Spend geometry only where the shared height field actually bends. Flat
+	# spawn pads and broad plateaus stay one quad; rolling shoulders get 2x2,
+	# and sharper valley transitions retain the full 4x4 tessellation.
+	var minimum_height := INF
+	var maximum_height := -INF
+	for sx in range(3):
+		for sz in range(3):
+			var sample_x := float(cell_x) + float(sx) * 0.5
+			var sample_z := float(cell_z) + float(sz) * 0.5
+			var sample_height := _sample_terrain_surface_height(sample_x, sample_z)
+			minimum_height = minf(minimum_height, sample_height)
+			maximum_height = maxf(maximum_height, sample_height)
+	var height_span := maximum_height - minimum_height
+	if height_span < 0.025:
+		return 1
+	if height_span < 0.12:
+		return 2
+	return 4
+
 func _append_subdivided_terrain_render_top(
 	vertices: PackedVector3Array,
 	normals: PackedVector3Array,
@@ -1302,27 +1322,37 @@ func _append_subdivided_terrain_render_top(
 	color: Color,
 	divisions: int = 4
 ) -> void:
+	var side := divisions + 1
+	var base := vertices.size()
+	var grid_normals := PackedVector3Array()
+	grid_normals.resize(side * side)
+	for sx in range(side):
+		for sz in range(side):
+			var x := float(cell_x) + float(sx) / float(divisions)
+			var z := float(cell_z) + float(sz) / float(divisions)
+			vertices.append(Vector3(x, _sample_terrain_surface_height(x, z), z))
+			colors.append(color)
 	for sx in range(divisions):
 		for sz in range(divisions):
-			var x0 := float(cell_x) + float(sx) / float(divisions)
-			var x1 := float(cell_x) + float(sx + 1) / float(divisions)
-			var z0 := float(cell_z) + float(sz) / float(divisions)
-			var z1 := float(cell_z) + float(sz + 1) / float(divisions)
-			var a := Vector3(x0, _sample_terrain_surface_height(x0, z0), z0)
-			var b := Vector3(x0, _sample_terrain_surface_height(x0, z1), z1)
-			var c := Vector3(x1, _sample_terrain_surface_height(x1, z1), z1)
-			var d := Vector3(x1, _sample_terrain_surface_height(x1, z0), z0)
-			var first := -(c - a).cross(b - a)
-			var second := -(d - a).cross(c - a)
+			var a := sx * side + sz
+			var b := sx * side + sz + 1
+			var c := (sx + 1) * side + sz + 1
+			var d := (sx + 1) * side + sz
+			var pa: Vector3 = vertices[base + a]
+			var pb: Vector3 = vertices[base + b]
+			var pc: Vector3 = vertices[base + c]
+			var pd: Vector3 = vertices[base + d]
+			var first := -(pc - pa).cross(pb - pa)
+			var second := -(pd - pa).cross(pc - pa)
 			if first.length_squared() < 0.0001 or second.length_squared() < 0.0001:
 				continue
-			var base := vertices.size()
-			vertices.append_array(PackedVector3Array([a, c, b, a, d, c]))
-			var n1 := first.normalized()
-			var n2 := second.normalized()
-			normals.append_array(PackedVector3Array([n1, n1, n1, n2, n2, n2]))
-			colors.append_array(PackedColorArray([color, color, color, color, color, color]))
-			indices.append_array(PackedInt32Array([base, base + 1, base + 2, base + 3, base + 4, base + 5]))
+			for vertex_index in [a, c, b]:
+				grid_normals[vertex_index] = grid_normals[vertex_index] + first
+			for vertex_index in [a, d, c]:
+				grid_normals[vertex_index] = grid_normals[vertex_index] + second
+			indices.append_array(PackedInt32Array([base + a, base + c, base + b, base + a, base + d, base + c]))
+	for normal in grid_normals:
+		normals.append(normal.normalized() if normal.length_squared() > 0.000001 else Vector3.UP)
 
 func _append_subdivided_terrain_collision_top(
 	faces: PackedVector3Array,
@@ -1510,9 +1540,9 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		var output_group: Dictionary = {}
 		var base_index := target_vertices.size()
 		if normal.y > 0.5 and kind in TERRAIN_SURFACE_KINDS:
-			# Four-by-four Catmull-Rom tessellation follows a curved height field;
-			# its matching collision triangles are emitted from the same sampler.
-			_append_subdivided_terrain_render_top(target_vertices, target_normals, target_colors, target_indices, pos.x, pos.z, tint)
+			# Adaptive Catmull-Rom tessellation concentrates triangles on curved
+			# slopes; matching collision uses the same subdivision policy/sampler.
+			_append_subdivided_terrain_render_top(target_vertices, target_normals, target_colors, target_indices, pos.x, pos.z, tint, _terrain_cell_subdivision_count(pos.x, pos.z))
 		elif smoothed_face:
 			# A warped quad is two non-coplanar triangles. Give each triangle its
 			# own three vertices/normals so the mesh winding test and lighting stay exact.
@@ -1642,7 +1672,7 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	# bank triangles are appended from the same indexed payload as the renderer.
 	if not blocks.has(pos + Vector3i(0, 1, 0)) or str(blocks.get(pos + Vector3i(0, 1, 0), "")) == "water":
 		if smooth_surface:
-			_append_subdivided_terrain_collision_top(faces, pos.x, pos.z)
+			_append_subdivided_terrain_collision_top(faces, pos.x, pos.z, _terrain_cell_subdivision_count(pos.x, pos.z))
 		else:
 			_append_surface_aware_collision_quad(faces, Vector3(x, y + 1, z), Vector3(x, y + 1, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y + 1, z), false, y)
 		count += 1
