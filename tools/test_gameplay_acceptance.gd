@@ -715,6 +715,15 @@ func _run_checks() -> void:
         if left_edge_point.distance_to(right_edge_point) > 0.0001:
             _fail("terrain render vertices diverged across chunk boundary at edge sample %d" % edge_index, 79)
             return
+
+    for seam_sample in [0.0, 0.5, 1.0]:
+        var from_left_x: float = scene.call("_sample_terrain_surface_height_in_cell", 15, -16, 1.0, seam_sample)
+        var from_right_x: float = scene.call("_sample_terrain_surface_height_in_cell", 16, -16, 0.0, seam_sample)
+        var from_left_z: float = scene.call("_sample_terrain_surface_height_in_cell", 15, -16, seam_sample, 1.0)
+        var from_right_z: float = scene.call("_sample_terrain_surface_height_in_cell", 15, -15, seam_sample, 0.0)
+        if absf(from_left_x - from_right_x) > 0.00001 or absf(from_left_z - from_right_z) > 0.00001:
+            _fail("Catmull-Rom terrain height is discontinuous across a cell/chunk edge", 79)
+            return
     print("TERRAIN_TESSELLATION_ACCEPTANCE_PASS: shared 5x5 vertices, 16 curved cells, 32 correctly wound triangles")
 
     # Independently validate a real global water mesh, not a polygon rebuilt
