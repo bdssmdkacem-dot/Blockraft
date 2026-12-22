@@ -323,13 +323,13 @@ func _carve_bridge_corridor() -> void:
 	# through the replacement deck or its approaches.
 	var removed_blocks := 0
 	for x in range(-2, 3):
-		for z in range(-23, -11):
+		for z in range(-23, -9):
 			for y in range(3, 25):
 				var position := Vector3i(x, y, z)
 				if blocks.has(position):
 					blocks.erase(position)
 					removed_blocks += 1
-	print("BRIDGE_CLEARANCE_CARVE_PASS removed_terrain_blocks=", removed_blocks, " footprint=5x12 above_y=3")
+	print("BRIDGE_CLEARANCE_CARVE_PASS removed_terrain_blocks=", removed_blocks, " footprint=5x14 above_y=3")
 
 func _build_replacement_bridge() -> void:
 	var old_bridge := world_root.get_node_or_null("RiverBridge")
