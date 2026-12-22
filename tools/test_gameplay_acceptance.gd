@@ -707,8 +707,8 @@ func _run_checks() -> void:
     var right_edge_normals := PackedVector3Array()
     var right_edge_colors := PackedColorArray()
     var right_edge_indices := PackedInt32Array()
-    scene.call("_append_subdivided_terrain_render_top", left_edge_vertices, left_edge_normals, left_edge_colors, left_edge_indices, 15, -16, Color.WHITE, 2)
-    scene.call("_append_subdivided_terrain_render_top", right_edge_vertices, right_edge_normals, right_edge_colors, right_edge_indices, 16, -16, Color.WHITE, 2)
+    scene.call("_append_subdivided_terrain_render_top", left_edge_vertices, left_edge_normals, left_edge_colors, left_edge_indices, 15, -16, Color.WHITE, 2, "grass")
+    scene.call("_append_subdivided_terrain_render_top", right_edge_vertices, right_edge_normals, right_edge_colors, right_edge_indices, 16, -16, Color.WHITE, 2, "grass")
     for edge_index in range(3):
         var left_edge_point: Vector3 = left_edge_vertices[6 + edge_index]
         var right_edge_point: Vector3 = right_edge_vertices[edge_index]
