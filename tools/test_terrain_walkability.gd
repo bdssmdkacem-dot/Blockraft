@@ -127,7 +127,7 @@ func _run() -> void:
 	# natural slope continuity. The dedicated bridge test verifies both bank
 	# transitions and the actual deck collision across this engineered cut.
 	for bridge_x in range(-3, 4):
-		for bridge_z in range(-24, -9):
+		for bridge_z in range(-24, -8):
 			bridge_columns[Vector2i(bridge_x, bridge_z)] = true
 	for position in blocks:
 		var kind := str(blocks[position])
