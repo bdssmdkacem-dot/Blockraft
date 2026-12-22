@@ -1736,10 +1736,10 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	# Cell side faces are not allowed to recreate the old voxel shoreline wall.
 	# Only retain vertical terrain collision outside the global water/bank field.
 	if not blocks.has(pos + Vector3i(1, 0, 0)) and _river_face_is_outside_bank(Vector3(x + 1, y, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y, z + 1)):
-		_append_surface_aware_collision_quad(faces, Vector3(x + 1, y, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y, z + 1), smooth_surface, y)
+		_append_surface_aware_collision_quad(faces, Vector3(x + 1, y, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y, z + 1), smooth_surface, y, pos.x, pos.z)
 		count += 1
 	if not blocks.has(pos + Vector3i(-1, 0, 0)) and _river_face_is_outside_bank(Vector3(x, y, z), Vector3(x, y, z + 1), Vector3(x, y + 1, z + 1), Vector3(x, y + 1, z)):
-		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y, z + 1), Vector3(x, y + 1, z + 1), Vector3(x, y + 1, z), smooth_surface, y)
+		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y, z + 1), Vector3(x, y + 1, z + 1), Vector3(x, y + 1, z), smooth_surface, y, pos.x, pos.z)
 		count += 1
 	# Preserve horizontal ground collision and the river floor. The continuous
 	# bank triangles are appended from the same indexed payload as the renderer.
@@ -1753,19 +1753,19 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x + 1, y, z), Vector3(x + 1, y, z + 1), Vector3(x, y, z + 1), smooth_surface, y)
 		count += 1
 	if not blocks.has(pos + Vector3i(0, 0, 1)) and _river_face_is_outside_bank(Vector3(x, y, z + 1), Vector3(x + 1, y, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x, y + 1, z + 1)):
-		_append_surface_aware_collision_quad(faces, Vector3(x, y, z + 1), Vector3(x + 1, y, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x, y + 1, z + 1), smooth_surface, y)
+		_append_surface_aware_collision_quad(faces, Vector3(x, y, z + 1), Vector3(x + 1, y, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x, y + 1, z + 1), smooth_surface, y, pos.x, pos.z)
 		count += 1
 	if not blocks.has(pos + Vector3i(0, 0, -1)) and _river_face_is_outside_bank(Vector3(x, y, z), Vector3(x, y + 1, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y, z)):
-		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y + 1, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y, z), smooth_surface, y)
+		_append_surface_aware_collision_quad(faces, Vector3(x, y, z), Vector3(x, y + 1, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y, z), smooth_surface, y, pos.x, pos.z)
 		count += 1
 	return count
 
-func _append_surface_aware_collision_quad(faces: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3, smooth_surface: bool, base_y: float) -> void:
+func _append_surface_aware_collision_quad(faces: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3, smooth_surface: bool, base_y: float, terrain_cell_x: int = -2147483648, terrain_cell_z: int = -2147483648) -> void:
 	if smooth_surface:
 		var face_normal := (b - a).cross(c - a).normalized()
 		if absf(face_normal.y) < 0.5:
-			var cell_x := floori(minf(a.x, minf(b.x, minf(c.x, d.x))))
-			var cell_z := floori(minf(a.z, minf(b.z, minf(c.z, d.z))))
+			var cell_x := terrain_cell_x if terrain_cell_x != -2147483648 else floori(minf(a.x, minf(b.x, minf(c.x, d.x))))
+			var cell_z := terrain_cell_z if terrain_cell_z != -2147483648 else floori(minf(a.z, minf(b.z, minf(c.z, d.z))))
 			_append_subdivided_terrain_side_collision(faces, a, b, c, d, base_y, _terrain_cell_subdivision_count(cell_x, cell_z))
 			return
 		if a.y > base_y + 0.5: a = _smooth_terrain_vertex(a)
