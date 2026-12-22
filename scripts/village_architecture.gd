@@ -129,14 +129,15 @@ func _build_village() -> void:
 			var house: Node3D
 			match int(group_spec["style"]):
 				0:
-					house = _build_house(group, house_position, 3.2, 3.0, 2.45, PLASTER, ROOF_RED, house_index)
+					house = _build_house(group, house_position, 3.2, 3.0, 2.45, PLASTER, ROOF_RED, house_index, "Roof_Gable")
 				1:
-					house = _build_house(group, house_position, 3.8, 3.4, 2.8, PLASTER_PALE, ROOF_DARK, house_index)
+					house = _build_house(group, house_position, 3.8, 3.4, 2.8, PLASTER_PALE, ROOF_DARK, house_index, "Roof_Hipped")
 				2:
-					house = _build_house(group, house_position, 4.85, 3.75, 3.0, Color("#c6ad82"), Color("#56636a"), house_index)
+					house = _build_house(group, house_position, 4.85, 3.75, 3.0, Color("#c6ad82"), Color("#56636a"), house_index, "Roof_Guildhall")
 				_:
-					house = _build_house(group, house_position, 3.35, 2.82, 2.5, Color("#d9c8a5"), Color("#75443b"), house_index)
+					house = _build_house(group, house_position, 3.35, 2.82, 2.5, Color("#d9c8a5"), Color("#75443b"), house_index, "Roof_StoneCottage")
 			house.name = "%s_%02d" % [group.name, house_index + 1]
+			house.set_meta("architecture_style", int(group_spec["style"]))
 			house.rotation.y = float(rotations[house_index])
 			house.position.y = _village_ground_offset(village, house_position)
 			var footing := house.get_node_or_null("Footprint") as MeshInstance3D
@@ -220,6 +221,39 @@ func _roof_surface(parent: Node3D, node_name: String, a: Vector3, b: Vector3, c:
 	parent.add_child(instance)
 	return instance
 
+func _continuous_roof(parent: Node3D, roof_name: String, half_width: float,
+		half_depth: float, eave_y: float, ridge_y: float, roof_color_a: Color,
+		roof_color_b: Color) -> MeshInstance3D:
+	var roof := MeshInstance3D.new()
+	roof.name = roof_name
+	var vertices := PackedVector3Array([
+		Vector3(-half_width, eave_y, -half_depth), Vector3(0.0, ridge_y, -half_depth),
+		Vector3(half_width, eave_y, -half_depth), Vector3(-half_width, eave_y, half_depth),
+		Vector3(0.0, ridge_y, half_depth), Vector3(half_width, eave_y, half_depth)
+	])
+	var colors := PackedColorArray([
+		roof_color_a, roof_color_a.lightened(0.08), roof_color_b,
+		roof_color_a.darkened(0.04), roof_color_a.lightened(0.08), roof_color_b.darkened(0.04)
+	])
+	var indices := PackedInt32Array([0, 3, 1, 3, 4, 1, 1, 4, 2, 4, 5, 2, 0, 1, 2, 3, 5, 4])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	roof.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 0.91
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	roof.material_override = material
+	roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(roof)
+	return roof
+
+
 func _gable_end(parent: Node3D, node_name: String, half_width: float, base_y: float, ridge_y: float, z: float, color: Color) -> MeshInstance3D:
 	var vertices := PackedVector3Array([
 		Vector3(-half_width, base_y, z),
@@ -244,7 +278,7 @@ func _gable_end(parent: Node3D, node_name: String, half_width: float, base_y: fl
 	parent.add_child(instance)
 	return instance
 
-func _build_house(parent: Node3D, center: Vector3, width: float, depth: float, wall_height: float, wall_color: Color, roof_color: Color, variant: int) -> Node3D:
+func _build_house(parent: Node3D, center: Vector3, width: float, depth: float, wall_height: float, wall_color: Color, roof_color: Color, variant: int, roof_name: String) -> Node3D:
 	var house := Node3D.new()
 	house.position = center
 	house.name = "House_%02d" % variant
@@ -283,10 +317,8 @@ func _build_house(parent: Node3D, center: Vector3, width: float, depth: float, w
 	var eave_x := width * 0.5 + 0.34
 	var roof_front := -depth * 0.5 - 0.36
 	var roof_back := depth * 0.5 + 0.36
-	_roof_surface(house, "RoofSlope_Left", Vector3(-eave_x, eave_y, roof_front), Vector3(0.0, ridge_y, roof_front), Vector3(0.0, ridge_y, roof_back), Vector3(-eave_x, eave_y, roof_back), roof_color)
-	_roof_surface(house, "RoofSlope_Right", Vector3(0.0, ridge_y, roof_front), Vector3(eave_x, eave_y, roof_front), Vector3(eave_x, eave_y, roof_back), Vector3(0.0, ridge_y, roof_back), roof_color.darkened(0.10))
-	_gable_end(house, "FrontGable", width * 0.5, eave_y, ridge_y, roof_front + 0.025, wall_color.darkened(0.04))
-	_gable_end(house, "RearGable", width * 0.5, eave_y, ridge_y, roof_back - 0.025, wall_color.darkened(0.08))
+	_continuous_roof(house, roof_name, eave_x, (roof_back - roof_front) * 0.5,
+		eave_y, ridge_y, roof_color, roof_color.darkened(0.10))
 	_box(house, Vector3(0.0, ridge_y + 0.10, 0.0), Vector3(0.24, 0.22, depth + 0.88), ROOF_DARK)
 	var angle := atan2(rise, width * 0.5 + 0.34)
 	for z_index in range(6):
