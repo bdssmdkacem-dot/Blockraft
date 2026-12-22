@@ -285,7 +285,8 @@ func _build_house(parent: Node3D, center: Vector3, width: float, depth: float, w
 	parent.add_child(house)
 	var rise := width * 0.34
 	var front := depth * 0.5 + 0.035
-	_box(house, Vector3(0.0, 0.22, 0.0), Vector3(width + 0.38, 0.44, depth + 0.38), STONE_DARK)
+	var footprint := _box(house, Vector3(0.0, 0.22, 0.0), Vector3(width + 0.38, 0.44, depth + 0.38), STONE_DARK)
+	footprint.name = "Footprint"
 	_box(house, Vector3(0.0, wall_height * 0.5 + 0.38, 0.0), Vector3(width, wall_height, depth), wall_color)
 	_box(house, Vector3(0.0, 0.55, front), Vector3(width + 0.12, 0.16, 0.12), STONE_LIGHT)
 
