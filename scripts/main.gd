@@ -67,6 +67,7 @@ var world_generation_block_count := 0
 # Water is excluded so the river stays level instead of inheriting averaged bank heights.
 var terrain_surface_heights: Dictionary = {}
 var terrain_corner_heights: Dictionary = {}
+var terrain_surface_sample_cache: Dictionary = {}
 
 func _ready() -> void:
 	player = get_node_or_null("Player") as CharacterBody3D
@@ -1187,6 +1188,7 @@ func _rebuild_terrain_surface_cache_from_blocks() -> void:
 			_refresh_terrain_corner_height(Vector2i(x, z))
 
 func _refresh_terrain_corner_height(corner: Vector2i) -> void:
+	terrain_surface_sample_cache.clear()
 	# Preserve truly level four-cell plateaus exactly. This keeps reserved flat
 	# gameplay surfaces (including the spawn landing) stable while the wider
 	# kernel blends the surrounding natural slopes.
@@ -1268,11 +1270,21 @@ func _catmull_rom_height(a: float, b: float, c: float, d: float, t: float) -> fl
 	return 0.5 * ((2.0 * b) + (-a + c) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2 + (-a + 3.0 * b - 3.0 * c + d) * t3)
 
 func _sample_terrain_surface_height(world_x: float, world_z: float) -> float:
+	# River-bank clipping, terrain render and collision repeatedly request the
+	# same world-space samples. Cache quantized coordinates so chunk streaming
+	# pays for each Catmull-Rom evaluation once, while edits invalidate the cache.
+	var cache_key := Vector2i(roundi(world_x * 4096.0), roundi(world_z * 4096.0))
+	if terrain_surface_sample_cache.has(cache_key):
+		return float(terrain_surface_sample_cache[cache_key])
 	var cell_x := floori(world_x)
 	var cell_z := floori(world_z)
 	var u := clampf(world_x - float(cell_x), 0.0, 1.0)
 	var v := clampf(world_z - float(cell_z), 0.0, 1.0)
-	return _sample_terrain_surface_height_in_cell(cell_x, cell_z, u, v)
+	var sampled := _sample_terrain_surface_height_in_cell(cell_x, cell_z, u, v)
+	if terrain_surface_sample_cache.size() >= 200000:
+		terrain_surface_sample_cache.clear()
+	terrain_surface_sample_cache[cache_key] = sampled
+	return sampled
 
 func _sample_terrain_surface_height_in_cell(cell_x: int, cell_z: int, u: float, v: float) -> float:
 	# Clamp each Catmull-Rom segment to its own central support interval.
