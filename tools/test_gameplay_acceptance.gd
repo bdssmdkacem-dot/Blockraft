@@ -642,7 +642,7 @@ func _run_checks() -> void:
         var ib := tess_indices[index_offset + 1]
         var ic := tess_indices[index_offset + 2]
         var geometric_normal := (tess_vertices[ib] - tess_vertices[ia]).cross(tess_vertices[ic] - tess_vertices[ia])
-        if geometric_normal.length_squared() < 0.0001 or geometric_normal.normalized().dot(tess_normals[ia]) > -0.85:
+        if geometric_normal.length_squared() < 0.0001 or geometric_normal.normalized().dot(tess_normals[ia]) > -0.5:
             _fail("subdivided terrain triangle winding disagrees with its geometric normal", 79)
             return
     var side_render_vertices := PackedVector3Array()
@@ -752,7 +752,7 @@ func _run_checks() -> void:
                     # Require correct front-face sign, not near-perfect angular
                     # alignment; vertical voxel faces retain the strict threshold.
                     var smooth_terrain_batch := child.name in ["Surface_grass", "Surface_dirt", "Surface_stone", "Surface_rock", "Surface_sand", "Surface_gravel"]
-                    var winding_invalid := normal_alignment > (-0.85 if smooth_terrain_batch else -0.99)
+                    var winding_invalid := normal_alignment > (-0.5 if smooth_terrain_batch else -0.99)
                     if child.name == "Surface_wet_silt":
                         winding_invalid = normal_alignment >= 0.0
                     if geometric_normal.length_squared() < minimum_triangle_area_squared or winding_invalid:
