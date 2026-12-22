@@ -181,8 +181,24 @@ func _run_checks() -> void:
 	# island is a required visual direction, not inherently disconnected debris.
 	# Keep this manual visual gate visible until the landmark is implemented and
 	# reviewed in a fresh capture; structural CI must not imply visual acceptance.
-	if world.find_child("FloatingIsland", true, false) == null:
-		print("MENU_FLOATING_ISLAND_VISUAL_GATE_PENDING: north-star composition still requires an integrated floating island and waterfall")
+	var primary_island := world.find_child("FloatingIsland", true, false) as Node3D
+	var middle_island := world.find_child("MidFloatingIsland", true, false) as Node3D
+	var far_island := world.find_child("FarFloatingIsland", true, false) as Node3D
+	if primary_island == null or middle_island == null or far_island == null:
+		_fail("menu panorama requires three distinct floating island landmarks", 63)
+		return
+	if primary_island.find_child("SkyIslandKeep", true, false) == null:
+		_fail("main floating island is missing its fortified landmark silhouette", 63)
+		return
+	var island_waterfalls := 0
+	for island_node in [primary_island, middle_island, far_island]:
+		for child in island_node.get_children():
+			if child is MeshInstance3D and str(child.name).begins_with("IslandWaterfall_"):
+				island_waterfalls += 1
+	if island_waterfalls < 4:
+		_fail("floating island waterfalls are incomplete: expected at least four ribbons, found %d" % island_waterfalls, 63)
+		return
+	print("MENU_FLOATING_ISLAND_LANDMARK_PASS islands=3 waterfall_ribbons=", island_waterfalls)
 
 	var forests := world.find_child("Forests", true, false) as Node3D
 	var right_grove := forests.get_node_or_null("RightGrove") as Node3D if forests else null
