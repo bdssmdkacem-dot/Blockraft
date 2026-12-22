@@ -1187,7 +1187,12 @@ func _build_floating_island(node_name: String, world_position: Vector3, footprin
 				turret_cap.material_override = _material(roof, 0.9)
 				hall.add_child(turret_cap)
 		for window_x in [-0.72, 0.0, 0.72]:
-			_box(hall, Vector3(window_x, 1.62, 1.18), Vector3(0.23, 0.62, 0.06), Color("#f7cc82"), 0.0, 0.3, 0.32)
+			var window_glow := _box(hall, Vector3(window_x, 1.62, 1.18),
+				Vector3(0.23, 0.62, 0.06), Color("#f7cc82"), 0.30)
+			var window_material := window_glow.material_override as StandardMaterial3D
+			window_material.emission_enabled = true
+			window_material.emission = Color("#f7cc82")
+			window_material.emission_energy_multiplier = 0.32
 		var keep_roof := MeshInstance3D.new()
 		var keep_roof_mesh := CylinderMesh.new()
 		keep_roof_mesh.top_radius = 0.08
@@ -1212,7 +1217,12 @@ func _build_floating_island(node_name: String, world_position: Vector3, footprin
 			island.add_child(beacon)
 			_box(beacon, Vector3(0.0, 0.9, 0.0), Vector3(0.75, 1.8, 0.75), stone_light)
 			_box(beacon, Vector3(0.0, 1.9, 0.0), Vector3(0.98, 0.16, 0.98), roof)
-			_box(beacon, Vector3(0.0, 2.4, 0.0), Vector3(0.38, 0.72, 0.38), Color("#f6cc80"), 0.0, 0.24, 0.45)
+			var beacon_glow := _box(beacon, Vector3(0.0, 2.4, 0.0),
+				Vector3(0.38, 0.72, 0.38), Color("#f6cc80"), 0.24)
+			var beacon_material := beacon_glow.material_override as StandardMaterial3D
+			beacon_material.emission_enabled = true
+			beacon_material.emission = Color("#f6cc80")
+			beacon_material.emission_energy_multiplier = 0.45
 
 func _build_gatehouse_castle() -> void:
 	var root := Node3D.new()
