@@ -754,7 +754,11 @@ func _generate_world() -> void:
 	var flank_tree_count := 0
 	for side_value in [-1, 1]:
 		var side_sign: int = int(side_value)
-		for target_z_value in [-20, -26, -32]:
+		# Four staggered, grounded rows per bank form a readable grove frame.
+		# The outer row stays inside the camera-visible basin and outside the
+		# bridge approach corridor; candidate selection still follows final
+		# relaxed terrain and the shared river clearance function.
+		for target_z_value in [-20, -26, -32, -38]:
 			var target_z: int = int(target_z_value)
 			var best_position := Vector2i.ZERO
 			var best_height := 0
@@ -762,7 +766,7 @@ func _generate_world() -> void:
 			var found_candidate := false
 			for candidate_x_offset in range(9, 17):
 				var candidate_x: int = side_sign * candidate_x_offset
-				for candidate_z in range(-36, -17):
+				for candidate_z in range(-40, -19):
 					var candidate_key := Vector2i(candidate_x, candidate_z)
 					if not heights.has(candidate_key):
 						continue
@@ -814,7 +818,7 @@ func _generate_world() -> void:
 				_make_tree(best_position.x, best_height + 1, best_position.y, rng)
 			starter_forest_tree_bases.append(tree_base)
 			flank_tree_count += 1
-	print("STARTER_FOREST_FLANKS trees_placed=", flank_tree_count, " expected=6 bases=", starter_forest_tree_bases)
+	print("STARTER_FOREST_FLANKS trees_placed=", flank_tree_count, " expected=8 bases=", starter_forest_tree_bases)
 	_prune_disconnected_foliage()
 
 	# Guarantee one discoverable chest in the generated overworld. The
@@ -873,8 +877,8 @@ func _make_tree(x: int, y: int, z: int, rng: RandomNumberGenerator = null) -> vo
 	# bridge view. A weighted mix of narrow and broad crowns creates visible
 	# size variation while preserving a connected foliage core.
 	var canopy_y := y + trunk - 1
-	var radius := 1 if r.randf() < 0.68 else 2
-	var crown_height := r.randi_range(2, 4)
+	var radius := 1 if r.randf() < 0.56 else 2
+	var crown_height := r.randi_range(3, 5)
 	var crown_shape := r.randf()
 	for dy in range(-1, crown_height + 1):
 		var vertical_t := (float(dy) + 0.5) / float(crown_height + 1)
