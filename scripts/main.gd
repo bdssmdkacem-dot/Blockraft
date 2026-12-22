@@ -1327,6 +1327,17 @@ func _terrain_surface_normal_at(world_x: float, world_z: float) -> Vector3:
 	var south_height := _sample_terrain_surface_height(world_x, world_z + NORMAL_SAMPLE_STEP)
 	return Vector3(left_height - right_height, 2.0, north_height - south_height).normalized()
 
+func _terrain_top_vertex_color(world_x: float, world_z: float, kind: String, fallback: Color) -> Color:
+	if kind != "grass":
+		return fallback
+	# Evaluate the meadow palette continuously in world space. Per-block colour
+	# noise created large square patches that read as cracks/facets from above.
+	var broad_biome := 0.5 + 0.5 * sin(world_x * 0.071 + cos(world_z * 0.053) * 1.7)
+	var fine_biome := 0.5 + 0.5 * cos((world_x + world_z) * 0.19 + (world_x - world_z) * 0.11)
+	var variation := 0.97 + (0.5 + 0.5 * sin(world_x * 0.13 + world_z * 0.09)) * 0.06
+	var meadow := Color("#4a8840").lerp(Color("#a0c45a"), clampf(broad_biome * 0.62 + fine_biome * 0.38, 0.0, 1.0))
+	return meadow * variation * 1.07
+
 func _append_subdivided_terrain_render_top(
 	vertices: PackedVector3Array,
 	normals: PackedVector3Array,
@@ -1335,7 +1346,8 @@ func _append_subdivided_terrain_render_top(
 	cell_x: int,
 	cell_z: int,
 	color: Color,
-	divisions: int = 4
+	divisions: int = 4,
+	surface_kind: String = ""
 ) -> void:
 	var side := divisions + 1
 	var base := vertices.size()
@@ -1345,7 +1357,7 @@ func _append_subdivided_terrain_render_top(
 			var z := float(cell_z) + float(sz) / float(divisions)
 			vertices.append(Vector3(x, _sample_terrain_surface_height(x, z), z))
 			normals.append(_terrain_surface_normal_at(x, z))
-			colors.append(color)
+			colors.append(_terrain_top_vertex_color(x, z, surface_kind, color))
 	for sx in range(divisions):
 		for sz in range(divisions):
 			var a := sx * side + sz
@@ -1634,7 +1646,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		if normal.y > 0.5 and kind in TERRAIN_SURFACE_KINDS:
 			# Adaptive Catmull-Rom tessellation concentrates triangles on curved
 			# slopes; matching collision uses the same subdivision policy/sampler.
-			_append_subdivided_terrain_render_top(target_vertices, target_normals, target_colors, target_indices, pos.x, pos.z, tint, _terrain_cell_subdivision_count(pos.x, pos.z))
+			_append_subdivided_terrain_render_top(target_vertices, target_normals, target_colors, target_indices, pos.x, pos.z, tint, _terrain_cell_subdivision_count(pos.x, pos.z), kind)
 		elif smooth_surface and absf(normal.y) < 0.5:
 			# Subdivide exposed retaining faces along the same curved top edge as
 			# the terrain mesh; an unsplit vertical quad leaves visible dark cracks.
