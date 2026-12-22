@@ -1081,65 +1081,138 @@ func _add_menu_grove_tree(parent: Node3D, tree_index: int, tree_position: Vector
 		tree.add_child(canopy)
 
 func _build_floating_islands() -> void:
-	var waterfall_material := _material(Color("#72cce0"), 0.22)
+	var waterfall_material := _material(Color("#72cce0"), 0.24)
 	waterfall_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	waterfall_material.albedo_color.a = 0.72
+	waterfall_material.albedo_color.a = 0.74
 	waterfall_material.emission_enabled = true
 	waterfall_material.emission = Color("#2b91b4")
-	waterfall_material.emission_energy_multiplier = 0.28
+	waterfall_material.emission_energy_multiplier = 0.24
+	var trunk_material := _material(MAT_WOOD, 0.98)
+	var canopy_materials := [
+		_material(MAT_LEAF_DARK, 0.98),
+		_material(MAT_LEAF, 0.98),
+		_material(MAT_LEAF_LIGHT, 0.98)
+	]
+
+	# These islands now occupy the open right-hand skyline instead of hiding
+	# behind the keep. Each uses a broad grass crown, a tapered faceted rock
+	# belly, layered ledges, vegetation and a distinct landmark silhouette.
+	_build_floating_island("FloatingIsland", Vector3(42.0, 18.0, -23.0),
+		Vector2(9.6, 7.6), 5.8, waterfall_material, true, trunk_material, canopy_materials)
+	_build_floating_island("MidFloatingIsland", Vector3(51.0, 23.5, -34.0),
+		Vector2(7.0, 5.5), 4.8, waterfall_material, false, trunk_material, canopy_materials)
+	_build_floating_island("FarFloatingIsland", Vector3(45.0, 28.0, -45.0),
+		Vector2(5.1, 4.0), 3.9, waterfall_material, false, trunk_material, canopy_materials)
+
+
+func _build_floating_island(node_name: String, world_position: Vector3, footprint: Vector2,
+		rock_depth: float, waterfall_material: Material, showcase: bool,
+		trunk_material: Material, canopy_materials: Array) -> void:
 	var island := Node3D.new()
-	island.name = "FloatingIsland"
-	island.position = Vector3(22, 14, -18)
+	island.name = node_name
+	island.position = world_position
 	add_child(island)
-	_box(island, Vector3(0, 0, 0), Vector3(6, 1.5, 5), MAT_STONE)
-	_box(island, Vector3(0, 1.0, 0), Vector3(5.5, 0.4, 4.5), MAT_GRASS)
+
+	var stone := Color("#68736f")
+	var stone_light := Color("#89928a")
+	var stone_dark := Color("#4d5b57")
+	var roof := Color("#934d3d")
+	var grass := Color("#4c8747")
+	var half_width := footprint.x * 0.5
+	var half_depth := footprint.y * 0.5
+
+	# A coherent top deck and grass cap provide a stable planting surface.
+	_box(island, Vector3(0.0, -0.20, 0.0), Vector3(footprint.x, 0.78, footprint.y), stone)
+	_box(island, Vector3(0.0, 0.30, 0.0), Vector3(footprint.x - 0.42, 0.28, footprint.y - 0.42), grass)
+
+	# Low-poly tapered underside, deliberately eight-sided so it reads as
+	# carved floating rock rather than a smooth primitive cone.
 	var underside := MeshInstance3D.new()
-	var underside_mesh := CylinderMesh.new()
-	underside_mesh.top_radius = 2.15
-	underside_mesh.bottom_radius = 0.18
-	underside_mesh.height = 3.8
-	underside_mesh.radial_segments = 7
-	underside.mesh = underside_mesh
-	underside.position = Vector3(0.0, -2.45, 0.0)
-	underside.material_override = _material(MAT_STONE_LIGHT)
+	underside.name = "FacetedRockUnderside"
+	var rock_mesh := CylinderMesh.new()
+	rock_mesh.top_radius = maxf(half_width, half_depth) * 0.94
+	rock_mesh.bottom_radius = 0.16
+	rock_mesh.height = rock_depth
+	rock_mesh.radial_segments = 8
+	rock_mesh.rings = 3
+	underside.mesh = rock_mesh
+	underside.position = Vector3(0.0, -rock_depth * 0.5 - 0.18, 0.0)
+	underside.material_override = _material(stone, 0.96)
 	island.add_child(underside)
-	var falls := _box(island, Vector3(-1.85, -4.4, 1.1), Vector3(0.22, 8.0, 0.18), Color("#72cce0"), 0.2)
-	falls.name = "IslandWaterfall"
-	falls.material_override = waterfall_material
-	var mid := Node3D.new()
-	mid.name = "MidFloatingIsland"
-	mid.position = Vector3(28, 18, -28)
-	add_child(mid)
-	_box(mid, Vector3(0, 0, 0), Vector3(4, 1.2, 3.5), MAT_STONE)
-	_box(mid, Vector3(0, 0.8, 0), Vector3(3.5, 0.3, 3), MAT_GRASS)
-	var mid_underside := MeshInstance3D.new()
-	var mid_mesh := CylinderMesh.new()
-	mid_mesh.top_radius = 1.55
-	mid_mesh.bottom_radius = 0.12
-	mid_mesh.height = 3.0
-	mid_mesh.radial_segments = 6
-	mid_underside.mesh = mid_mesh
-	mid_underside.position.y = -2.0
-	mid_underside.material_override = _material(MAT_STONE_LIGHT)
-	mid.add_child(mid_underside)
-	var mid_fall := _box(mid, Vector3(0.9, -3.3, 0.4), Vector3(0.14, 6.0, 0.14), Color("#72cce0"), 0.2)
-	mid_fall.material_override = waterfall_material
-	var far := Node3D.new()
-	far.name = "FarFloatingIsland"
-	far.position = Vector3(18, 22, -32)
-	add_child(far)
-	_box(far, Vector3(0, 0, 0), Vector3(3, 1, 2.5), MAT_STONE)
-	_box(far, Vector3(0, 0.7, 0), Vector3(2.5, 0.25, 2), MAT_GRASS)
-	var far_underside := MeshInstance3D.new()
-	var far_mesh := CylinderMesh.new()
-	far_mesh.top_radius = 1.15
-	far_mesh.bottom_radius = 0.08
-	far_mesh.height = 2.4
-	far_mesh.radial_segments = 6
-	far_underside.mesh = far_mesh
-	far_underside.position.y = -1.65
-	far_underside.material_override = _material(MAT_STONE_LIGHT)
-	far.add_child(far_underside)
+
+	# Broken strata around the rim create a stepped silhouette and catch
+	# directional light without adding hundreds of tiny mesh nodes.
+	for segment in range(8):
+		var angle := TAU * float(segment) / 8.0
+		var radial_x := cos(angle) * half_width * 0.43
+		var radial_z := sin(angle) * half_depth * 0.43
+		var ledge := _box(island, Vector3(radial_x, -0.38, radial_z),
+			Vector3(footprint.x * 0.30, 0.48, footprint.y * 0.22),
+			stone_light if segment % 3 == 0 else stone_dark)
+		ledge.rotation.y = angle
+		ledge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+	# Two separated water ribbons give the island a readable vertical waterfall
+	# and avoid the old single needle-thin blue line.
+	var fall_height := rock_depth + 5.8
+	for fall_index in range(2 if showcase else 1):
+		var fall_x := -half_width * 0.42 + float(fall_index) * 0.34
+		var fall := _box(island,
+			Vector3(fall_x, -rock_depth * 0.5 - fall_height * 0.46, half_depth * 0.28),
+			Vector3(0.22 if showcase else 0.16, fall_height, 0.12),
+			Color("#72cce0"), 0.18)
+		fall.name = "IslandWaterfall_%02d" % fall_index
+		fall.material_override = waterfall_material
+
+	if showcase:
+		# A compact fortified hall and corner turrets give the largest island
+		# a memorable silhouette at menu scale, distinct from the valley keep.
+		var hall := Node3D.new()
+		hall.name = "SkyIslandKeep"
+		hall.position = Vector3(0.0, 0.46, -0.15)
+		island.add_child(hall)
+		_box(hall, Vector3(0.0, 1.45, 0.0), Vector3(2.65, 2.75, 2.30), Color("#78847d"))
+		_box(hall, Vector3(0.0, 2.88, 0.0), Vector3(2.92, 0.18, 2.56), stone_light)
+		for sx in [-1.42, 1.42]:
+			for sz in [-1.22, 1.22]:
+				_box(hall, Vector3(sx, 2.05, sz), Vector3(0.52, 3.9, 0.52), stone_light)
+				var turret_cap := MeshInstance3D.new()
+				var cap_mesh := CylinderMesh.new()
+				cap_mesh.top_radius = 0.04
+				cap_mesh.bottom_radius = 0.43
+				cap_mesh.height = 0.88
+				cap_mesh.radial_segments = 4
+				turret_cap.mesh = cap_mesh
+				turret_cap.position = Vector3(sx, 4.35, sz)
+				turret_cap.material_override = _material(roof, 0.9)
+				hall.add_child(turret_cap)
+		for window_x in [-0.72, 0.0, 0.72]:
+			_box(hall, Vector3(window_x, 1.62, 1.18), Vector3(0.23, 0.62, 0.06), Color("#f7cc82"), 0.0, 0.3, 0.32)
+		var keep_roof := MeshInstance3D.new()
+		var keep_roof_mesh := CylinderMesh.new()
+		keep_roof_mesh.top_radius = 0.08
+		keep_roof_mesh.bottom_radius = 1.65
+		keep_roof_mesh.height = 1.55
+		keep_roof_mesh.radial_segments = 4
+		keep_roof.mesh = keep_roof_mesh
+		keep_roof.position = Vector3(0.0, 4.08, 0.0)
+		keep_roof.material_override = _material(roof, 0.9)
+		hall.add_child(keep_roof)
+
+		_add_menu_grove_tree(island, 90, Vector3(-3.35, 0.44, 1.75), 0.62, trunk_material, canopy_materials)
+		_add_menu_grove_tree(island, 91, Vector3(3.30, 0.44, 1.75), 0.58, trunk_material, canopy_materials)
+	else:
+		# Smaller islands retain a single distinct silhouette: one pine-like
+		# canopy or a stone beacon, rather than repeated miniature castles.
+		if footprint.x > 6.0:
+			_add_menu_grove_tree(island, 92, Vector3(-1.8, 0.44, 0.9), 0.66, trunk_material, canopy_materials)
+			var beacon := Node3D.new()
+			beacon.name = "SkyBeacon"
+			beacon.position = Vector3(1.65, 0.44, -0.55)
+			island.add_child(beacon)
+			_box(beacon, Vector3(0.0, 0.9, 0.0), Vector3(0.75, 1.8, 0.75), stone_light)
+			_box(beacon, Vector3(0.0, 1.9, 0.0), Vector3(0.98, 0.16, 0.98), roof)
+			_box(beacon, Vector3(0.0, 2.4, 0.0), Vector3(0.38, 0.72, 0.38), Color("#f6cc80"), 0.0, 0.24, 0.45)
 
 func _build_gatehouse_castle() -> void:
 	var root := Node3D.new()
