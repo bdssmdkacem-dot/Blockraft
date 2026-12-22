@@ -733,7 +733,8 @@ func _run_checks() -> void:
                     # vertex normals while their geometric normals are tilted.
                     # Require correct front-face sign, not near-perfect angular
                     # alignment; vertical voxel faces retain the strict threshold.
-                    var winding_invalid := normal_alignment > (-0.85 if child.name == "Surface_dirt" else -0.99)
+                    var smooth_terrain_batch := child.name in ["Surface_grass", "Surface_dirt", "Surface_stone", "Surface_rock", "Surface_sand", "Surface_gravel"]
+                    var winding_invalid := normal_alignment > (-0.85 if smooth_terrain_batch else -0.99)
                     if child.name == "Surface_wet_silt":
                         winding_invalid = normal_alignment >= 0.0
                     if geometric_normal.length_squared() < minimum_triangle_area_squared or winding_invalid:
