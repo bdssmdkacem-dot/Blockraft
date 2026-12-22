@@ -90,10 +90,10 @@ func _spawn_plants() -> void:
 		var z := _rng.randi_range(-52, 52)
 		if abs(x) < 3 and abs(z) < 3:
 			continue
-		# Preserve the opening camera corridor to the river crossing. Tiny
-		# distant plant silhouettes here were visually detached from the ridge.
+		# Keep only the player/bridge centreline open. The former 28-column
+		# exclusion removed vegetation from nearly the entire visible valley;
+		# the gameplay acceptance camera protects this narrower corridor.
 		if z < -6 and z > -42 and abs(x) < 8:
-			continue
 			continue
 		var sy := _surface_y(x, z)
 		# Keep decorative flora inside the readable playable landscape. Plants
