@@ -1211,6 +1211,64 @@ func _rebuild_terrain_surface_cache_from_blocks() -> void:
 		for z in range(-WORLD_RADIUS - 1, WORLD_RADIUS + 2):
 			_refresh_terrain_corner_height(Vector2i(x, z))
 
+func _refresh_terrain_corner_support(corner: Vector2i) -> bool:
+	# A smooth corner must lie inside every adjacent solid terrain column.
+	# Their common vertical interval is [max(column_base), min(column_top)].
+	# If the interval is empty (a real cliff), leave neighbouring cells as
+	# voxel tops with explicit retaining faces rather than forcing overlap.
+	var support_floor := -INF
+	var support_ceiling := INF
+	var found := false
+	for column in [
+		corner + Vector2i(-1, -1),
+		corner + Vector2i(0, -1),
+		corner + Vector2i(-1, 0),
+		corner
+	]:
+		if not terrain_surface_heights.has(column):
+			continue
+		var column_top := float(terrain_surface_heights[column])
+		support_floor = maxf(support_floor, column_top - 1.0)
+		support_ceiling = minf(support_ceiling, column_top)
+		found = true
+	if not found or support_floor > support_ceiling + 0.001:
+		terrain_support_floor_heights.erase(corner)
+		terrain_support_ceiling_heights.erase(corner)
+		terrain_corner_heights.erase(corner)
+		return false
+	terrain_support_floor_heights[corner] = support_floor
+	terrain_support_ceiling_heights[corner] = support_ceiling
+	return true
+
+func _terrain_cell_can_smooth(cell_x: int, cell_z: int) -> bool:
+	# All four shared corners must have a non-empty support interval.
+	for corner in [
+		Vector2i(cell_x, cell_z),
+		Vector2i(cell_x + 1, cell_z),
+		Vector2i(cell_x, cell_z + 1),
+		Vector2i(cell_x + 1, cell_z + 1)
+	]:
+		if not terrain_corner_heights.has(corner):
+			return false
+	return true
+
+func _terrain_support_envelope_in_cell(cell_x: int, cell_z: int, u: float, v: float) -> Vector2:
+	var c00 := Vector2i(cell_x, cell_z)
+	var c10 := Vector2i(cell_x + 1, cell_z)
+	var c01 := Vector2i(cell_x, cell_z + 1)
+	var c11 := Vector2i(cell_x + 1, cell_z + 1)
+	var floor_00 := float(terrain_support_floor_heights.get(c00, MIN_Y))
+	var floor_10 := float(terrain_support_floor_heights.get(c10, MIN_Y))
+	var floor_01 := float(terrain_support_floor_heights.get(c01, MIN_Y))
+	var floor_11 := float(terrain_support_floor_heights.get(c11, MIN_Y))
+	var ceil_00 := float(terrain_support_ceiling_heights.get(c00, MIN_Y))
+	var ceil_10 := float(terrain_support_ceiling_heights.get(c10, MIN_Y))
+	var ceil_01 := float(terrain_support_ceiling_heights.get(c01, MIN_Y))
+	var ceil_11 := float(terrain_support_ceiling_heights.get(c11, MIN_Y))
+	var support_floor := lerpf(lerpf(floor_00, floor_10, u), lerpf(floor_01, floor_11, u), v)
+	var support_ceiling := lerpf(lerpf(ceil_00, ceil_10, u), lerpf(ceil_01, ceil_11, u), v)
+	return Vector2(support_floor, support_ceiling)
+
 func _refresh_terrain_corner_height(corner: Vector2i) -> void:
 	terrain_surface_sample_cache.clear()
 	if not _refresh_terrain_corner_support(corner):
