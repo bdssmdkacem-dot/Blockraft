@@ -67,6 +67,10 @@ var world_generation_block_count := 0
 # Water is excluded so the river stays level instead of inheriting averaged bank heights.
 var terrain_surface_heights: Dictionary = {}
 var terrain_corner_heights: Dictionary = {}
+# Shared support envelope keeps curved render/collision surfaces inside the
+# actual top terrain voxel; cells at cliffs retain deliberate block retaining walls.
+var terrain_support_floor_heights: Dictionary = {}
+var terrain_support_ceiling_heights: Dictionary = {}
 var terrain_surface_sample_cache: Dictionary = {}
 # Vertical voxel faces are checked once for collision and again for rendering.
 # Cache their analytic river-bank classification by integer world-space face centre.
@@ -1192,6 +1196,8 @@ func _load_chunk(ck: Vector2i) -> void:
 func _rebuild_terrain_surface_cache_from_blocks() -> void:
 	terrain_surface_heights.clear()
 	terrain_corner_heights.clear()
+	terrain_support_floor_heights.clear()
+	terrain_support_ceiling_heights.clear()
 	for position_variant in blocks:
 		var position: Vector3i = position_variant
 		var surface_kind := str(blocks[position])
@@ -1207,6 +1213,8 @@ func _rebuild_terrain_surface_cache_from_blocks() -> void:
 
 func _refresh_terrain_corner_height(corner: Vector2i) -> void:
 	terrain_surface_sample_cache.clear()
+	if not _refresh_terrain_corner_support(corner):
+		return
 	# Preserve truly level four-cell plateaus exactly. This keeps reserved flat
 	# gameplay surfaces (including the spawn landing) stable while the wider
 	# kernel blends the surrounding natural slopes.
@@ -1258,6 +1266,8 @@ func _refresh_terrain_corner_height(corner: Vector2i) -> void:
 		# just below the water so the water surface owns the visible boundary.
 		if touches_water:
 			blended_height = minf(blended_height, 2.84)
+		var support := _terrain_support_envelope_in_cell(corner.x, corner.y, 0.0, 0.0)
+		blended_height = clampf(blended_height, support.x, support.y)
 		terrain_corner_heights[corner] = blended_height
 	else:
 		terrain_corner_heights.erase(corner)
@@ -1305,6 +1315,10 @@ func _sample_terrain_surface_height(world_x: float, world_z: float) -> float:
 	return sampled
 
 func _sample_terrain_surface_height_in_cell(cell_x: int, cell_z: int, u: float, v: float) -> float:
+	# A cell beside a multi-block cliff has no common support envelope. Keep
+	# its real voxel top and let the exposed side wall form the retaining face.
+	if not _terrain_cell_can_smooth(cell_x, cell_z):
+		return float(terrain_surface_heights.get(Vector2i(cell_x, cell_z), 2.84))
 	# Clamp each Catmull-Rom segment to its own central support interval.
 	# Clamping to the full 4x4 neighbourhood made adjacent cells use different
 	# extrema at their shared edge, producing tiny height discontinuities and
@@ -1320,7 +1334,9 @@ func _sample_terrain_surface_height_in_cell(cell_x: int, cell_z: int, u: float, 
 		var row_value := _catmull_rom_height(samples[0], samples[1], samples[2], samples[3], u)
 		rows[row] = clampf(row_value, minf(samples[1], samples[2]), maxf(samples[1], samples[2]))
 	var sampled := _catmull_rom_height(rows[0], rows[1], rows[2], rows[3], v)
-	return clampf(sampled, minf(rows[1], rows[2]), maxf(rows[1], rows[2]))
+	var bounded_sample := clampf(sampled, minf(rows[1], rows[2]), maxf(rows[1], rows[2]))
+	var support := _terrain_support_envelope_in_cell(cell_x, cell_z, u, v)
+	return clampf(bounded_sample, support.x, support.y)
 
 func _terrain_cell_subdivision_count(_cell_x: int, _cell_z: int) -> int:
 	# A uniform 2x2 lattice is intentional: it preserves a curved Catmull-Rom
@@ -1565,7 +1581,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 	if kind == "water":
 		return
 	var terrain_column := Vector2i(pos.x, pos.z)
-	var smooth_surface := kind in TERRAIN_SURFACE_KINDS and terrain_surface_heights.has(terrain_column) and is_equal_approx(float(terrain_surface_heights[terrain_column]), y + 1.0)
+	var smooth_surface := kind in TERRAIN_SURFACE_KINDS and terrain_surface_heights.has(terrain_column) and is_equal_approx(float(terrain_surface_heights[terrain_column]), y + 1.0) and _terrain_cell_can_smooth(pos.x, pos.z)
 	var faces := [
 		[Vector3i(1, 0, 0), Vector3(x + 1, y, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y, z + 1), Vector3.RIGHT],
 		[Vector3i(-1, 0, 0), Vector3(x, y, z), Vector3(x, y, z + 1), Vector3(x, y + 1, z + 1), Vector3(x, y + 1, z), Vector3.LEFT],
@@ -1661,7 +1677,7 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		var target_indices: PackedInt32Array = indices
 		var output_group: Dictionary = {}
 		var base_index := target_vertices.size()
-		if normal.y > 0.5 and kind in TERRAIN_SURFACE_KINDS:
+		if smooth_surface and normal.y > 0.5 and kind in TERRAIN_SURFACE_KINDS:
 			# Adaptive Catmull-Rom tessellation concentrates triangles on curved
 			# slopes; matching collision uses the same subdivision policy/sampler.
 			_append_subdivided_terrain_render_top(target_vertices, target_normals, target_colors, target_indices, pos.x, pos.z, tint, _terrain_cell_subdivision_count(pos.x, pos.z), kind)
@@ -1807,7 +1823,7 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	var count := 0
 	var kind := str(blocks.get(pos, ""))
 	var terrain_column := Vector2i(pos.x, pos.z)
-	var smooth_surface := kind in TERRAIN_SURFACE_KINDS and terrain_surface_heights.has(terrain_column) and is_equal_approx(float(terrain_surface_heights[terrain_column]), y + 1.0)
+	var smooth_surface := kind in TERRAIN_SURFACE_KINDS and terrain_surface_heights.has(terrain_column) and is_equal_approx(float(terrain_surface_heights[terrain_column]), y + 1.0) and _terrain_cell_can_smooth(pos.x, pos.z)
 
 	# Cell side faces are not allowed to recreate the old voxel shoreline wall.
 	# Only retain vertical terrain collision outside the global water/bank field.
