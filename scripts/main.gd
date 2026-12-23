@@ -336,7 +336,20 @@ func _carve_bridge_corridor() -> void:
 				if blocks.has(position):
 					blocks.erase(position)
 					removed_blocks += 1
-	print("BRIDGE_CLEARANCE_CARVE_PASS removed_terrain_blocks=", removed_blocks, " footprint=5x16 including far landing above_y=3")
+	# Rebuild the final far-bank row at deck height. Carving its upper blocks
+	# without replacing the support left a two-block depression between the
+	# approach and the natural bank; this compact supported landing is the
+	# transition surface the real three-lane traversal uses.
+	var landing_z := -8
+	for x in range(-2, 3):
+		for y in range(MIN_Y, 3):
+			var support_position := Vector3i(x, y, landing_z)
+			if str(blocks.get(support_position, "")) == "water":
+				continue
+			if not blocks.has(support_position):
+				blocks[support_position] = "dirt"
+		blocks[Vector3i(x, 3, landing_z)] = "grass"
+	print("BRIDGE_CLEARANCE_CARVE_PASS removed_terrain_blocks=", removed_blocks, " footprint=5x16 with supported far landing at y=4")
 
 func _build_replacement_bridge() -> void:
 	var old_bridge := world_root.get_node_or_null("RiverBridge")
