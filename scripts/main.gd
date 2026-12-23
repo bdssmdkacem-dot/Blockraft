@@ -356,6 +356,18 @@ func _carve_bridge_corridor() -> void:
 				elif not blocks.has(support_position):
 					blocks[support_position] = "dirt"
 			blocks[Vector3i(x, target_block_y, landing_z)] = "grass"
+	# The west shoulder of the natural bank is one block lower than the
+	# central landing. Add a single y=4 shoulder block at x=-4 so the ramp
+	# feathers into the existing valley without a two-block lateral step.
+	for y in range(5, SPAWN_CLEAR_MAX_Y + 1):
+		blocks.erase(Vector3i(-4, y, -7))
+	for y in range(MIN_Y, 4):
+		var shoulder_support := Vector3i(-4, y, -7)
+		if str(blocks.get(shoulder_support, "")) == "water":
+			blocks[shoulder_support] = "dirt"
+		elif not blocks.has(shoulder_support):
+			blocks[shoulder_support] = "dirt"
+	blocks[Vector3i(-4, 4, -7)] = "grass"
 	print("BRIDGE_CLEARANCE_CARVE_PASS removed_terrain_blocks=", removed_blocks, " supported far transition width=7 rows=-8/-7 top_block=4/5")
 
 func _build_replacement_bridge() -> void:
