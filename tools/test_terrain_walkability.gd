@@ -122,26 +122,36 @@ func _run() -> void:
 	# inverted retaining wall: the rendered top crosses the wall's lower edge.
 	var terrain_surface_heights: Dictionary = game.get("terrain_surface_heights")
 	var invalid_below_support := 0
+	var invalid_above_support := 0
 	var maximum_support_penetration := 0.0
+	var maximum_support_overhang := 0.0
 	var first_invalid_column := Vector2i.ZERO
 	for column_variant in terrain_surface_heights:
 		var column: Vector2i = column_variant
 		var top_height := float(terrain_surface_heights[column])
 		var support_base_y := top_height - 1.0
+		# Sample strictly inside this column. Integer boundaries belong to the
+		# neighbouring voxel column and are validated by shared-edge tests.
 		for sample_x in range(3):
 			for sample_z in range(3):
-				var sample_world_x := float(column.x) + float(sample_x) * 0.5
-				var sample_world_z := float(column.y) + float(sample_z) * 0.5
+				var sample_world_x := float(column.x) + 0.25 + float(sample_x) * 0.25
+				var sample_world_z := float(column.y) + 0.25 + float(sample_z) * 0.25
 				var sampled_height := float(game.call("_sample_terrain_surface_height", sample_world_x, sample_world_z))
 				var penetration := support_base_y - sampled_height
+				var overhang := sampled_height - top_height
 				if penetration > 0.02:
 					invalid_below_support += 1
 					if penetration > maximum_support_penetration:
 						maximum_support_penetration = penetration
 						first_invalid_column = column
+				if overhang > 0.02:
+					invalid_above_support += 1
+					maximum_support_overhang = maxf(maximum_support_overhang, overhang)
 	print("TERRAIN_SUPPORT_SURFACE_AUDIT columns=", terrain_surface_heights.size(),
-		" invalid_samples=", invalid_below_support,
+		" below_support=", invalid_below_support,
+		" above_support=", invalid_above_support,
 		" max_penetration=", snappedf(maximum_support_penetration, 0.001),
+		" max_overhang=", snappedf(maximum_support_overhang, 0.001),
 		" first_column=", first_invalid_column)
 	# Inspect the actual indexed ArrayMesh payloads before failing the support
 	# check. This catches reversed winding, mismatched normals and degenerate
@@ -190,8 +200,8 @@ func _run() -> void:
 		" reversed_winding=", mesh_bad_winding,
 		" weak_normal_alignment=", mesh_bad_alignment,
 		" degenerate=", mesh_degenerate)
-	if invalid_below_support > 0:
-		_fail("Smoothed terrain surface crosses below the solid support base in %d samples; max penetration %.3f at %s" % [invalid_below_support, maximum_support_penetration, first_invalid_column])
+	if invalid_below_support > 0 or invalid_above_support > 0:
+		_fail("Smoothed terrain surface leaves its supporting voxel envelope: below=%d above=%d max_penetration=%.3f max_overhang=%.3f at %s" % [invalid_below_support, invalid_above_support, maximum_support_penetration, maximum_support_overhang, first_invalid_column])
 		return
 
 	var surface_heights: Dictionary = {}
