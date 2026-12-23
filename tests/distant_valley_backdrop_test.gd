@@ -41,6 +41,21 @@ func _validate_backdrop(backdrop: Node3D) -> int:
 		push_error("Distant backdrop geometry is too small to cover the horizon: vertices=%d indices=%d" % [vertices.size(), indices.size()])
 		return 3
 
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	if normals.size() != vertices.size():
+		push_error("Distant backdrop normals do not match its duplicated quad vertices")
+		return 10
+	var sloped_normal_count := 0
+	for normal in normals:
+		if absf(normal.length() - 1.0) > 0.02:
+			push_error("Distant backdrop contains a non-unit surface normal")
+			return 11
+		if normal.y < 0.999:
+			sloped_normal_count += 1
+	if sloped_normal_count < 100:
+		push_error("Distant hills still use flat upward normals instead of their generated relief")
+		return 12
+
 	var bounds := mesh.get_aabb()
 	if bounds.position.x > -256.0 or bounds.position.z > -256.0 or bounds.end.x < 256.0 or bounds.end.z < 256.0:
 		push_error("Distant backdrop does not cover the required 256-unit horizon extent: %s" % bounds)
