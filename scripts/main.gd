@@ -344,12 +344,6 @@ func _carve_bridge_corridor() -> void:
 		for landing in [{ "z": -8, "surface_y": 4 }, { "z": -7, "surface_y": 5 }]:
 			var landing_z := int(landing["z"])
 			var target_surface_y := int(landing["surface_y"])
-			var found_surface := MIN_Y
-			for y in range(14, MIN_Y - 1, -1):
-				var kind := str(blocks.get(Vector3i(x, y, landing_z), ""))
-				if kind in TERRAIN_SURFACE_KINDS or kind == "water":
-					found_surface = y
-					break
 			# Preserve existing solid lower support; remove only blocks above the
 			# authored landing plane and fill any gap beneath it with packed dirt.
 			for y in range(target_surface_y - 1, SPAWN_CLEAR_MAX_Y + 1):
