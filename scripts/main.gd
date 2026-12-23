@@ -761,7 +761,7 @@ func _generate_world() -> void:
 		# The outer row stays inside the camera-visible basin and outside the
 		# bridge approach corridor; candidate selection still follows final
 		# relaxed terrain and the shared river clearance function.
-		for target_z_value in [-20, -26, -32, -38]:
+		for target_z_value in [-18, -23, -28, -33, -38, -43]:
 			var target_z: int = int(target_z_value)
 			var best_position := Vector2i.ZERO
 			var best_height := 0
@@ -769,7 +769,7 @@ func _generate_world() -> void:
 			var found_candidate := false
 			for candidate_x_offset in range(9, 17):
 				var candidate_x: int = side_sign * candidate_x_offset
-				for candidate_z in range(-40, -19):
+				for candidate_z in range(-46, -17):
 					var candidate_key := Vector2i(candidate_x, candidate_z)
 					if not heights.has(candidate_key):
 						continue
