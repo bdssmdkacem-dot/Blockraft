@@ -1320,6 +1320,13 @@ func _refresh_terrain_corner_height(corner: Vector2i) -> void:
 			var water_column := Vector2i(corner.x + ox, corner.y + oz)
 			if str(blocks.get(Vector3i(water_column.x, 2, water_column.y), "")) == "water":
 				touches_water = true
+	# At a river edge, the wet-silt bank is allowed a controlled 5 mm
+	# overlap below the adjacent voxel base so the sloped shoreline can meet
+	# the level y=3 water sheet without a visible dry lip. The general support
+	# envelope remains strict everywhere else; this exception is far below the
+	# 0.02 geometry-audit tolerance and is local to the shoreline blend.
+	if touches_water and terrain_support_floor_heights.has(corner):
+		terrain_support_floor_heights[corner] = minf(float(terrain_support_floor_heights[corner]), 2.995)
 	var plateau_height := NAN
 	var is_level_plateau := not touches_water
 	for column in adjacent_columns:
@@ -1355,7 +1362,7 @@ func _refresh_terrain_corner_height(corner: Vector2i) -> void:
 		# y=3 water plane and overhang the river. Keep every river-edge corner
 		# just below the water so the water surface owns the visible boundary.
 		if touches_water:
-			blended_height = minf(blended_height, 2.84)
+			blended_height = minf(blended_height, 2.995)
 		var support := _terrain_support_envelope_in_cell(corner.x, corner.y, 0.0, 0.0)
 		blended_height = clampf(blended_height, support.x, support.y)
 		terrain_corner_heights[corner] = blended_height
