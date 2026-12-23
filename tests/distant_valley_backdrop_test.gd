@@ -17,6 +17,14 @@ func _run_checks() -> int:
 		push_error("Distant valley backdrop script could not be loaded")
 		return 1
 	var backdrop = backdrop_script.new()
+	var result := _validate_backdrop(backdrop)
+	# The helper owns this Node3D instance; free it even when an assertion fails.
+	# Resource locals in _validate_backdrop have left scope before this call.
+	backdrop.free()
+	return result
+
+
+func _validate_backdrop(backdrop: Node3D) -> int:
 	var corners: Dictionary = {}
 	for x in range(-57, 58):
 		for z in range(-57, 58):
