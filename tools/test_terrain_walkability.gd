@@ -169,8 +169,8 @@ func _run() -> void:
 					var ib := mesh_indices[triangle_offset + 1]
 					var ic := mesh_indices[triangle_offset + 2]
 					if ia >= mesh_vertices.size() or ib >= mesh_vertices.size() or ic >= mesh_vertices.size():
-					mesh_bad_winding[kind_name] = int(mesh_bad_winding.get(kind_name, 0)) + 1
-					continue
+						mesh_bad_winding[kind_name] = int(mesh_bad_winding.get(kind_name, 0)) + 1
+						continue
 					var va: Vector3 = mesh_vertices[ia]
 					var vb: Vector3 = mesh_vertices[ib]
 					var vc: Vector3 = mesh_vertices[ic]
