@@ -979,7 +979,7 @@ func _run_checks() -> void:
     for height_variant in column_heights.values():
         lowest_surface = mini(lowest_surface, int(height_variant))
         highest_surface = maxi(highest_surface, int(height_variant))
-    if water_blocks < 100 or leaf_blocks < 100 or wood_blocks < 20:
+    if water_blocks < 100 or leaf_blocks < 450 or wood_blocks < 120:
         _fail("terrain lacks meaningful water/forest coverage: water=%d leaves=%d wood=%d" % [water_blocks, leaf_blocks, wood_blocks], 40)
         return
 
