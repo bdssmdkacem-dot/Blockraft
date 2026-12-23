@@ -150,9 +150,9 @@ func _run() -> void:
 	var mesh_bad_winding: Dictionary = {}
 	var mesh_bad_alignment: Dictionary = {}
 	var mesh_degenerate: Dictionary = {}
-	var loaded_chunks: Dictionary = game.get("loaded_chunks")
-	for chunk_key in loaded_chunks:
-		var chunk_root := loaded_chunks[chunk_key] as Node3D
+	var mesh_loaded_chunks: Dictionary = game.get("mesh_loaded_chunks")
+	for chunk_key in mesh_loaded_chunks:
+		var chunk_root := mesh_loaded_chunks[chunk_key] as Node3D
 		for mesh_node in chunk_root.find_children("*", "MeshInstance3D", true, false):
 			var mesh_instance := mesh_node as MeshInstance3D
 			var array_mesh := mesh_instance.mesh as ArrayMesh
