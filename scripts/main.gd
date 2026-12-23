@@ -1251,23 +1251,41 @@ func _refresh_terrain_corner_support(corner: Vector2i) -> bool:
 	var support_floor := -INF
 	var support_ceiling := INF
 	var found := false
+	var touches_water := false
 	for column in [
 		corner + Vector2i(-1, -1),
 		corner + Vector2i(0, -1),
 		corner + Vector2i(-1, 0),
 		corner
 	]:
+		if str(blocks.get(Vector3i(column.x, 2, column.y), "")) == "water":
+			touches_water = true
+			continue
 		if not terrain_surface_heights.has(column):
 			continue
 		var column_top := float(terrain_surface_heights[column])
 		support_floor = maxf(support_floor, column_top - 1.0)
 		support_ceiling = minf(support_ceiling, column_top)
 		found = true
-	if not found or support_floor > support_ceiling + 0.001:
+	if not found:
 		terrain_support_floor_heights.erase(corner)
 		terrain_support_ceiling_heights.erase(corner)
 		terrain_corner_heights.erase(corner)
 		return false
+	if support_floor > support_ceiling + 0.001:
+		# A direct water edge can have no shared solid-voxel interval because
+		# the bank columns step up from the y=3 water plane. Keep a narrow,
+		# level shoreline support window instead of discarding the corner.
+		if not touches_water:
+			terrain_support_floor_heights.erase(corner)
+			terrain_support_ceiling_heights.erase(corner)
+			terrain_corner_heights.erase(corner)
+			return false
+		support_floor = 2.995
+		support_ceiling = 3.0
+	elif touches_water:
+		support_floor = minf(support_floor, 2.995)
+		support_ceiling = maxf(support_ceiling, 3.0)
 	terrain_support_floor_heights[corner] = support_floor
 	terrain_support_ceiling_heights[corner] = support_ceiling
 	return true
