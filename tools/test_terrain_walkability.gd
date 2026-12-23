@@ -117,6 +117,36 @@ func _run() -> void:
 		return
 	print("STARTER_RIVER_VISIBLE_FOREST_PASS grounded_flank_trees=", starter_tree_bases.size(), " west=", visible_tree_sides.has(-1), " east=", visible_tree_sides.has(1))
 
+	# Audit the smoothed terrain surface against the solid support column.
+	# A Catmull-Rom sample below the base of its highest voxel creates an
+	# inverted retaining wall: the rendered top crosses the wall's lower edge.
+	var terrain_surface_heights: Dictionary = game.get("terrain_surface_heights")
+	var invalid_below_support := 0
+	var maximum_support_penetration := 0.0
+	var first_invalid_column := Vector2i.ZERO
+	for column_variant in terrain_surface_heights:
+		var column: Vector2i = column_variant
+		var top_height := float(terrain_surface_heights[column])
+		var support_base_y := top_height - 1.0
+		for sample_x in range(3):
+			for sample_z in range(3):
+				var sample_world_x := float(column.x) + float(sample_x) * 0.5
+				var sample_world_z := float(column.y) + float(sample_z) * 0.5
+				var sampled_height := float(game.call("_sample_terrain_surface_height", sample_world_x, sample_world_z))
+				var penetration := support_base_y - sampled_height
+				if penetration > 0.02:
+					invalid_below_support += 1
+					if penetration > maximum_support_penetration:
+						maximum_support_penetration = penetration
+						first_invalid_column = column
+	print("TERRAIN_SUPPORT_SURFACE_AUDIT columns=", terrain_surface_heights.size(),
+		" invalid_samples=", invalid_below_support,
+		" max_penetration=", snappedf(maximum_support_penetration, 0.001),
+		" first_column=", first_invalid_column)
+	if invalid_below_support > 0:
+		_fail("Smoothed terrain surface crosses below the solid support base in %d samples; max penetration %.3f at %s" % [invalid_below_support, maximum_support_penetration, first_invalid_column])
+		return
+
 	var surface_heights: Dictionary = {}
 	var water_columns: Dictionary = {}
 	# The replacement bridge and its extended far-bank approach are independent
