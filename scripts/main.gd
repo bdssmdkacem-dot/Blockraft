@@ -1258,15 +1258,18 @@ func _refresh_terrain_corner_support(corner: Vector2i) -> bool:
 		corner + Vector2i(-1, 0),
 		corner
 	]:
-		if str(blocks.get(Vector3i(column.x, 2, column.y), "")) == "water":
+		var water_over_column := str(blocks.get(Vector3i(column.x, 2, column.y), "")) == "water"
+		if water_over_column:
 			touches_water = true
-		# Water can occupy a higher voxel in the same x/z column without
-		# removing the solid ground beneath it. Keep that ground in the support
-		# intersection: skipping the whole column lets neighbouring high corners
-		# pull a smoothed surface above its actual terrain ceiling.
 		if not terrain_surface_heights.has(column):
 			continue
 		var column_top := float(terrain_surface_heights[column])
+		# The solid column beneath a water cell is riverbed, not bank support.
+		# It must not pin the shoreline corner below the water plane. However,
+		# if solid terrain rises above the water cell in this same column, it is
+		# an exposed land column and must constrain the corner ceiling.
+		if water_over_column and column_top <= 3.0:
+			continue
 		support_floor = maxf(support_floor, column_top - 1.0)
 		support_ceiling = minf(support_ceiling, column_top)
 		found = true
