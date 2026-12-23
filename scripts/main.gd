@@ -767,7 +767,7 @@ func _generate_world() -> void:
 			var best_height := 0
 			var best_score := INF
 			var found_candidate := false
-			for candidate_x_offset in range(9, 17):
+			for candidate_x_offset in range(9, 22):
 				var candidate_x: int = side_sign * candidate_x_offset
 				for candidate_z in range(-46, -17):
 					var candidate_key := Vector2i(candidate_x, candidate_z)
@@ -821,7 +821,7 @@ func _generate_world() -> void:
 				_make_tree(best_position.x, best_height + 1, best_position.y, rng)
 			starter_forest_tree_bases.append(tree_base)
 			flank_tree_count += 1
-	print("STARTER_FOREST_FLANKS trees_placed=", flank_tree_count, " expected=8 bases=", starter_forest_tree_bases)
+	print("STARTER_FOREST_FLANKS trees_placed=", flank_tree_count, " expected=12 bases=", starter_forest_tree_bases)
 	_prune_disconnected_foliage()
 
 	# Guarantee one discoverable chest in the generated overworld. The
