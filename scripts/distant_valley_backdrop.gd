@@ -86,7 +86,12 @@ func _build_mesh(terrain_corners: Dictionary, world_radius: int) -> ArrayMesh:
 			]))
 			for color_index in [a, b, c, d]:
 				colors.append(vertex_colors[color_index])
-			normals.append_array(PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP]))
+			normals.append_array(PackedVector3Array([
+				_normal_from_height_grid(heights, coordinate_count, xi, zi),
+				_normal_from_height_grid(heights, coordinate_count, xi + 1, zi),
+				_normal_from_height_grid(heights, coordinate_count, xi + 1, zi + 1),
+				_normal_from_height_grid(heights, coordinate_count, xi, zi + 1)
+			]))
 			indices.append_array(PackedInt32Array([base, base + 2, base + 1, base, base + 3, base + 2]))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -98,6 +103,17 @@ func _build_mesh(terrain_corners: Dictionary, world_radius: int) -> ArrayMesh:
 	if not vertices.is_empty():
 		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return result
+
+func _normal_from_height_grid(heights: PackedFloat32Array, coordinate_count: int, x: int, z: int) -> Vector3:
+	var left_x := maxi(x - 1, 0)
+	var right_x := mini(x + 1, coordinate_count - 1)
+	var north_z := maxi(z - 1, 0)
+	var south_z := mini(z + 1, coordinate_count - 1)
+	var left_height := heights[z * coordinate_count + left_x]
+	var right_height := heights[z * coordinate_count + right_x]
+	var north_height := heights[north_z * coordinate_count + x]
+	var south_height := heights[south_z * coordinate_count + x]
+	return Vector3(left_height - right_height, float((right_x - left_x + south_z - north_z) * GRID_STEP), north_height - south_height).normalized()
 
 func _make_material() -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
