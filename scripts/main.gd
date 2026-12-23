@@ -325,18 +325,18 @@ func _clear_old_save() -> void:
 		print("Blockraft: cleared old save for new terrain")
 
 func _carve_bridge_corridor() -> void:
-	# Clear the former bank-to-bank crossing volume before rebuilding the
-	# terrain corner cache. This prevents natural voxel tops from protruding
-	# through the replacement deck or its approaches.
+	# Clear the full bank-to-bank deck and far-ramp landing volume before the
+	# terrain corner cache is rebuilt. The final row must reach the same natural
+	# land contact tested by the three-lane bridge acceptance fixture.
 	var removed_blocks := 0
 	for x in range(-2, 3):
-		for z in range(-23, -8):
+		for z in range(-23, -7):
 			for y in range(3, 25):
 				var position := Vector3i(x, y, z)
 				if blocks.has(position):
 					blocks.erase(position)
 					removed_blocks += 1
-	print("BRIDGE_CLEARANCE_CARVE_PASS removed_terrain_blocks=", removed_blocks, " footprint=5x15 above_y=3")
+	print("BRIDGE_CLEARANCE_CARVE_PASS removed_terrain_blocks=", removed_blocks, " footprint=5x16 including far landing above_y=3")
 
 func _build_replacement_bridge() -> void:
 	var old_bridge := world_root.get_node_or_null("RiverBridge")
