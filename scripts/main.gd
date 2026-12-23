@@ -1273,19 +1273,17 @@ func _refresh_terrain_corner_support(corner: Vector2i) -> bool:
 		terrain_corner_heights.erase(corner)
 		return false
 	if support_floor > support_ceiling + 0.001:
-		# A direct water edge can have no shared solid-voxel interval because
-		# the bank columns step up from the y=3 water plane. Keep a narrow,
-		# level shoreline support window instead of discarding the corner.
+		# A direct water edge can have no common solid-voxel interval. Lower
+		# only the floor to the existing ceiling; never raise the ceiling above
+		# the actual highest solid top of any adjacent terrain column.
 		if not touches_water:
 			terrain_support_floor_heights.erase(corner)
 			terrain_support_ceiling_heights.erase(corner)
 			terrain_corner_heights.erase(corner)
 			return false
-		support_floor = 2.995
-		support_ceiling = 3.0
+		support_floor = minf(2.995, support_ceiling)
 	elif touches_water:
 		support_floor = minf(support_floor, 2.995)
-		support_ceiling = maxf(support_ceiling, 3.0)
 	terrain_support_floor_heights[corner] = support_floor
 	terrain_support_ceiling_heights[corner] = support_ceiling
 	return true
