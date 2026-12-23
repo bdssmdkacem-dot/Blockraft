@@ -336,20 +336,34 @@ func _carve_bridge_corridor() -> void:
 				if blocks.has(position):
 					blocks.erase(position)
 					removed_blocks += 1
-	# Rebuild the final far-bank row at deck height. Carving its upper blocks
-	# without replacing the support left a two-block depression between the
-	# approach and the natural bank; this compact supported landing is the
-	# transition surface the real three-lane traversal uses.
-	var landing_z := -8
-	for x in range(-2, 3):
-		for y in range(MIN_Y, 3):
-			var support_position := Vector3i(x, y, landing_z)
-			if str(blocks.get(support_position, "")) == "water":
-				continue
-			if not blocks.has(support_position):
-				blocks[support_position] = "dirt"
-		blocks[Vector3i(x, 3, landing_z)] = "grass"
-	print("BRIDGE_CLEARANCE_CARVE_PASS removed_terrain_blocks=", removed_blocks, " footprint=5x16 with supported far landing at y=4")
+	# Construct a two-row far-bank transition: the deck-end landing is y=4,
+	# then rises one block to y=5 before joining the unmodified natural valley.
+	# Extend the support beyond the deck width so all three traversal lanes and
+	# the shoulder columns have a continuous one-block step, not a narrow lip.
+	for x in range(-3, 4):
+		for landing in [{ "z": -8, "surface_y": 4 }, { "z": -7, "surface_y": 5 }]:
+			var landing_z := int(landing["z"])
+			var target_surface_y := int(landing["surface_y"])
+			var found_surface := MIN_Y
+			for y in range(14, MIN_Y - 1, -1):
+				var kind := str(blocks.get(Vector3i(x, y, landing_z), ""))
+				if kind in TERRAIN_SURFACE_KINDS or kind == "water":
+					found_surface = y
+					break
+			# Preserve existing solid lower support; remove only blocks above the
+			# authored landing plane and fill any gap beneath it with packed dirt.
+			for y in range(target_surface_y - 1, SPAWN_CLEAR_MAX_Y + 1):
+				var position := Vector3i(x, y, landing_z)
+				if y >= target_surface_y - 1:
+					blocks.erase(position)
+			for y in range(MIN_Y, target_surface_y - 1):
+				var support_position := Vector3i(x, y, landing_z)
+				if str(blocks.get(support_position, "")) == "water":
+					blocks[support_position] = "dirt"
+				elif not blocks.has(support_position):
+					blocks[support_position] = "dirt"
+			blocks[Vector3i(x, target_surface_y - 1, landing_z)] = "grass"
+	print("BRIDGE_CLEARANCE_CARVE_PASS removed_terrain_blocks=", removed_blocks, " supported far transition width=7 rows=-8/-7 surface=4/5")
 
 func _build_replacement_bridge() -> void:
 	var old_bridge := world_root.get_node_or_null("RiverBridge")
