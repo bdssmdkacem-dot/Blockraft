@@ -341,23 +341,22 @@ func _carve_bridge_corridor() -> void:
 	# Extend the support beyond the deck width so all three traversal lanes and
 	# the shoulder columns have a continuous one-block step, not a narrow lip.
 	for x in range(-3, 4):
-		for landing in [{ "z": -8, "surface_y": 4 }, { "z": -7, "surface_y": 5 }]:
+		for landing in [{ "z": -8, "top_block_y": 4 }, { "z": -7, "top_block_y": 5 }]:
 			var landing_z := int(landing["z"])
-			var target_surface_y := int(landing["surface_y"])
-			# Preserve existing solid lower support; remove only blocks above the
-			# authored landing plane and fill any gap beneath it with packed dirt.
-			for y in range(target_surface_y - 1, SPAWN_CLEAR_MAX_Y + 1):
-				var position := Vector3i(x, y, landing_z)
-				if y >= target_surface_y - 1:
-					blocks.erase(position)
-			for y in range(MIN_Y, target_surface_y - 1):
+			var target_block_y := int(landing["top_block_y"])
+			# The acceptance heightfield records the highest solid block's y,
+			# not its upper face. Set the actual top block to y=4 then y=5.
+			# Preserve solid lower support and clear only above the intended top.
+			for y in range(target_block_y + 1, SPAWN_CLEAR_MAX_Y + 1):
+				blocks.erase(Vector3i(x, y, landing_z))
+			for y in range(MIN_Y, target_block_y):
 				var support_position := Vector3i(x, y, landing_z)
 				if str(blocks.get(support_position, "")) == "water":
 					blocks[support_position] = "dirt"
 				elif not blocks.has(support_position):
 					blocks[support_position] = "dirt"
-			blocks[Vector3i(x, target_surface_y - 1, landing_z)] = "grass"
-	print("BRIDGE_CLEARANCE_CARVE_PASS removed_terrain_blocks=", removed_blocks, " supported far transition width=7 rows=-8/-7 surface=4/5")
+			blocks[Vector3i(x, target_block_y, landing_z)] = "grass"
+	print("BRIDGE_CLEARANCE_CARVE_PASS removed_terrain_blocks=", removed_blocks, " supported far transition width=7 rows=-8/-7 top_block=4/5")
 
 func _build_replacement_bridge() -> void:
 	var old_bridge := world_root.get_node_or_null("RiverBridge")
