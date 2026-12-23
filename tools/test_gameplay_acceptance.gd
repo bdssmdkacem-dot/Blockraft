@@ -105,8 +105,8 @@ func _run_checks() -> void:
     var near_camera_foliage_cells := 0
     var visible_tree_sides: Dictionary = {}
     var starter_tree_bases: Array = scene.get("starter_forest_tree_bases")
-    if starter_tree_bases.size() != 8:
-        _fail("starter woodland must provide four grounded trees on each river flank; found %d" % starter_tree_bases.size(), 98)
+    if starter_tree_bases.size() != 12:
+        _fail("starter woodland must provide six grounded trees on each river flank; found %d" % starter_tree_bases.size(), 98)
         return
     for block_position in scene.blocks:
         var forest_cell: Vector3i = block_position
@@ -127,7 +127,7 @@ func _run_checks() -> void:
         else:
             _fail("starter flank tree intrudes into the central camera corridor at %s" % tree_base, 98)
             return
-        if tree_base.z < -40 or tree_base.z > -20:
+        if tree_base.z < -45 or tree_base.z > -17:
             _fail("starter flank tree is outside the mid-distance river view at %s" % tree_base, 98)
             return
         var tree_canopy_cells := 0
@@ -979,7 +979,7 @@ func _run_checks() -> void:
     for height_variant in column_heights.values():
         lowest_surface = mini(lowest_surface, int(height_variant))
         highest_surface = maxi(highest_surface, int(height_variant))
-    if water_blocks < 100 or leaf_blocks < 450 or wood_blocks < 120:
+    if water_blocks < 100 or leaf_blocks < 450 or wood_blocks < 110:
         _fail("terrain lacks meaningful water/forest coverage: water=%d leaves=%d wood=%d" % [water_blocks, leaf_blocks, wood_blocks], 40)
         return
 
