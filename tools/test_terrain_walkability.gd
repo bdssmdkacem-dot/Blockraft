@@ -126,6 +126,9 @@ func _run() -> void:
 	var maximum_support_penetration := 0.0
 	var maximum_support_overhang := 0.0
 	var maximum_support_overhang_column := Vector2i.ZERO
+	var maximum_overhang_sample := Vector2.ZERO
+	var maximum_overhang_surface := 0.0
+	var maximum_overhang_top := 0.0
 	var first_invalid_column := Vector2i.ZERO
 	for column_variant in terrain_surface_heights:
 		var column: Vector2i = column_variant
@@ -150,12 +153,18 @@ func _run() -> void:
 					if overhang > maximum_support_overhang:
 						maximum_support_overhang = overhang
 						maximum_support_overhang_column = column
+						maximum_overhang_sample = Vector2(sample_world_x, sample_world_z)
+						maximum_overhang_surface = sampled_height
+						maximum_overhang_top = top_height
 	print("TERRAIN_SUPPORT_SURFACE_AUDIT columns=", terrain_surface_heights.size(),
 		" below_support=", invalid_below_support,
 		" above_support=", invalid_above_support,
 		" max_penetration=", snappedf(maximum_support_penetration, 0.001),
 		" max_overhang=", snappedf(maximum_support_overhang, 0.001),
 		" overhang_column=", maximum_support_overhang_column,
+		" overhang_sample=", maximum_overhang_sample,
+		" overhang_surface=", snappedf(maximum_overhang_surface, 0.001),
+		" column_top=", snappedf(maximum_overhang_top, 0.001),
 		" first_column=", first_invalid_column)
 	# Inspect the actual indexed ArrayMesh payloads before failing the support
 	# check. This catches reversed winding, mismatched normals and degenerate
@@ -205,7 +214,7 @@ func _run() -> void:
 		" weak_normal_alignment=", mesh_bad_alignment,
 		" degenerate=", mesh_degenerate)
 	if invalid_below_support > 0 or invalid_above_support > 0:
-		_fail("Smoothed terrain surface leaves its supporting voxel envelope: below=%d above=%d max_penetration=%.3f max_overhang=%.3f at %s" % [invalid_below_support, invalid_above_support, maximum_support_penetration, maximum_support_overhang, first_invalid_column])
+		_fail("Smoothed terrain surface leaves its supporting voxel envelope: below=%d above=%d max_penetration=%.3f max_overhang=%.3f at %s" % [invalid_below_support, invalid_above_support, maximum_support_penetration, maximum_support_overhang, maximum_support_overhang_column])
 		return
 
 	var surface_heights: Dictionary = {}
