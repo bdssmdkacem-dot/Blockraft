@@ -1260,7 +1260,10 @@ func _refresh_terrain_corner_support(corner: Vector2i) -> bool:
 	]:
 		if str(blocks.get(Vector3i(column.x, 2, column.y), "")) == "water":
 			touches_water = true
-			continue
+		# Water can occupy a higher voxel in the same x/z column without
+		# removing the solid ground beneath it. Keep that ground in the support
+		# intersection: skipping the whole column lets neighbouring high corners
+		# pull a smoothed surface above its actual terrain ceiling.
 		if not terrain_surface_heights.has(column):
 			continue
 		var column_top := float(terrain_surface_heights[column])
