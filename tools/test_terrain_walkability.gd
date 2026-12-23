@@ -143,6 +143,53 @@ func _run() -> void:
 		" invalid_samples=", invalid_below_support,
 		" max_penetration=", snappedf(maximum_support_penetration, 0.001),
 		" first_column=", first_invalid_column)
+	# Inspect the actual indexed ArrayMesh payloads before failing the support
+	# check. This catches reversed winding, mismatched normals and degenerate
+	# triangles in the surface batches that produce the visible black wedges.
+	var mesh_triangle_counts: Dictionary = {}
+	var mesh_bad_winding: Dictionary = {}
+	var mesh_bad_alignment: Dictionary = {}
+	var mesh_degenerate: Dictionary = {}
+	var loaded_chunks: Dictionary = game.get("loaded_chunks")
+	for chunk_key in loaded_chunks:
+		var chunk_root := loaded_chunks[chunk_key] as Node3D
+		for mesh_node in chunk_root.find_children("*", "MeshInstance3D", true, false):
+			var mesh_instance := mesh_node as MeshInstance3D
+			var array_mesh := mesh_instance.mesh as ArrayMesh
+			if array_mesh == null:
+				continue
+			var kind_name := mesh_instance.name.replace("Surface_", "")
+			for surface_index in range(array_mesh.get_surface_count()):
+				var mesh_arrays := array_mesh.surface_get_arrays(surface_index)
+				var mesh_vertices: PackedVector3Array = mesh_arrays[Mesh.ARRAY_VERTEX]
+				var mesh_normals: PackedVector3Array = mesh_arrays[Mesh.ARRAY_NORMAL]
+				var mesh_indices: PackedInt32Array = mesh_arrays[Mesh.ARRAY_INDEX]
+				for triangle_offset in range(0, mesh_indices.size(), 3):
+					var ia := mesh_indices[triangle_offset]
+					var ib := mesh_indices[triangle_offset + 1]
+					var ic := mesh_indices[triangle_offset + 2]
+					if ia >= mesh_vertices.size() or ib >= mesh_vertices.size() or ic >= mesh_vertices.size():
+					mesh_bad_winding[kind_name] = int(mesh_bad_winding.get(kind_name, 0)) + 1
+					continue
+					var va: Vector3 = mesh_vertices[ia]
+					var vb: Vector3 = mesh_vertices[ib]
+					var vc: Vector3 = mesh_vertices[ic]
+					var geometric_cross := (vb - va).cross(vc - va)
+					if geometric_cross.length_squared() < 0.00000001:
+						mesh_degenerate[kind_name] = int(mesh_degenerate.get(kind_name, 0)) + 1
+						continue
+					var expected_outward := -geometric_cross.normalized()
+					var average_normal := (mesh_normals[ia] + mesh_normals[ib] + mesh_normals[ic]).normalized()
+					var alignment := expected_outward.dot(average_normal)
+					mesh_triangle_counts[kind_name] = int(mesh_triangle_counts.get(kind_name, 0)) + 1
+					if alignment < -0.05:
+						mesh_bad_winding[kind_name] = int(mesh_bad_winding.get(kind_name, 0)) + 1
+					elif alignment < 0.15:
+						mesh_bad_alignment[kind_name] = int(mesh_bad_alignment.get(kind_name, 0)) + 1
+	print("TERRAIN_ARRAYMESH_ORIENTATION_AUDIT triangles_by_material=", mesh_triangle_counts,
+		" reversed_winding=", mesh_bad_winding,
+		" weak_normal_alignment=", mesh_bad_alignment,
+		" degenerate=", mesh_degenerate)
 	if invalid_below_support > 0:
 		_fail("Smoothed terrain surface crosses below the solid support base in %d samples; max penetration %.3f at %s" % [invalid_below_support, maximum_support_penetration, first_invalid_column])
 		return
