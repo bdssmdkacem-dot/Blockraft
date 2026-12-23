@@ -1315,11 +1315,12 @@ func _refresh_terrain_corner_height(corner: Vector2i) -> void:
 		corner
 	]
 	var touches_water := false
-	for ox in range(-3, 4):
-		for oz in range(-3, 4):
-			var water_column := Vector2i(corner.x + ox, corner.y + oz)
-			if str(blocks.get(Vector3i(water_column.x, 2, water_column.y), "")) == "water":
-				touches_water = true
+	# Only the four columns sharing this exact corner can grant the narrow
+	# shoreline support tolerance. A broad neighbourhood made inland corners
+	# dip below their own voxel support on the side slopes.
+	for water_column in adjacent_columns:
+		if str(blocks.get(Vector3i(water_column.x, 2, water_column.y), "")) == "water":
+			touches_water = true
 	# At a river edge, the wet-silt bank is allowed a controlled 5 mm
 	# overlap below the adjacent voxel base so the sloped shoreline can meet
 	# the level y=3 water sheet without a visible dry lip. The general support
