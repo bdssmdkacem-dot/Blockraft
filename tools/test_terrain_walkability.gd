@@ -165,6 +165,18 @@ func _run() -> void:
 		" overhang_sample=", maximum_overhang_sample,
 		" overhang_surface=", snappedf(maximum_overhang_surface, 0.001),
 		" column_top=", snappedf(maximum_overhang_top, 0.001),
+		" support_corners=", [
+			game.get("terrain_support_ceiling_heights").get(maximum_support_overhang_column, NAN),
+			game.get("terrain_support_ceiling_heights").get(maximum_support_overhang_column + Vector2i.RIGHT, NAN),
+			game.get("terrain_support_ceiling_heights").get(maximum_support_overhang_column + Vector2i.DOWN, NAN),
+			game.get("terrain_support_ceiling_heights").get(maximum_support_overhang_column + Vector2i(1, 1), NAN)
+		],
+		" smoothed_corners=", [
+			game.get("terrain_corner_heights").get(maximum_support_overhang_column, NAN),
+			game.get("terrain_corner_heights").get(maximum_support_overhang_column + Vector2i.RIGHT, NAN),
+			game.get("terrain_corner_heights").get(maximum_support_overhang_column + Vector2i.DOWN, NAN),
+			game.get("terrain_corner_heights").get(maximum_support_overhang_column + Vector2i(1, 1), NAN)
+		],
 		" first_column=", first_invalid_column)
 	# Inspect the actual indexed ArrayMesh payloads before failing the support
 	# check. This catches reversed winding, mismatched normals and degenerate
