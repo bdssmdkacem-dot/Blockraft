@@ -543,8 +543,13 @@ func _generate_world() -> void:
 				var shoreline_distance := RiverGeometrySource.signed_distance_to_water_union(fx, fz, float(WORLD_RADIUS))
 				if shoreline_distance < RiverGeometrySource.BANK_WIDTH:
 					var shoreline_t := smoothstep(0.0, RiverGeometrySource.BANK_WIDTH, shoreline_distance)
-					var bank_height := lerpf(1.15, h, shoreline_t)
-					h = minf(h, bank_height)
+					# The dry bank must meet the fixed y=3 water plane instead of
+					# ending one voxel below it. Build a continuous raised shelf
+					# from the waterline into the existing terrain profile; this
+					# gives the wet-silt ribbon a supported land edge and prevents
+					# water from visibly overhanging a recessed bank.
+					var bank_height := lerpf(2.0, h, shoreline_t)
+					h = maxf(2.0, minf(h, bank_height))
 			var in_lake := (fx + 22.0) * (fx + 22.0) + (fz - 18.0) * (fz - 18.0) < 55.0
 			if in_lake:
 				h = mini(h, 1.0)
