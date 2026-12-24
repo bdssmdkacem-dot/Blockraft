@@ -80,6 +80,12 @@ func _run() -> void:
 	print("RIVER_SHORELINE_VERTEX_COLOR_PASS: neutral unshaded wet-silt material preserves the bank transition palette")
 
 	var blocks: Dictionary = game.get("blocks")
+	var water_columns: Dictionary = {}
+	for water_position_variant in blocks:
+		var water_position: Vector3i = water_position_variant
+		if str(blocks[water_position]) == "water":
+			var water_key := Vector2i(water_position.x, water_position.z)
+			water_columns[water_key] = int(water_columns.get(water_key, 0)) + 1
 	var generator_source := FileAccess.get_file_as_string("res://scripts/main.gd")
 	if not generator_source.contains("RiverGeometrySource.signed_distance_to_water_union(fx, fz") or not generator_source.contains("smoothstep(0.0, RiverGeometrySource.BANK_WIDTH, shoreline_distance)"):
 		_fail("voxel shoreline is not shaped from the same global signed-distance union as rendered river banks")
@@ -240,7 +246,6 @@ func _run() -> void:
 		return
 
 	var surface_heights: Dictionary = {}
-	var water_columns: Dictionary = {}
 	# The replacement bridge and its extended far-bank approach are independent
 	# structures, not procedural terrain. Their deck and bank contacts are
 	# checked by test_bridge_acceptance.gd against the actual physics collider.
@@ -254,9 +259,6 @@ func _run() -> void:
 	for position in blocks:
 		var kind := str(blocks[position])
 		var p: Vector3i = position
-		if kind == "water":
-			var water_key := Vector2i(p.x, p.z)
-			water_columns[water_key] = int(water_columns.get(water_key, 0)) + 1
 		var key := Vector2i(p.x, p.z)
 		if bridge_columns.has(key):
 			continue
