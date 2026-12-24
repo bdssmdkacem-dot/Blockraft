@@ -232,6 +232,13 @@ func _run_checks() -> void:
     # rendered water top remains a level plane at y=3.0.
     var blended_shore_corners: Dictionary = {}
     var water_surface_columns: Dictionary = {}
+    var shoreline_candidate_corners: Dictionary = {}
+    var shoreline_cached_corners: Dictionary = {}
+    var shoreline_low_corners := 0
+    var shoreline_high_corners := 0
+    var shoreline_samples: Array[String] = []
+    var support_floors: Dictionary = scene.get("terrain_support_floor_heights")
+    var support_ceilings: Dictionary = scene.get("terrain_support_ceiling_heights")
     for block_position in scene.blocks:
         var water_cell: Vector3i = block_position
         if str(scene.blocks[block_position]) != "water" or water_cell.y != 2:
@@ -244,11 +251,41 @@ func _run_checks() -> void:
             Vector2i(water_cell.x + 1, water_cell.z + 1)
         ]:
             var corner: Vector2i = corner_variant
+            var adjacent_water_count := 0
+            for adjacent_column in [
+                corner + Vector2i(-1, -1),
+                corner + Vector2i(0, -1),
+                corner + Vector2i(-1, 0),
+                corner
+            ]:
+                if str(scene.blocks.get(Vector3i(adjacent_column.x, 2, adjacent_column.y), "")) == "water":
+                    adjacent_water_count += 1
+            if adjacent_water_count > 0 and adjacent_water_count < 4:
+                shoreline_candidate_corners[corner] = true
             if not corner_cache.has(corner):
                 continue
             var corner_height := float(corner_cache[corner])
+            if adjacent_water_count > 0 and adjacent_water_count < 4:
+                shoreline_cached_corners[corner] = true
+                if corner_height <= 2.0:
+                    shoreline_low_corners += 1
+                elif corner_height >= 3.0:
+                    shoreline_high_corners += 1
+                if shoreline_samples.size() < 12:
+                    shoreline_samples.append("%s:y=%.3f:floor=%.3f:ceil=%.3f:water=%d" % [
+                        str(corner), corner_height,
+                        float(support_floors.get(corner, NAN)),
+                        float(support_ceilings.get(corner, NAN)),
+                        adjacent_water_count
+                    ])
             if corner_height > 2.0 and corner_height < 3.0:
                 blended_shore_corners[corner] = true
+    print("SHORELINE_DIAGNOSTIC candidates=", shoreline_candidate_corners.size(),
+        " cached=", shoreline_cached_corners.size(),
+        " blended_2_3=", blended_shore_corners.size(),
+        " low_le_2=", shoreline_low_corners,
+        " high_ge_3=", shoreline_high_corners,
+        " samples=", shoreline_samples)
     if blended_shore_corners.size() < 20 or water_surface_columns.size() < 20:
         _fail("river bank is missing blended shoreline corners or water columns: shore_corners=%d water_columns=%d" % [blended_shore_corners.size(), water_surface_columns.size()], 81)
         return
