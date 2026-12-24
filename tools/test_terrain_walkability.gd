@@ -130,8 +130,17 @@ func _run() -> void:
 	var maximum_overhang_surface := 0.0
 	var maximum_overhang_top := 0.0
 	var first_invalid_column := Vector2i.ZERO
+	var audited_support_columns := 0
+	var skipped_submerged_columns := 0
 	for column_variant in terrain_surface_heights:
 		var column: Vector2i = column_variant
+		# Riverbed terrain below a water block is intentionally not a walkable
+		# support surface. Shoreline bank geometry is validated independently
+		# by the global river render/collision parity and seam checks below.
+		if water_columns.has(column):
+			skipped_submerged_columns += 1
+			continue
+		audited_support_columns += 1
 		var top_height := float(terrain_surface_heights[column])
 		var support_base_y := top_height - 1.0
 		# Sample strictly inside this column. Integer boundaries belong to the
@@ -156,7 +165,8 @@ func _run() -> void:
 						maximum_overhang_sample = Vector2(sample_world_x, sample_world_z)
 						maximum_overhang_surface = sampled_height
 						maximum_overhang_top = top_height
-	print("TERRAIN_SUPPORT_SURFACE_AUDIT columns=", terrain_surface_heights.size(),
+	print("TERRAIN_SUPPORT_SURFACE_AUDIT dry_columns=", audited_support_columns,
+		" skipped_submerged_columns=", skipped_submerged_columns,
 		" below_support=", invalid_below_support,
 		" above_support=", invalid_above_support,
 		" max_penetration=", snappedf(maximum_support_penetration, 0.001),
