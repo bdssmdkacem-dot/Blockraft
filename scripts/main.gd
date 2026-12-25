@@ -790,16 +790,16 @@ func _generate_world() -> void:
 				# supported, but their trunks fell below the camera horizon and
 				# made detached leaf clusters appear to float in the sky.
 				var forest_signal := sin(float(x) * 0.17) * cos(float(z) * 0.19)
-				var tree_chance := 0.10 if forest_signal > 0.35 else 0.052
+				var tree_chance := 0.16 if forest_signal > 0.35 else 0.085
 				# Keep the central spawn-to-bridge axis open, but let the surrounding
 				# basin read as a real starter woodland instead of isolated props.
 				if camera_clearance < 24.0:
-					tree_chance *= 0.78
+					tree_chance *= 0.90
 				elif camera_clearance < 32.0:
-					tree_chance *= 0.92
-				if river_d < 8.0: tree_chance *= 0.62
+					tree_chance *= 0.95
+				if river_d < 8.0: tree_chance *= 0.75
 				if rng.randf() < tree_chance:
-					_make_tree(x, height + 1, z, rng, camera_clearance < 20.0)
+					_make_tree(x, height + 1, z, rng, camera_clearance < 28.0)
 			if not is_river and not steep and height >= 3 and abs(x) > 10 and abs(z) > 10 and rng.randf() < 0.0024:
 				blocks[Vector3i(x, height + 1, z)] = "chest"
 
@@ -957,10 +957,15 @@ func _make_tree(x: int, y: int, z: int, rng: RandomNumberGenerator = null, compa
 	# Compact near-camera crowns retain a connected lateral cap. This adds
 	# foliage mass without increasing tree height or cutting the camera frame.
 	if compact:
-		for side in [-1, 1]:
-			var crown_side := Vector3i(x + side, canopy_y + crown_height, z)
-			if not blocks.has(crown_side):
-				blocks[crown_side] = "leaves"
+		# A low 3x3 crown cap keeps the near woodland inside the camera frame
+		# while retaining enough connected foliage volume for a readable canopy.
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				if dx == 0 and dz == 0:
+					continue
+				var crown_side := Vector3i(x + dx, canopy_y + crown_height, z + dz)
+				if not blocks.has(crown_side):
+					blocks[crown_side] = "leaves"
 
 func _prune_disconnected_foliage() -> void:
 	# Overlapping tree trunks can replace the narrow leaf bridges between
