@@ -16,29 +16,29 @@ func _contains_vertex(vertices: PackedVector3Array, expected: Vector3) -> bool:
     return false
 
 func _has_grounded_solid_support(blocks: Dictionary, start: Vector3i, cache: Dictionary) -> bool:
-	if cache.has(start):
-		return bool(cache[start])
-	var frontier: Array[Vector3i] = [start]
-	var visited: Dictionary = {}
-	var grounded := false
-	var horizontal_offsets := [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]
-	while not frontier.is_empty() and visited.size() < 256:
-		var current: Vector3i = frontier.pop_back()
-		if visited.has(current):
-			continue
-		visited[current] = true
-		var below_kind := str(blocks.get(current + Vector3i.DOWN, ""))
-		if below_kind != "" and below_kind not in ["water", "leaves"]:
-			grounded = true
-			break
-		for offset in horizontal_offsets:
-			var neighbor := current + offset
-			var neighbor_kind := str(blocks.get(neighbor, ""))
-			if neighbor_kind != "" and neighbor_kind not in ["water", "leaves"] and not visited.has(neighbor):
-				frontier.append(neighbor)
-	for visited_cell in visited:
-		cache[visited_cell] = grounded
-	return grounded
+    if cache.has(start):
+        return bool(cache[start])
+    var frontier: Array[Vector3i] = [start]
+    var visited: Dictionary = {}
+    var grounded := false
+    var horizontal_offsets := [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]
+    while not frontier.is_empty() and visited.size() < 256:
+        var current: Vector3i = frontier.pop_back()
+        if visited.has(current):
+            continue
+        visited[current] = true
+        var below_kind := str(blocks.get(current + Vector3i.DOWN, ""))
+        if below_kind != "" and below_kind not in ["water", "leaves"]:
+            grounded = true
+            break
+        for offset in horizontal_offsets:
+            var neighbor := current + offset
+            var neighbor_kind := str(blocks.get(neighbor, ""))
+            if neighbor_kind != "" and neighbor_kind not in ["water", "leaves"] and not visited.has(neighbor):
+                frontier.append(neighbor)
+    for visited_cell in visited:
+        cache[visited_cell] = grounded
+    return grounded
 
 func _run_checks() -> void:
     if RiverGeometrySource.BANK_WIDTH < 1.45 or RiverGeometrySource.BANK_WIDTH > 1.65:
