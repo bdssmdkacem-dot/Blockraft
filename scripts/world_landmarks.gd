@@ -4,8 +4,8 @@ extends RefCounted
 const SOLID_GROUND := ["grass", "dirt", "stone", "rock", "sand", "gravel"]
 
 func populate(blocks: Dictionary) -> Dictionary:
-	var castle_site := _find_site(blocks, Vector2i(18, -12), 8, 2)
-	var village_site := _find_site(blocks, Vector2i(-18, -12), 12, 2, [castle_site])
+	var castle_site := _find_site(blocks, Vector2i(34, 24), 8, 2)
+	var village_site := _find_site(blocks, Vector2i(-32, 22), 12, 2, [castle_site])
 	if castle_site == Vector2i(9999, 9999) or village_site == Vector2i(9999, 9999):
 		return {"ok": false, "castle": castle_site, "village": village_site, "added": 0}
 	var before := blocks.size()
