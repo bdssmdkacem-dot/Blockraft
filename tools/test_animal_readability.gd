@@ -56,6 +56,7 @@ func _run_checks() -> void:
 		var rounded_parts := 0
 		var torso_core_count := 0
 		var head_core_count := 0
+		var fleece_panel_count := 0
 		var torso_core_size := Vector3.ZERO
 		var torso_top := -INF
 		var head_core_size := Vector3.ZERO
@@ -87,6 +88,12 @@ func _run_checks() -> void:
 					head_core_size = core_size
 					if core_size.x < 0.25 or core_size.y < 0.25 or core_size.z < 0.25:
 						_fail("animal %d head core is undersized: %s" % [kind, str(core_size)], 17)
+						return
+				elif core_role == "fleece":
+					fleece_panel_count += 1
+					var fleece_material := mesh_instance.material_override as StandardMaterial3D
+					if fleece_material == null or maxf(fleece_material.albedo_color.r, maxf(fleece_material.albedo_color.g, fleece_material.albedo_color.b)) > 0.45:
+						_fail("sheep fleece panel is too bright to preserve coat volume: %s" % str(fleece_material.albedo_color if fleece_material else Color.WHITE), 27)
 						return
 				else:
 					_fail("animal %d has an unknown core role: %s" % [kind, core_role], 19)
@@ -154,8 +161,8 @@ func _run_checks() -> void:
 				var fleece_size: Vector3 = fleece_part.get_meta("animal_part_size", Vector3.ZERO)
 				if fleece_part.position.y + fleece_size.y * 0.5 > torso_top + 0.05:
 					visible_fleece_count += 1
-			if visible_fleece_count < 4:
-				_fail("sheep fleece tufts are hidden inside the torso instead of shaping its silhouette", 24)
+			if visible_fleece_count < 4 or fleece_panel_count < 6:
+				_fail("sheep fleece panels/tufts are hidden or fail the matte contrast requirement", 24)
 				return
 		animal._dir = Vector3(1.0, 0.0, 0.0)
 		animal._timer = 4.0
