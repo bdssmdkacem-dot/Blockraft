@@ -506,6 +506,13 @@ func _generate_world() -> void:
 				h = 4.0
 			elif dist < 7.5:
 				h = lerpf(4.0, h, smoothstep(3.5, 7.5, dist))
+			# Apply the finite-world perimeter fade before shaping the water body.
+			# Shoreline shelves are a geometric constraint at the fixed waterline;
+			# applying the perimeter fade afterwards can pull those bank columns
+			# back below the water plane and leave unsupported shoreline corners.
+			var edge_distance := float(WORLD_RADIUS - maxi(absi(x), absi(z)))
+			if edge_distance < 32.0:
+				h = lerpf(float(MIN_Y + 2), h, smoothstep(0.0, 32.0, edge_distance))
 			# Keep the channel centreline's lateral drift below half a voxel per step.
 			# The previous steep sine could move the river diagonally by a full cell
 			# between adjacent columns, leaving only corner-touching water tiles.
@@ -553,12 +560,6 @@ func _generate_world() -> void:
 			var in_lake := (fx + 22.0) * (fx + 22.0) + (fz - 18.0) * (fz - 18.0) < 55.0
 			if in_lake:
 				h = mini(h, 1.0)
-			# Fade the terrain down toward the world perimeter. Without this
-			# transition the finite map ends in a continuous 10+ block cliff
-			# visible from the spawn camera, even when interior slopes are smooth.
-			var edge_distance := float(WORLD_RADIUS - maxi(absi(x), absi(z)))
-			if edge_distance < 32.0:
-				h = lerpf(float(MIN_Y + 2), h, smoothstep(0.0, 32.0, edge_distance))
 			heights[Vector2i(x, z)] = {
 				"hf": clampf(h, float(MIN_Y + 2), 15.5),
 				"river": in_river or in_lake,
