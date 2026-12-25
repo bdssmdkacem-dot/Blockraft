@@ -304,4 +304,43 @@ func _capture() -> void:
 		quit(21)
 		return
 	print("SETTLEMENT_VISTA_CAPTURE=", settlement_output, " castle=", castle_site, " village=", village_site)
+
+	# Inspect the market as a real district from its pedestrian approach. This
+	# close view must include all three stalls, the shared square and house fronts.
+	var market_camera := Camera3D.new()
+	market_camera.name = "MarketDistrictReviewCamera"
+	scene.add_child(market_camera)
+	market_camera.global_position = Vector3(float(village_site.x), 16.0, float(village_site.y) + 24.0)
+	market_camera.look_at(Vector3(float(village_site.x), 8.0, float(village_site.y) + 3.0), Vector3.UP)
+	market_camera.fov = 60.0
+	market_camera.near = 0.1
+	market_camera.far = 100.0
+	market_camera.make_current()
+	await process_frame
+	for stall_offset in [Vector2i(-4, 4), Vector2i(4, 4), Vector2i(0, 8)]:
+		var stall_point := Vector3(float(village_site.x + stall_offset.x), 11.0, float(village_site.y + stall_offset.y))
+		if market_camera.is_position_behind(stall_point):
+			push_error("Market stall is behind the district review camera at %s" % str(stall_offset))
+			quit(26)
+			return
+		var stall_screen := market_camera.unproject_position(stall_point)
+		if stall_screen.x < 12.0 or stall_screen.x > 1268.0 or stall_screen.y < 12.0 or stall_screen.y > 708.0:
+			push_error("Market stall is outside the district review frame: %s at %s" % [str(stall_offset), str(stall_screen)])
+			quit(27)
+			return
+		print("MARKET_STALL_VISIBLE offset=", stall_offset, " screen=", stall_screen)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var market_image := root.get_texture().get_image()
+	if market_image.is_empty() or market_image.get_width() != 1280 or market_image.get_height() != 720:
+		push_error("Market district capture returned an invalid image")
+		quit(28)
+		return
+	var market_output := ProjectSettings.globalize_path("res://market_district_capture.png")
+	var market_error := market_image.save_png(market_output)
+	if market_error != OK:
+		push_error("Could not save market district capture: %s" % market_error)
+		quit(29)
+		return
+	print("MARKET_DISTRICT_CAPTURE=", market_output)
 	quit(0)
