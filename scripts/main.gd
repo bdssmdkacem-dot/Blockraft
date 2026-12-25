@@ -513,6 +513,18 @@ func _generate_world() -> void:
 			var edge_distance := float(WORLD_RADIUS - maxi(absi(x), absi(z)))
 			if edge_distance < 32.0:
 				h = lerpf(float(MIN_Y + 2), h, smoothstep(0.0, 32.0, edge_distance))
+			# Natural elevated benches on the two valley flanks provide dry,
+			# gently rolling ground for the castle and village. The broad smooth
+			# profiles counter the finite-world edge fade without touching either
+			# river corridor; their heightfield is shared by visuals and collision.
+			var castle_bench_distance := Vector2((fx - 30.0) / 16.0, (fz + 36.0) / 16.0).length()
+			var village_bench_distance := Vector2((fx + 30.0) / 16.0, (fz + 36.0) / 16.0).length()
+			var bench_weight := maxf(
+				1.0 - smoothstep(0.90, 1.45, castle_bench_distance),
+				1.0 - smoothstep(0.90, 1.45, village_bench_distance)
+			)
+			var bench_surface := 6.5 + sin(fx * 0.11) * 0.24 + cos(fz * 0.13) * 0.22
+			h = lerpf(h, bench_surface, bench_weight)
 			# Keep the channel centreline's lateral drift below half a voxel per step.
 			# The previous steep sine could move the river diagonally by a full cell
 			# between adjacent columns, leaving only corner-touching water tiles.
