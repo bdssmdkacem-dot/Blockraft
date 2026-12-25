@@ -799,7 +799,7 @@ func _generate_world() -> void:
 					tree_chance *= 0.92
 				if river_d < 8.0: tree_chance *= 0.62
 				if rng.randf() < tree_chance:
-					_make_tree(x, height + 1, z, rng, camera_clearance < 26.0)
+					_make_tree(x, height + 1, z, rng, camera_clearance < 20.0)
 			if not is_river and not steep and height >= 3 and abs(x) > 10 and abs(z) > 10 and rng.randf() < 0.0024:
 				blocks[Vector3i(x, height + 1, z)] = "chest"
 
