@@ -317,6 +317,9 @@ func _build_market_stall(blocks: Dictionary, x: int, z: int, roof_kind: String) 
 		_put(blocks, x + dx, base + 3, z - 1, roof_kind)
 		_put(blocks, x + dx, base + 3, z, roof_kind)
 		_put(blocks, x + dx, base + 3, z + 1, roof_kind)
+	# A grounded front post carries the lantern and canopy instead of leaving a floating accent voxel.
+	_put(blocks, x, base, z - 1, "wood")
+	_put(blocks, x, base + 1, z - 1, "wood")
 	_put(blocks, x, base + 2, z - 1, "gold")
 	_put(blocks, x, base + 1, z + 1, "planks")
 
