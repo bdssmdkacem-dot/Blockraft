@@ -341,9 +341,9 @@ func _build_mesh(data: Dictionary) -> void:
 			# Wool panels are broad voxel clumps attached to the torso sides and back;
 			# the smaller rounded tufts above remain accents, not a pile of balls.
 			for fleece_pos in [Vector3(-0.29, 0.58, -0.14), Vector3(0.29, 0.58, -0.14), Vector3(-0.29, 0.58, -0.36), Vector3(0.29, 0.58, -0.36)]:
-				_box(_body_root, fleece_pos * s, Vector3(0.18 * s, 0.20 * s, 0.24 * s), Color("#817765"))
+				_box(_body_root, fleece_pos * s, Vector3(0.18 * s, 0.20 * s, 0.24 * s), Color("#615a4b"), 0.98, "fleece")
 			for fleece_pos in [Vector3(-0.15, 0.70, -0.10), Vector3(0.15, 0.70, -0.10)]:
-				_box(_body_root, fleece_pos * s, Vector3(0.24 * s, 0.16 * s, 0.28 * s), Color("#9a907c"))
+				_box(_body_root, fleece_pos * s, Vector3(0.24 * s, 0.16 * s, 0.28 * s), Color("#6f6654"), 0.98, "fleece")
 	# Register leg meshes explicitly by species-specific geometry dimensions.
 	# This avoids accidentally animating beaks, wings or decorative tail blocks.
 	_animated_legs.clear()
