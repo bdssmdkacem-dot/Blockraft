@@ -92,6 +92,7 @@ jobs:
         run: |
           test -s gameplay_world_capture.png
           test -s bridge_replacement_review.png
+          test -s settlement_vista_capture.png
       - name: Upload rendered gameplay world screenshot
         uses: actions/upload-artifact@v6
         with:
@@ -99,6 +100,7 @@ jobs:
           path: |
             gameplay_world_capture.png
             bridge_replacement_review.png
+            settlement_vista_capture.png
           if-no-files-found: error
           retention-days: 7
       - name: Capture rendered main menu at 1280x720
