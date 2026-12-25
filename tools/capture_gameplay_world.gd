@@ -224,4 +224,54 @@ func _capture() -> void:
 		quit(14)
 		return
 	print("BRIDGE_REPLACEMENT_CAPTURE=", bridge_output, " camera=", review_camera.global_position)
+
+	# Dedicated forward-world composition: both terrain-ranked settlements,
+	# their market district, river corridor and flank woodland must coexist in
+	# one playable-world frame. Keep the earlier river/bridge frame unchanged.
+	var landmark_data: Dictionary = scene.get("landmark_report")
+	var castle_site: Vector2i = landmark_data.get("castle", Vector2i(9999, 9999))
+	var village_site: Vector2i = landmark_data.get("village", Vector2i(9999, 9999))
+	if castle_site == Vector2i(9999, 9999) or village_site == Vector2i(9999, 9999):
+		push_error("Settlement vista requires both terrain-ranked landmarks")
+		quit(17)
+		return
+	var settlement_camera := Camera3D.new()
+	settlement_camera.name = "SettlementVistaCamera"
+	scene.add_child(settlement_camera)
+	settlement_camera.global_position = Vector3(0.0, 18.0, 14.0)
+	settlement_camera.look_at(Vector3(0.0, 8.0, -36.0), Vector3.UP)
+	settlement_camera.fov = 82.0
+	settlement_camera.near = 0.1
+	settlement_camera.far = 150.0
+	settlement_camera.make_current()
+	await process_frame
+	for landmark in [
+		{"name": "castle", "point": Vector3(float(castle_site.x), 18.0, float(castle_site.y))},
+		{"name": "village", "point": Vector3(float(village_site.x), 14.0, float(village_site.y))}
+	]:
+		var world_point: Vector3 = landmark["point"]
+		if settlement_camera.is_position_behind(world_point):
+			push_error("Settlement is behind the gameplay vista camera: %s" % str(landmark["name"]))
+			quit(18)
+			return
+		var projected := settlement_camera.unproject_position(world_point)
+		if projected.x < 8.0 or projected.x > 1272.0 or projected.y < 8.0 or projected.y > 712.0:
+			push_error("Settlement falls outside the gameplay vista frame: %s at %s" % [str(landmark["name"]), str(projected)])
+			quit(19)
+			return
+		print("SETTLEMENT_VISTA_VISIBLE name=", landmark["name"], " world=", world_point, " screen=", projected)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var settlement_image := root.get_texture().get_image()
+	if settlement_image.is_empty() or settlement_image.get_width() != 1280 or settlement_image.get_height() != 720:
+		push_error("Settlement vista capture returned an invalid image")
+		quit(20)
+		return
+	var settlement_output := ProjectSettings.globalize_path("res://settlement_vista_capture.png")
+	var settlement_error := settlement_image.save_png(settlement_output)
+	if settlement_error != OK:
+		push_error("Could not save settlement vista: %s" % settlement_error)
+		quit(21)
+		return
+	print("SETTLEMENT_VISTA_CAPTURE=", settlement_output, " castle=", castle_site, " village=", village_site)
 	quit(0)
