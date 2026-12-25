@@ -823,7 +823,7 @@ func _generate_world() -> void:
 			var found_candidate := false
 			for candidate_x_offset in range(9, 22):
 				var candidate_x: int = side_sign * candidate_x_offset
-				for candidate_z in range(-46, -17):
+				for candidate_z in range(-40, -17):
 					var candidate_key := Vector2i(candidate_x, candidate_z)
 					if not heights.has(candidate_key):
 						continue
