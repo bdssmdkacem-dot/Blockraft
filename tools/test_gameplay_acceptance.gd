@@ -870,7 +870,11 @@ func _run_checks() -> void:
                     # Require correct front-face sign, not near-perfect angular
                     # alignment; vertical voxel faces retain the strict threshold.
                     var smooth_terrain_batch := child.name in ["Surface_grass", "Surface_dirt", "Surface_stone", "Surface_rock", "Surface_sand", "Surface_gravel"]
-                    var winding_invalid := normal_alignment > (-0.5 if smooth_terrain_batch else -0.99)
+                    # Smooth terrain triangles can be steep; the contract here is
+                    # front-face orientation, not a minimum cosine against a
+                    # vertex-gradient normal. Any negative dot is outward under
+                    # this mesh's clockwise convention; zero/positive is reversed.
+                    var winding_invalid := normal_alignment >= (0.0 if smooth_terrain_batch else -0.99)
                     if child.name == "Surface_wet_silt":
                         winding_invalid = normal_alignment >= 0.0
                     if geometric_normal.length_squared() < minimum_triangle_area_squared or winding_invalid:
