@@ -21,7 +21,7 @@ func _has_grounded_solid_support(blocks: Dictionary, start: Vector3i, cache: Dic
     var frontier: Array[Vector3i] = [start]
     var visited: Dictionary = {}
     var grounded := false
-    var horizontal_offsets := [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]
+    var horizontal_offsets: Array[Vector3i] = [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]
     while not frontier.is_empty() and visited.size() < 256:
         var current: Vector3i = frontier.pop_back()
         if visited.has(current):
@@ -31,8 +31,9 @@ func _has_grounded_solid_support(blocks: Dictionary, start: Vector3i, cache: Dic
         if below_kind != "" and below_kind not in ["water", "leaves"]:
             grounded = true
             break
-        for offset in horizontal_offsets:
-            var neighbor := current + offset
+        for offset_variant in horizontal_offsets:
+            var offset: Vector3i = offset_variant
+            var neighbor: Vector3i = current + offset
             var neighbor_kind := str(blocks.get(neighbor, ""))
             if neighbor_kind != "" and neighbor_kind not in ["water", "leaves"] and not visited.has(neighbor):
                 frontier.append(neighbor)
