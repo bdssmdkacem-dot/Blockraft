@@ -954,6 +954,13 @@ func _make_tree(x: int, y: int, z: int, rng: RandomNumberGenerator = null, compa
 				var p := Vector3i(x + dx, canopy_y + dy, z + dz)
 				if not blocks.has(p):
 					blocks[p] = "leaves"
+	# Compact near-camera crowns retain a connected lateral cap. This adds
+	# foliage mass without increasing tree height or cutting the camera frame.
+	if compact:
+		for side in [-1, 1]:
+			var crown_side := Vector3i(x + side, canopy_y + crown_height, z)
+			if not blocks.has(crown_side):
+				blocks[crown_side] = "leaves"
 
 func _prune_disconnected_foliage() -> void:
 	# Overlapping tree trunks can replace the narrow leaf bridges between
