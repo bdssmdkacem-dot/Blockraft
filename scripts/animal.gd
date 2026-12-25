@@ -13,17 +13,17 @@ const KIND_DATA := {
 	Kind.CHICKEN: {
 		"scale": 2.35, "speed": 4.6, "hp": 14.0, "dmg": 5.0,
 		"aggro": 11.0, "hit_range": 2.0, "attack_cd": 0.65,
-		"color_body": Color("#8f806b"), "color_spot": Color("#e84838")
+		"color_body": Color("#6b5c49"), "color_spot": Color("#e84838")
 	},
 	Kind.COW: {
 		"scale": 1.98, "speed": 2.6, "hp": 32.0, "dmg": 8.0,
 		"aggro": 7.0, "hit_range": 2.1, "attack_cd": 1.1,
-		"color_body": Color("#898274"), "color_spot": Color("#292a29")
+		"color_body": Color("#6b655b"), "color_spot": Color("#292a29")
 	},
 	Kind.SHEEP: {
 		"scale": 1.95, "speed": 3.0, "hp": 16.0, "dmg": 0.0,
 		"aggro": 0.0, "hit_range": 0.0, "attack_cd": 1.0,
-		"color_body": Color("#817765"), "color_spot": Color("#a89b85")
+		"color_body": Color("#615a4b"), "color_spot": Color("#8b806b")
 	},
 }
 
@@ -199,7 +199,8 @@ func _box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, roughness: 
 		mi.set_meta("animal_core_role", core_role)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.roughness = roughness
+	mat.roughness = maxf(roughness, 0.92)
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	parent.add_child(mi)
@@ -219,7 +220,8 @@ func _ellipsoid(parent: Node3D, pos: Vector3, size: Vector3, color: Color, rough
 	mi.set_meta("animal_part_size", size)
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
-	material.roughness = roughness
+	material.roughness = maxf(roughness, 0.92)
+	material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	mi.material_override = material
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	parent.add_child(mi)
@@ -253,7 +255,7 @@ func _build_mesh(data: Dictionary) -> void:
 			# Two compact fleece tufts sit on the back; the body remains one
 			# readable volume instead of becoming a pile of oversized white balls.
 			for fleece_pos in [Vector3(-0.18, 0.69, -0.10), Vector3(0.18, 0.69, -0.10), Vector3(-0.16, 0.68, -0.30), Vector3(0.16, 0.68, -0.30)]:
-				_ellipsoid(_body_root, fleece_pos * s, Vector3(0.19 * s, 0.16 * s, 0.21 * s), Color("#9a907c"))
+				_ellipsoid(_body_root, fleece_pos * s, Vector3(0.19 * s, 0.16 * s, 0.21 * s), Color("#7c7360"))
 	match kind:
 		Kind.CHICKEN:
 			_box(_body_root, Vector3(0, 0.48 * s, 0.34 * s), Vector3(0.10 * s, 0.08 * s, 0.18 * s), spot_c)
@@ -267,11 +269,11 @@ func _build_mesh(data: Dictionary) -> void:
 			_box(_body_root, Vector3(-0.12 * s, 0.12 * s, 0), Vector3(0.09 * s, 0.22 * s, 0.09 * s), Color("#e8c040"))
 			_box(_body_root, Vector3(0.12 * s, 0.12 * s, 0), Vector3(0.09 * s, 0.22 * s, 0.09 * s), Color("#e8c040"))
 			# Wing panels, tail feathers and cheek patches add a readable bird profile.
-			_box(_body_root, Vector3(-0.33 * s, 0.34 * s, -0.02 * s), Vector3(0.16 * s, 0.24 * s, 0.38 * s), Color("#a79b85"))
+			_box(_body_root, Vector3(-0.33 * s, 0.34 * s, -0.02 * s), Vector3(0.16 * s, 0.24 * s, 0.38 * s), Color("#7f715b"))
 			_box(_body_root, Vector3(0.33 * s, 0.34 * s, -0.02 * s), Vector3(0.16 * s, 0.24 * s, 0.38 * s), Color("#a79b85"))
 			_box(_body_root, Vector3(-0.12 * s, 0.49 * s, 0.36 * s), Vector3(0.07 * s, 0.08 * s, 0.05 * s), Color("#f7d6bf"))
 			_box(_body_root, Vector3(0.12 * s, 0.49 * s, 0.36 * s), Vector3(0.07 * s, 0.08 * s, 0.05 * s), Color("#f7d6bf"))
-			_box(_body_root, Vector3(0.0, 0.38 * s, -0.31 * s), Vector3(0.22 * s, 0.16 * s, 0.20 * s), Color("#b0a38d"))
+			_box(_body_root, Vector3(0.0, 0.38 * s, -0.31 * s), Vector3(0.22 * s, 0.16 * s, 0.20 * s), Color("#8b7d66"))
 			for feather_x in [-0.10, 0.0, 0.10]:
 				_box(_body_root, Vector3(feather_x * s, 0.43 * s, -0.38 * s), Vector3(0.085 * s, 0.16 * s, 0.22 * s), Color("#b0a38d"))
 		Kind.FOX:
@@ -339,7 +341,7 @@ func _build_mesh(data: Dictionary) -> void:
 			# Wool panels are broad voxel clumps attached to the torso sides and back;
 			# the smaller rounded tufts above remain accents, not a pile of balls.
 			for fleece_pos in [Vector3(-0.29, 0.58, -0.14), Vector3(0.29, 0.58, -0.14), Vector3(-0.29, 0.58, -0.36), Vector3(0.29, 0.58, -0.36)]:
-				_box(_body_root, fleece_pos * s, Vector3(0.18 * s, 0.20 * s, 0.24 * s), Color("#a09684"))
+				_box(_body_root, fleece_pos * s, Vector3(0.18 * s, 0.20 * s, 0.24 * s), Color("#817765"))
 			for fleece_pos in [Vector3(-0.15, 0.70, -0.10), Vector3(0.15, 0.70, -0.10)]:
 				_box(_body_root, fleece_pos * s, Vector3(0.24 * s, 0.16 * s, 0.28 * s), Color("#9a907c"))
 	# Register leg meshes explicitly by species-specific geometry dimensions.
