@@ -323,21 +323,23 @@ func _build_market_stall(blocks: Dictionary, x: int, z: int, roof_kind: String) 
 	if ground < 2:
 		return
 	var base := ground + 1
-	# Compact 3x3 timber stall with open frontage, counter, canopy and warm trim.
-	for dx in [-1, 1]:
+	# Five-by-three open-front stall: four full-height timber posts carry a
+	# striped canopy; the counter and sign sit on grounded support blocks.
+	for dx in [-2, 2]:
 		for dz in [-1, 1]:
-			_put(blocks, x + dx, base, z + dz, "wood")
-			_put(blocks, x + dx, base + 1, z + dz, "wood")
-	for dx in range(-1, 2):
+			for dy in range(4):
+				_put(blocks, x + dx, base + dy, z + dz, "wood")
+	for dx in range(-2, 3):
 		_put(blocks, x + dx, base + 1, z + 1, "planks")
-		_put(blocks, x + dx, base + 3, z - 1, roof_kind)
-		_put(blocks, x + dx, base + 3, z, roof_kind)
-		_put(blocks, x + dx, base + 3, z + 1, roof_kind)
-	# A grounded front post carries the lantern and canopy instead of leaving a floating accent voxel.
-	_put(blocks, x, base, z - 1, "wood")
-	_put(blocks, x, base + 1, z - 1, "wood")
-	_put(blocks, x, base + 2, z - 1, "gold")
-	_put(blocks, x, base + 1, z + 1, "planks")
+		_put(blocks, x + dx, base + 2, z + 1, "wood" if abs(dx) == 2 else "planks")
+		for dz in range(-1, 2):
+			var canopy_kind := roof_kind if (dx + dz) % 2 == 0 else "planks"
+			_put(blocks, x + dx, base + 4, z + dz, canopy_kind)
+	# A visible front sign rests directly on the counter; it is not a floating
+	# accent and remains part of the same voxel collision/render map.
+	_put(blocks, x, base + 2, z + 1, "gold")
+	_put(blocks, x - 1, base + 3, z + 1, "wood")
+	_put(blocks, x + 1, base + 3, z + 1, "wood")
 
 func _count_region(blocks: Dictionary, center: Vector2i, radius: int) -> int:
 	var count := 0
