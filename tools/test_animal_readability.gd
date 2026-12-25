@@ -74,6 +74,14 @@ func _run_checks() -> void:
 					if core_size.x < 0.8 or core_size.y < 0.55 or core_size.z < 0.8:
 						_fail("animal %d torso core is undersized: %s" % [kind, str(core_size)], 16)
 						return
+					var torso_material := mesh_instance.material_override as StandardMaterial3D
+					if torso_material == null:
+						_fail("animal %d torso core has no authored coat material" % kind, 25)
+						return
+					var coat := torso_material.albedo_color
+					if kind in [Kind.CHICKEN, Kind.COW, Kind.SHEEP] and maxf(coat.r, maxf(coat.g, coat.b)) > 0.94:
+						_fail("animal %d pale coat is overexposed and loses body volume: %s" % [kind, str(coat)], 26)
+						return
 				elif core_role == "head":
 					head_core_count += 1
 					head_core_size = core_size
