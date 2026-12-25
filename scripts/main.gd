@@ -860,7 +860,7 @@ func _generate_world() -> void:
 				continue
 			var tree_base := Vector3i(best_position.x, best_height + 1, best_position.y)
 			if str(blocks.get(tree_base, "")) != "wood":
-				_make_tree(best_position.x, best_height + 1, best_position.y, rng)
+				_make_tree(best_position.x, best_height + 1, best_position.y, rng, true)
 			starter_forest_tree_bases.append(tree_base)
 			flank_tree_count += 1
 	print("STARTER_FOREST_FLANKS trees_placed=", flank_tree_count, " expected=12 bases=", starter_forest_tree_bases)
@@ -912,17 +912,17 @@ func _generate_world() -> void:
 func _ore_noise(x: int, y: int, z: int) -> float:
 	return 0.5 + 0.5 * sin(float(x) * 0.19 + float(y) * 0.37) * cos(float(z) * 0.17 + float(y) * 0.23) * sin(float(x + z) * 0.11 + float(y) * 0.29)
 
-func _make_tree(x: int, y: int, z: int, rng: RandomNumberGenerator = null) -> void:
+func _make_tree(x: int, y: int, z: int, rng: RandomNumberGenerator = null, compact: bool = false) -> void:
 	var r := rng if rng else RandomNumberGenerator.new()
-	var trunk := r.randi_range(2, 4)
+	var trunk := 2 if compact else r.randi_range(2, 4)
 	for dy in range(trunk):
 		blocks[Vector3i(x, y + dy, z)] = "wood"
 
 	# A weighted mix of narrow and broad crowns creates visible size variation
 	# while preserving a connected foliage core for the gameplay silhouette.
 	var canopy_y := y + trunk - 1
-	var radius := 1 if r.randf() < 0.56 else 2
-	var crown_height := r.randi_range(3, 5)
+	var radius := 1 if compact or r.randf() < 0.56 else 2
+	var crown_height := 3 if compact else r.randi_range(3, 5)
 	var crown_shape := r.randf()
 	for dy in range(-1, crown_height + 1):
 		var vertical_t := (float(dy) + 0.5) / float(crown_height + 1)
