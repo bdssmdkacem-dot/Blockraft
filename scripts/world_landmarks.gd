@@ -297,14 +297,16 @@ func _build_village(blocks: Dictionary, site: Vector2i) -> void:
 	_build_market_stall(blocks, x + 4, z + 4, "stone_brick")
 	_build_market_stall(blocks, x, z + 8, "planks")
 	# Branch paths connect every doorway to the shared square.
-	for route in [
+	for route_variant in [
 		[Vector2i(-7, -5), Vector2i(-8, -5), Vector2i(-8, 1), Vector2i(0, 1), Vector2i(0, 5)],
 		[Vector2i(7, -5), Vector2i(8, -5), Vector2i(8, 1), Vector2i(0, 1), Vector2i(0, 5)],
 		[Vector2i(-7, 1), Vector2i(-8, 1), Vector2i(0, 1), Vector2i(0, 5)],
 		[Vector2i(7, 1), Vector2i(8, 1), Vector2i(0, 1), Vector2i(0, 5)]
 	]:
+		var route: Array = route_variant
 		var world_route: Array[Vector2i] = []
-		for route_point in route:
+		for route_point_variant in route:
+			var route_point: Vector2i = route_point_variant
 			world_route.append(site + route_point)
 		_build_surface_road(blocks, world_route)
 	# The side boulevard joins the bridge road at the plaza edge and skirts
