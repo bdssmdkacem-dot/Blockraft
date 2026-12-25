@@ -431,6 +431,14 @@ func use_depot() -> void:
 		_show_toast(inventory.upgrade_cost_text(), 3.0)
 	_refresh_backpack_ui()
 
+func _distance_to_segment(point: Vector2, start: Vector2, finish: Vector2) -> float:
+	var segment := finish - start
+	var length_squared := segment.length_squared()
+	if length_squared <= 0.0001:
+		return point.distance_to(start)
+	var t := clampf((point - start).dot(segment) / length_squared, 0.0, 1.0)
+	return point.distance_to(start + segment * t)
+
 func _primary_river_centerline(x: float) -> float:
 	# Shared by world generation and acceptance tests so the continuity check
 	# cannot silently drift from the procedural channel's actual path.
@@ -784,7 +792,12 @@ func _generate_world() -> void:
 			var camera_clearance := Vector2(float(x), float(z)).length()
 			var tree_edge_clearance := float(WORLD_RADIUS - maxi(absi(x), absi(z)))
 			var opening_camera_corridor: bool = z < -3 and z > -40 and abs(x) < 4
-			if not is_river and not steep and height >= 4 and height <= 14 and abs(x) > 10 and abs(z) > 5 and camera_clearance >= 18.0 and camera_clearance <= 30.0 and tree_edge_clearance > 16.0 and not opening_camera_corridor:
+			# Preserve diagonal sightlines from spawn to both settlements. Trees
+			# remain on the outer flanks, but cannot hide the castle or market.
+			var castle_sightline_clearance := _distance_to_segment(Vector2(fx, fz), Vector2.ZERO, Vector2(30.0, -36.0))
+			var village_sightline_clearance := _distance_to_segment(Vector2(fx, fz), Vector2.ZERO, Vector2(-30.0, -36.0))
+			var outside_settlement_sightlines := minf(castle_sightline_clearance, village_sightline_clearance) >= 5.5
+			if not is_river and not steep and height >= 4 and height <= 14 and abs(x) > 10 and abs(z) > 5 and camera_clearance >= 18.0 and camera_clearance <= 30.0 and tree_edge_clearance > 16.0 and not opening_camera_corridor and outside_settlement_sightlines:
 				# Keep tree crowns grounded within the visible playable basin.
 				# Trees on the far perimeter or central horizon were technically
 				# supported, but their trunks fell below the camera horizon and
@@ -825,6 +838,11 @@ func _generate_world() -> void:
 				var candidate_x: int = side_sign * candidate_x_offset
 				for candidate_z in range(-40, -17):
 					var candidate_key := Vector2i(candidate_x, candidate_z)
+					var candidate_point := Vector2(float(candidate_x), float(candidate_z))
+					var candidate_castle_clearance := _distance_to_segment(candidate_point, Vector2.ZERO, Vector2(30.0, -36.0))
+					var candidate_village_clearance := _distance_to_segment(candidate_point, Vector2.ZERO, Vector2(-30.0, -36.0))
+					if minf(candidate_castle_clearance, candidate_village_clearance) < 5.5:
+						continue
 					if not heights.has(candidate_key):
 						continue
 					var candidate_info: Dictionary = heights[candidate_key]
