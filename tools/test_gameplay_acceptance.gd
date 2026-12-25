@@ -15,6 +15,31 @@ func _contains_vertex(vertices: PackedVector3Array, expected: Vector3) -> bool:
             return true
     return false
 
+func _has_grounded_solid_support(blocks: Dictionary, start: Vector3i, cache: Dictionary) -> bool:
+	if cache.has(start):
+		return bool(cache[start])
+	var frontier: Array[Vector3i] = [start]
+	var visited: Dictionary = {}
+	var grounded := false
+	var horizontal_offsets := [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]
+	while not frontier.is_empty() and visited.size() < 256:
+		var current: Vector3i = frontier.pop_back()
+		if visited.has(current):
+			continue
+		visited[current] = true
+		var below_kind := str(blocks.get(current + Vector3i.DOWN, ""))
+		if below_kind != "" and below_kind not in ["water", "leaves"]:
+			grounded = true
+			break
+		for offset in horizontal_offsets:
+			var neighbor := current + offset
+			var neighbor_kind := str(blocks.get(neighbor, ""))
+			if neighbor_kind != "" and neighbor_kind not in ["water", "leaves"] and not visited.has(neighbor):
+				frontier.append(neighbor)
+	for visited_cell in visited:
+		cache[visited_cell] = grounded
+	return grounded
+
 func _run_checks() -> void:
     if RiverGeometrySource.BANK_WIDTH < 1.45 or RiverGeometrySource.BANK_WIDTH > 1.65:
         _fail("riverbank transition width must remain a narrow 1.45–1.65 unit shoreline", 89)
@@ -602,6 +627,7 @@ func _run_checks() -> void:
         if str(scene.blocks[block_position]) in ["wood", "leaves"] and block_cell.y >= 5 and block_cell.z < -3 and block_cell.z > -42 and abs(block_cell.x) < 8 and not is_bridge_rail_post:
             _fail("tree foliage remains inside the opening camera corridor at %s" % str(block_cell), 76)
             return
+    var solid_support_cache: Dictionary = {}
     for block_position in scene.blocks:
         var visible_cell: Vector3i = block_position
         if visible_cell.y < 5 or visible_cell.z >= -3 or visible_cell.z <= -42 or abs(visible_cell.x) >= 30:
@@ -623,10 +649,10 @@ func _run_checks() -> void:
                 _fail("unsupported foliage remains disconnected from its tree at %s" % str(visible_cell), 77)
                 return
             continue
-        if not scene.blocks.has(visible_cell + Vector3i.DOWN):
-            _fail("unsupported solid voxel remains in the opening view at %s (%s)" % [str(visible_cell), visible_kind], 77)
+        if not _has_grounded_solid_support(scene.blocks, visible_cell, solid_support_cache):
+            _fail("solid voxel is disconnected from any grounded structural support at %s (%s)" % [str(visible_cell), visible_kind], 77)
             return
-    print("FLORA_GROUNDING_ACCEPTANCE_PASS: plants and tree foliage are grounded, opening corridor is clear, and visible solids have vertical support count=", grounded_plants)
+    print("FLORA_GROUNDING_ACCEPTANCE_PASS: plants and tree foliage are grounded; solids have a face-connected support path to terrain count=", grounded_plants)
 
     var water_material := scene.block_materials.get("water") as StandardMaterial3D
     var gameplay_environment := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
