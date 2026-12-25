@@ -253,7 +253,7 @@ func _build_mesh(data: Dictionary) -> void:
 			# Two compact fleece tufts sit on the back; the body remains one
 			# readable volume instead of becoming a pile of oversized white balls.
 			for fleece_pos in [Vector3(-0.18, 0.69, -0.10), Vector3(0.18, 0.69, -0.10), Vector3(-0.16, 0.68, -0.30), Vector3(0.16, 0.68, -0.30)]:
-				_ellipsoid(_body_root, fleece_pos * s, Vector3(0.19 * s, 0.16 * s, 0.21 * s), Color("#e8e1d5"))
+				_ellipsoid(_body_root, fleece_pos * s, Vector3(0.19 * s, 0.16 * s, 0.21 * s), Color("#9a907c"))
 	match kind:
 		Kind.CHICKEN:
 			_box(_body_root, Vector3(0, 0.48 * s, 0.34 * s), Vector3(0.10 * s, 0.08 * s, 0.18 * s), spot_c)
@@ -267,13 +267,13 @@ func _build_mesh(data: Dictionary) -> void:
 			_box(_body_root, Vector3(-0.12 * s, 0.12 * s, 0), Vector3(0.09 * s, 0.22 * s, 0.09 * s), Color("#e8c040"))
 			_box(_body_root, Vector3(0.12 * s, 0.12 * s, 0), Vector3(0.09 * s, 0.22 * s, 0.09 * s), Color("#e8c040"))
 			# Wing panels, tail feathers and cheek patches add a readable bird profile.
-			_box(_body_root, Vector3(-0.33 * s, 0.34 * s, -0.02 * s), Vector3(0.16 * s, 0.24 * s, 0.38 * s), Color("#d8d2c4"))
-			_box(_body_root, Vector3(0.33 * s, 0.34 * s, -0.02 * s), Vector3(0.16 * s, 0.24 * s, 0.38 * s), Color("#d8d2c4"))
+			_box(_body_root, Vector3(-0.33 * s, 0.34 * s, -0.02 * s), Vector3(0.16 * s, 0.24 * s, 0.38 * s), Color("#a79b85"))
+			_box(_body_root, Vector3(0.33 * s, 0.34 * s, -0.02 * s), Vector3(0.16 * s, 0.24 * s, 0.38 * s), Color("#a79b85"))
 			_box(_body_root, Vector3(-0.12 * s, 0.49 * s, 0.36 * s), Vector3(0.07 * s, 0.08 * s, 0.05 * s), Color("#f7d6bf"))
 			_box(_body_root, Vector3(0.12 * s, 0.49 * s, 0.36 * s), Vector3(0.07 * s, 0.08 * s, 0.05 * s), Color("#f7d6bf"))
-			_box(_body_root, Vector3(0.0, 0.38 * s, -0.31 * s), Vector3(0.22 * s, 0.16 * s, 0.20 * s), Color("#e4ded2"))
+			_box(_body_root, Vector3(0.0, 0.38 * s, -0.31 * s), Vector3(0.22 * s, 0.16 * s, 0.20 * s), Color("#b0a38d"))
 			for feather_x in [-0.10, 0.0, 0.10]:
-				_box(_body_root, Vector3(feather_x * s, 0.43 * s, -0.38 * s), Vector3(0.085 * s, 0.16 * s, 0.22 * s), Color("#e4ded2"))
+				_box(_body_root, Vector3(feather_x * s, 0.43 * s, -0.38 * s), Vector3(0.085 * s, 0.16 * s, 0.22 * s), Color("#b0a38d"))
 		Kind.FOX:
 			_box(_body_root, Vector3(-0.12 * s, 0.12 * s, 0.15 * s), Vector3(0.10 * s, 0.24 * s, 0.10 * s), body_c)
 			_box(_body_root, Vector3(0.12 * s, 0.12 * s, 0.15 * s), Vector3(0.10 * s, 0.24 * s, 0.10 * s), body_c)
@@ -339,9 +339,9 @@ func _build_mesh(data: Dictionary) -> void:
 			# Wool panels are broad voxel clumps attached to the torso sides and back;
 			# the smaller rounded tufts above remain accents, not a pile of balls.
 			for fleece_pos in [Vector3(-0.29, 0.58, -0.14), Vector3(0.29, 0.58, -0.14), Vector3(-0.29, 0.58, -0.36), Vector3(0.29, 0.58, -0.36)]:
-				_box(_body_root, fleece_pos * s, Vector3(0.18 * s, 0.20 * s, 0.24 * s), Color("#ded8cc"))
+				_box(_body_root, fleece_pos * s, Vector3(0.18 * s, 0.20 * s, 0.24 * s), Color("#a09684"))
 			for fleece_pos in [Vector3(-0.15, 0.70, -0.10), Vector3(0.15, 0.70, -0.10)]:
-				_box(_body_root, fleece_pos * s, Vector3(0.24 * s, 0.16 * s, 0.28 * s), Color("#e8e1d5"))
+				_box(_body_root, fleece_pos * s, Vector3(0.24 * s, 0.16 * s, 0.28 * s), Color("#9a907c"))
 	# Register leg meshes explicitly by species-specific geometry dimensions.
 	# This avoids accidentally animating beaks, wings or decorative tail blocks.
 	_animated_legs.clear()
