@@ -87,9 +87,15 @@ func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: 
 	var water: Dictionary = index["water"]
 	var best := Vector2i(9999, 9999)
 	var best_score := INF
+	var scanned := 0
+	var dry_rejected := 0
+	var foliage_rejected := 0
+	var grade_rejected := 0
+	var elevation_rejected := 0
 	for x in range(zone_min.x, zone_max.x + 1):
 		for z in range(zone_min.y, zone_max.y + 1):
 			var candidate := Vector2i(x, z)
+			scanned += 1
 			if candidate.distance_to(desired) > float(radius + 12):
 				continue
 			var too_close := false
@@ -113,11 +119,13 @@ func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: 
 					var key := Vector2i(px, pz)
 					var ground := int(surface.get(key, -999))
 					if ground < 2 or water.has(key):
+						dry_rejected += 1
 						valid = false
 						break
 					var inside_footprint := absi(px - x) <= half_extent and absi(pz - z) <= half_extent
 					if inside_footprint:
 						if foliage.has(key):
+							foliage_rejected += 1
 							valid = false
 							break
 						low = mini(low, ground)
@@ -126,10 +134,14 @@ func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: 
 						samples += 1
 				if not valid:
 					break
-			if not valid or high - low > max_grade:
+			if not valid:
+				continue
+			if high - low > max_grade:
+				grade_rejected += 1
 				continue
 			var mean_height := float(total) / float(maxi(samples, 1))
 			if mean_height < 2.0 or mean_height > 11.0:
+				elevation_rejected += 1
 				continue
 			# Prefer the target camera-facing zone, a stable low-grade bench,
 			# and a mid-valley elevation that will not hide the buildings.
@@ -137,6 +149,7 @@ func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: 
 			if score < best_score:
 				best_score = score
 				best = candidate
+	print("WORLD_LANDMARK_SITE_SCAN desired=", desired, " half_extent=", half_extent, " max_grade=", max_grade, " scanned=", scanned, " dry_rejected=", dry_rejected, " foliage_rejected=", foliage_rejected, " grade_rejected=", grade_rejected, " elevation_rejected=", elevation_rejected, " selected=", best)
 	return best
 
 func _build_surface_road(blocks: Dictionary, route: Array) -> int:
