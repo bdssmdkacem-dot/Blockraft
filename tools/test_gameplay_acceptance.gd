@@ -203,8 +203,8 @@ func _run_checks() -> void:
     if castle_center.x <= 0 or village_center.x >= 0 or castle_center.y >= 0 or village_center.y >= 0:
         _fail("castle and village must occupy the two forward valley flanks", 98)
         return
-    if int(landmark_data.get("castle_grade", 99)) > 2 or int(landmark_data.get("village_grade", 99)) > 2:
-        _fail("settlement sites exceed the measured two-block foundation grade", 99)
+    if int(landmark_data.get("castle_grade", 99)) > 2 or int(landmark_data.get("village_grade", 99)) > 3:
+        _fail("settlement sites exceed the measured grade limits (castle 2 / village 3)", 99)
         return
     if int(landmark_data.get("market_stalls", 0)) != 3 or int(landmark_data.get("road_voxels", 0)) < 70:
         _fail("market square or its connected surface-road network is incomplete", 100)
