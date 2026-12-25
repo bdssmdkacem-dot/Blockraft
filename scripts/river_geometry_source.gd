@@ -66,63 +66,69 @@ static func _append_polygon_triangles(surface: Dictionary, polygon: Array[Vector
 	var normals: PackedVector3Array = surface["normals"]
 	var colors: PackedColorArray = surface["colors"]
 	var indices: PackedInt32Array = surface["indices"]
+	var is_bank := material_kind == "wet_silt"
 	for fan_index in range(1, polygon.size() - 1):
 		var p0: Vector3 = polygon[0]
 		var p1: Vector3 = polygon[fan_index]
 		var p2: Vector3 = polygon[fan_index + 1]
-		var points := [p0, p1, p2]
-		var world_points: Array[Vector3] = []
-		var vertex_distances: Array[float] = []
-		for point in points:
-			var world_x: float = point.x
-			var world_z: float = point.y
-			var distance: float = point.z
-			var world_y := WATER_LEVEL
-			if material_kind == "wet_silt":
-				var target_height := float(terrain_height.call(world_x, world_z))
-				world_y = lerpf(WATER_LEVEL, target_height, smoothstep(0.0, BANK_WIDTH, clampf(distance, 0.0, BANK_WIDTH)))
-			world_points.append(Vector3(world_x, world_y, world_z))
-			vertex_distances.append(distance)
-		var a: Vector3 = world_points[0]
-		var b: Vector3 = world_points[1]
-		var c: Vector3 = world_points[2]
-		var cross := (b - a).cross(c - a)
-		if cross.length_squared() < 0.0000000001:
+		var a_y := WATER_LEVEL
+		var b_y := WATER_LEVEL
+		var c_y := WATER_LEVEL
+		if is_bank:
+			var a_target := float(terrain_height.call(p0.x, p0.y))
+			var b_target := float(terrain_height.call(p1.x, p1.y))
+			var c_target := float(terrain_height.call(p2.x, p2.y))
+			a_y = lerpf(WATER_LEVEL, a_target, smoothstep(0.0, BANK_WIDTH, clampf(p0.z, 0.0, BANK_WIDTH)))
+			b_y = lerpf(WATER_LEVEL, b_target, smoothstep(0.0, BANK_WIDTH, clampf(p1.z, 0.0, BANK_WIDTH)))
+			c_y = lerpf(WATER_LEVEL, c_target, smoothstep(0.0, BANK_WIDTH, clampf(p2.z, 0.0, BANK_WIDTH)))
+		var a := Vector3(p0.x, a_y, p0.y)
+		var b := Vector3(p1.x, b_y, p1.y)
+		var c := Vector3(p2.x, c_y, p2.y)
+		var geometric_cross := (b - a).cross(c - a)
+		if geometric_cross.length_squared() < 0.0000000001:
 			continue
-		if cross.y > 0.0:
-			var swap := b
+		var distance_a := p0.z
+		var distance_b := p1.z
+		var distance_c := p2.z
+		if geometric_cross.y > 0.0:
+			var point_swap := b
 			b = c
-			c = swap
-			var point_swap: Vector3 = world_points[1]
-			world_points[1] = world_points[2]
-			world_points[2] = point_swap
-			var distance_swap := vertex_distances[1]
-			vertex_distances[1] = vertex_distances[2]
-			vertex_distances[2] = distance_swap
+			c = point_swap
+			var distance_swap := distance_b
+			distance_b = distance_c
+			distance_c = distance_swap
 		# The clipped shoreline is a real sloped surface. Preserve its geometric
 		# lighting instead of assigning every bank vertex a flat UP normal.
-		var face_normal := -cross.normalized()
+		var face_normal := -geometric_cross.normalized()
 		var base := vertices.size()
-		vertices.append_array(PackedVector3Array([a, b, c]))
-		normals.append_array(PackedVector3Array([face_normal, face_normal, face_normal]))
-		for vertex_index in range(vertex_distances.size()):
-			var distance: float = vertex_distances[vertex_index]
-			var color := Color("#245d70")
-			if material_kind == "wet_silt":
+		vertices.append(a)
+		vertices.append(b)
+		vertices.append(c)
+		normals.append(face_normal)
+		normals.append(face_normal)
+		normals.append(face_normal)
+		if is_bank:
+			for vertex_index in range(3):
+				var point := a if vertex_index == 0 else (b if vertex_index == 1 else c)
+				var distance := distance_a if vertex_index == 0 else (distance_b if vertex_index == 1 else distance_c)
 				var blend := clampf(distance / BANK_WIDTH, 0.0, 1.0)
 				# Keep the saturated wet edge tight, expose a narrow warm silt band,
 				# then break the grass return into subtle natural colour patches.
 				var wet_to_sand := smoothstep(0.035, 0.22, blend)
 				var sand_to_grass := smoothstep(0.20, 0.62, blend)
-				var color_point: Vector3 = world_points[vertex_index]
-				var broad_noise := sin(color_point.x * 0.37 + color_point.z * 0.21) * 0.022
-				var fine_noise := (sin(color_point.x * 1.17 + color_point.z * 0.53) + cos(color_point.z * 0.91 - color_point.x * 0.31)) * 0.026
+				var broad_noise := sin(point.x * 0.37 + point.z * 0.21) * 0.022
+				var fine_noise := (sin(point.x * 1.17 + point.z * 0.53) + cos(point.z * 0.91 - point.x * 0.31)) * 0.026
 				var color_noise := broad_noise + fine_noise
-				color = Color("#354f4d").lerp(Color("#a28a65"), wet_to_sand)
+				var color := Color("#354f4d").lerp(Color("#a28a65"), wet_to_sand)
 				color = color.lerp(Color("#3f6943"), sand_to_grass * 0.82)
-				color = color.lightened(color_noise)
-			colors.append(color)
-		indices.append_array(PackedInt32Array([base, base + 1, base + 2]))
+				colors.append(color.lightened(color_noise))
+		else:
+			colors.append(Color("#245d70"))
+			colors.append(Color("#245d70"))
+			colors.append(Color("#245d70"))
+		indices.append(base)
+		indices.append(base + 1)
+		indices.append(base + 2)
 	surface["vertices"] = vertices
 	surface["normals"] = normals
 	surface["colors"] = colors
