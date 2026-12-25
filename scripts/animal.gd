@@ -13,17 +13,17 @@ const KIND_DATA := {
 	Kind.CHICKEN: {
 		"scale": 2.35, "speed": 4.6, "hp": 14.0, "dmg": 5.0,
 		"aggro": 11.0, "hit_range": 2.0, "attack_cd": 0.65,
-		"color_body": Color("#b9aa91"), "color_spot": Color("#e84838")
+		"color_body": Color("#8f806b"), "color_spot": Color("#e84838")
 	},
 	Kind.COW: {
 		"scale": 1.98, "speed": 2.6, "hp": 32.0, "dmg": 8.0,
 		"aggro": 7.0, "hit_range": 2.1, "attack_cd": 1.1,
-		"color_body": Color("#aaa397"), "color_spot": Color("#292a29")
+		"color_body": Color("#898274"), "color_spot": Color("#292a29")
 	},
 	Kind.SHEEP: {
 		"scale": 1.95, "speed": 3.0, "hp": 16.0, "dmg": 0.0,
 		"aggro": 0.0, "hit_range": 0.0, "attack_cd": 1.0,
-		"color_body": Color("#a79d89"), "color_spot": Color("#c8bda8")
+		"color_body": Color("#817765"), "color_spot": Color("#a89b85")
 	},
 }
 
