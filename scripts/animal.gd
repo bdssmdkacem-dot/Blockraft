@@ -13,17 +13,17 @@ const KIND_DATA := {
 	Kind.CHICKEN: {
 		"scale": 2.35, "speed": 4.6, "hp": 14.0, "dmg": 5.0,
 		"aggro": 11.0, "hit_range": 2.0, "attack_cd": 0.65,
-		"color_body": Color("#f5f2e8"), "color_spot": Color("#e84838")
+		"color_body": Color("#e8e1d5"), "color_spot": Color("#e84838")
 	},
 	Kind.COW: {
 		"scale": 1.98, "speed": 2.6, "hp": 32.0, "dmg": 8.0,
 		"aggro": 7.0, "hit_range": 2.1, "attack_cd": 1.1,
-		"color_body": Color("#f8f6f0"), "color_spot": Color("#2c2c2c")
+		"color_body": Color("#ddd9cf"), "color_spot": Color("#292a29")
 	},
 	Kind.SHEEP: {
 		"scale": 1.95, "speed": 3.0, "hp": 16.0, "dmg": 0.0,
 		"aggro": 0.0, "hit_range": 0.0, "attack_cd": 1.0,
-		"color_body": Color("#f5f5f5"), "color_spot": Color("#e8e4dc")
+		"color_body": Color("#cbc6ba"), "color_spot": Color("#e0d9cc")
 	},
 }
 
@@ -253,7 +253,7 @@ func _build_mesh(data: Dictionary) -> void:
 			# Two compact fleece tufts sit on the back; the body remains one
 			# readable volume instead of becoming a pile of oversized white balls.
 			for fleece_pos in [Vector3(-0.18, 0.69, -0.10), Vector3(0.18, 0.69, -0.10), Vector3(-0.16, 0.68, -0.30), Vector3(0.16, 0.68, -0.30)]:
-				_ellipsoid(_body_root, fleece_pos * s, Vector3(0.19 * s, 0.16 * s, 0.21 * s), Color("#fffdf7"))
+				_ellipsoid(_body_root, fleece_pos * s, Vector3(0.19 * s, 0.16 * s, 0.21 * s), Color("#e8e1d5"))
 	match kind:
 		Kind.CHICKEN:
 			_box(_body_root, Vector3(0, 0.48 * s, 0.34 * s), Vector3(0.10 * s, 0.08 * s, 0.18 * s), spot_c)
@@ -339,9 +339,9 @@ func _build_mesh(data: Dictionary) -> void:
 			# Wool panels are broad voxel clumps attached to the torso sides and back;
 			# the smaller rounded tufts above remain accents, not a pile of balls.
 			for fleece_pos in [Vector3(-0.29, 0.58, -0.14), Vector3(0.29, 0.58, -0.14), Vector3(-0.29, 0.58, -0.36), Vector3(0.29, 0.58, -0.36)]:
-				_box(_body_root, fleece_pos * s, Vector3(0.18 * s, 0.20 * s, 0.24 * s), Color("#f2eee6"))
+				_box(_body_root, fleece_pos * s, Vector3(0.18 * s, 0.20 * s, 0.24 * s), Color("#ded8cc"))
 			for fleece_pos in [Vector3(-0.15, 0.70, -0.10), Vector3(0.15, 0.70, -0.10)]:
-				_box(_body_root, fleece_pos * s, Vector3(0.24 * s, 0.16 * s, 0.28 * s), Color("#f5f1e9"))
+				_box(_body_root, fleece_pos * s, Vector3(0.24 * s, 0.16 * s, 0.28 * s), Color("#e8e1d5"))
 	# Register leg meshes explicitly by species-specific geometry dimensions.
 	# This avoids accidentally animating beaks, wings or decorative tail blocks.
 	_animated_legs.clear()
