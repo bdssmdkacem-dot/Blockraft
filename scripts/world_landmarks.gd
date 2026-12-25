@@ -279,7 +279,7 @@ func _build_village(blocks: Dictionary, site: Vector2i) -> void:
 	var z := site.y
 	# Four homes frame a shared civic square instead of clustering around a
 	# narrow single-file path. Foundations remain flush to each terrain column.
-	for offset in [Vector2i(-7, -7), Vector2i(7, -7), Vector2i(-7, 7), Vector2i(7, 7)]:
+	for offset in [Vector2i(-7, -7), Vector2i(7, -7), Vector2i(-7, -1), Vector2i(7, -1)]:
 		var hx: int = x + offset.x
 		var hz: int = z + offset.y
 		var ground := _surface_y(blocks, hx, hz)
@@ -287,20 +287,34 @@ func _build_village(blocks: Dictionary, site: Vector2i) -> void:
 			_build_house(blocks, hx, hz, ground, 5 if offset.x < 0 else 7, 5)
 	# A 13x11 paved market court forms the centre of the settlement.
 	for px in range(x - 6, x + 7):
-		for pz in range(z - 5, z + 6):
+		for pz in range(z + 1, z + 11):
 			var ground := _surface_y(blocks, px, pz)
 			if ground >= 2 and str(blocks.get(Vector3i(px, 3, pz), "")) != "water":
 				_put(blocks, px, ground, pz, "gravel")
 	# Timber stalls face the central pedestrian space. Roofs, posts and counters
 	# are ordinary world voxels, so their rendering and collision share the map.
-	_build_market_stall(blocks, x - 4, z - 1, "planks")
-	_build_market_stall(blocks, x + 4, z - 1, "stone_brick")
-	_build_market_stall(blocks, x, z + 3, "planks")
+	_build_market_stall(blocks, x - 4, z + 4, "planks")
+	_build_market_stall(blocks, x + 4, z + 4, "stone_brick")
+	_build_market_stall(blocks, x, z + 8, "planks")
 	# Branch paths connect every doorway to the shared square.
-	for door_offset in [Vector2i(-7, -5), Vector2i(7, -5), Vector2i(-7, 9), Vector2i(7, 9)]:
-		_build_surface_road(blocks, [site + door_offset, site + Vector2i(0, 0)])
-	# A broad approach boulevard enters from the bridge-side road network.
-	_build_surface_road(blocks, [Vector2i(x, z + 14), Vector2i(x, z + 8), site])
+	for route in [
+		[Vector2i(-7, -5), Vector2i(-8, -5), Vector2i(-8, 1), Vector2i(0, 1), Vector2i(0, 5)],
+		[Vector2i(7, -5), Vector2i(8, -5), Vector2i(8, 1), Vector2i(0, 1), Vector2i(0, 5)],
+		[Vector2i(-7, 1), Vector2i(-8, 1), Vector2i(0, 1), Vector2i(0, 5)],
+		[Vector2i(7, 1), Vector2i(8, 1), Vector2i(0, 1), Vector2i(0, 5)]
+	]:
+		var world_route: Array[Vector2i] = []
+		for route_point in route:
+			world_route.append(site + route_point)
+		_build_surface_road(blocks, world_route)
+	# The side boulevard joins the bridge road at the plaza edge and skirts
+	# the three stalls instead of cutting through their counters or roofs.
+	_build_surface_road(blocks, [
+		site + Vector2i(8, 14),
+		site + Vector2i(8, 1),
+		site + Vector2i(0, 1),
+		site + Vector2i(0, 5)
+	])
 
 func _build_market_stall(blocks: Dictionary, x: int, z: int, roof_kind: String) -> void:
 	var ground := _surface_y(blocks, x, z)
