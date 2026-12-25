@@ -79,7 +79,7 @@ func _run_checks() -> void:
 						_fail("animal %d torso core has no authored coat material" % kind, 25)
 						return
 					var coat := torso_material.albedo_color
-					if kind in [Kind.CHICKEN, Kind.COW, Kind.SHEEP] and maxf(coat.r, maxf(coat.g, coat.b)) > 0.94:
+					if kind in [1, 2, 3] and maxf(coat.r, maxf(coat.g, coat.b)) > 0.94:
 						_fail("animal %d pale coat is overexposed and loses body volume: %s" % [kind, str(coat)], 26)
 						return
 				elif core_role == "head":
