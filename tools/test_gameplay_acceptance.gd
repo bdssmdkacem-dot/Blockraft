@@ -197,8 +197,17 @@ func _run_checks() -> void:
         return
     var castle_center: Vector2i = landmark_data.get("castle", Vector2i.ZERO)
     var village_center: Vector2i = landmark_data.get("village", Vector2i.ZERO)
-    if castle_center.distance_to(village_center) < 25.0:
-        _fail("castle and village landmarks are not spatially distinct", 96)
+    if castle_center.distance_to(village_center) < 38.0:
+        _fail("castle and village districts are not spatially distinct", 96)
+        return
+    if castle_center.x <= 0 or village_center.x >= 0 or castle_center.y >= 0 or village_center.y >= 0:
+        _fail("castle and village must occupy the two forward valley flanks", 98)
+        return
+    if int(landmark_data.get("castle_grade", 99)) > 2 or int(landmark_data.get("village_grade", 99)) > 2:
+        _fail("settlement sites exceed the measured two-block foundation grade", 99)
+        return
+    if int(landmark_data.get("market_stalls", 0)) != 3 or int(landmark_data.get("road_voxels", 0)) < 70:
+        _fail("market square or its connected surface-road network is incomplete", 100)
         return
     var castle_materials := 0
     var village_materials := 0
@@ -212,7 +221,7 @@ func _run_checks() -> void:
     if castle_materials < 350 or village_materials < 180:
         _fail("landmark material audit did not find enough architectural blocks", 97)
         return
-    print("WORLD_LANDMARKS_ACCEPTANCE_PASS: persistent castle towers/keep/causeway and four-house village generated on dry sites")
+    print("WORLD_LANDMARKS_ACCEPTANCE_PASS: terrain-ranked forward castle/village benches, three-stall market, and voxel road network verified")
 
     var surface_cache: Dictionary = scene.get("terrain_surface_heights")
     var corner_cache: Dictionary = scene.get("terrain_corner_heights")
