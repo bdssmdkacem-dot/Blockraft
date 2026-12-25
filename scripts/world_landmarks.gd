@@ -4,21 +4,55 @@ extends RefCounted
 const SOLID_GROUND := ["grass", "dirt", "stone", "rock", "sand", "gravel"]
 
 func populate(blocks: Dictionary) -> Dictionary:
-	var castle_site := _find_site(blocks, Vector2i(34, 24), 8, 2)
-	var village_site := _find_site(blocks, Vector2i(-32, 22), 12, 2, [castle_site])
+	# Search two forward-facing settlement zones on opposite valley flanks.
+	# Candidate ranking uses the generated voxel heightfield, water occupancy,
+	# local grade and existing foliage—not a blind coordinate assignment.
+	var surface_index := _build_surface_index(blocks)
+	var castle_site := _find_site(surface_index, Vector2i(30, -36), 8, 8, [], Vector2i(20, -44), Vector2i(40, -28))
+	var village_site := _find_site(surface_index, Vector2i(-30, -36), 8, 12, [castle_site], Vector2i(-40, -44), Vector2i(-20, -28))
 	if castle_site == Vector2i(9999, 9999) or village_site == Vector2i(9999, 9999):
 		return {"ok": false, "castle": castle_site, "village": village_site, "added": 0}
+	var castle_metrics := _site_metrics(surface_index, castle_site, 8)
+	var village_metrics := _site_metrics(surface_index, village_site, 12)
 	var before := blocks.size()
 	_build_castle(blocks, castle_site)
 	_build_village(blocks, village_site)
+	var castle_road := _build_surface_road(blocks, [
+		Vector2i(0, -25), Vector2i(0, -29), Vector2i(12, -30),
+		Vector2i(castle_site.x, castle_site.y - 15)
+	])
+	var village_road := _build_surface_road(blocks, [
+		Vector2i(0, -25), Vector2i(0, -29), Vector2i(-12, -30), village_site
+	])
+	var road_voxels := castle_road + village_road
 	return {
 		"ok": true,
 		"castle": castle_site,
 		"village": village_site,
 		"added": blocks.size() - before,
 		"castle_blocks": _count_region(blocks, castle_site, 9),
-		"village_blocks": _count_region(blocks, village_site, 13)
+		"village_blocks": _count_region(blocks, village_site, 15),
+		"castle_grade": int(castle_metrics["grade"]),
+		"village_grade": int(village_metrics["grade"]),
+		"castle_elevation": int(castle_metrics["mean"]),
+		"village_elevation": int(village_metrics["mean"]),
+		"market_stalls": 3,
+		"road_voxels": road_voxels
 	}
+
+func _build_surface_index(blocks: Dictionary) -> Dictionary:
+	var surface: Dictionary = {}
+	var foliage: Dictionary = {}
+	for position_variant in blocks:
+		var position: Vector3i = position_variant
+		var kind := str(blocks[position])
+		var key := Vector2i(position.x, position.z)
+		if kind in SOLID_GROUND:
+			if not surface.has(key) or position.y > int(surface[key]):
+				surface[key] = position.y
+		elif kind in ["wood", "leaves"]:
+			foliage[key] = true
+	return {"height": surface, "foliage": foliage}
 
 func _surface_y(blocks: Dictionary, x: int, z: int) -> int:
 	for y in range(24, -6, -1):
@@ -27,31 +61,97 @@ func _surface_y(blocks: Dictionary, x: int, z: int) -> int:
 			return y
 	return -999
 
-func _find_site(blocks: Dictionary, desired: Vector2i, radius: int, half_extent: int, excluded: Array = []) -> Vector2i:
-	for ring in range(radius + 1):
-		for dx in range(-ring, ring + 1):
-			for dz in range(-ring, ring + 1):
-				if maxi(absi(dx), absi(dz)) != ring:
-					continue
-				var candidate := desired + Vector2i(dx, dz)
-				if excluded.any(func(p): return p != Vector2i(9999, 9999) and candidate.distance_to(p) < 25.0):
-					continue
-				var low := 999
-				var high := -999
-				var valid := true
-				for x in range(candidate.x - half_extent, candidate.x + half_extent + 1):
-					for z in range(candidate.y - half_extent, candidate.y + half_extent + 1):
-						var ground := _surface_y(blocks, x, z)
-						if ground < 3:
-							valid = false
-							break
-						low = mini(low, ground)
-						high = maxi(high, ground)
-					if not valid:
+func _site_metrics(index: Dictionary, center: Vector2i, half_extent: int) -> Dictionary:
+	var surface: Dictionary = index["height"]
+	var low := 999
+	var high := -999
+	var total := 0
+	var samples := 0
+	for x in range(center.x - half_extent, center.x + half_extent + 1):
+		for z in range(center.y - half_extent, center.y + half_extent + 1):
+			var height := int(surface.get(Vector2i(x, z), -999))
+			if height < 0:
+				continue
+			low = mini(low, height)
+			high = maxi(high, height)
+			total += height
+			samples += 1
+	return {"grade": high - low, "mean": int(round(float(total) / float(maxi(samples, 1))))}
+
+func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: int, excluded: Array = [], zone_min: Vector2i = Vector2i(-56, -56), zone_max: Vector2i = Vector2i(56, 56)) -> Vector2i:
+	var surface: Dictionary = index["height"]
+	var foliage: Dictionary = index["foliage"]
+	var best := Vector2i(9999, 9999)
+	var best_score := INF
+	for x in range(zone_min.x, zone_max.x + 1):
+		for z in range(zone_min.y, zone_max.y + 1):
+			var candidate := Vector2i(x, z)
+			if candidate.distance_to(desired) > float(radius + 12):
+				continue
+			var too_close := false
+			for other_variant in excluded:
+				var other: Vector2i = other_variant
+				if other != Vector2i(9999, 9999) and candidate.distance_to(other) < 38.0:
+					too_close = true
+					break
+			if too_close:
+				continue
+			var low := 999
+			var high := -999
+			var total := 0
+			var valid := true
+			for px in range(x - half_extent - 2, x + half_extent + 3):
+				for pz in range(z - half_extent - 2, z + half_extent + 3):
+					var key := Vector2i(px, pz)
+					var ground := int(surface.get(key, -999))
+					# Missing ground in the two-cell buffer means water, a void,
+					# or a world edge: never bridge a building foundation over it.
+					if ground < 3 or foliage.has(key):
+						valid = false
 						break
-				if valid and high - low <= 2:
-					return candidate
-	return Vector2i(9999, 9999)
+					low = mini(low, ground)
+					high = maxi(high, ground)
+					total += ground
+				if not valid:
+					break
+			if not valid or high - low > 2:
+				continue
+			var mean_height := float(total) / float((half_extent * 2 + 5) * (half_extent * 2 + 5))
+			if mean_height < 4.0 or mean_height > 11.0:
+				continue
+			# Prefer the target camera-facing zone, a stable low-grade bench,
+			# and a mid-valley elevation that will not hide the buildings.
+			var score := candidate.distance_to(desired) * 1.0 + float(high - low) * 5.0 + absf(mean_height - 7.0) * 0.7
+			if score < best_score:
+				best_score = score
+				best = candidate
+	return best
+
+func _build_surface_road(blocks: Dictionary, route: Array) -> int:
+	var placed := 0
+	for segment in range(route.size() - 1):
+		var start: Vector2i = route[segment]
+		var finish: Vector2i = route[segment + 1]
+		var delta := Vector2(float(finish.x - start.x), float(finish.y - start.y))
+		var distance := delta.length()
+		var steps := maxi(1, int(ceil(distance * 2.0)))
+		var side := Vector2(-delta.y, delta.x).normalized()
+		for step in range(steps + 1):
+			var t := float(step) / float(steps)
+			var center := Vector2(float(start.x), float(start.y)).lerp(Vector2(float(finish.x), float(finish.y)), t)
+			for lane in range(-1, 2):
+				var point := center + side * float(lane)
+				var x := int(round(point.x))
+				var z := int(round(point.y))
+				var ground := _surface_y(blocks, x, z)
+				if ground < 3:
+					continue
+				var top_kind := str(blocks.get(Vector3i(x, ground, z), ""))
+				if top_kind in ["grass", "dirt", "stone", "rock", "sand", "gravel"]:
+					if top_kind != "gravel":
+						blocks[Vector3i(x, ground, z)] = "gravel"
+						placed += 1
+	return placed
 
 func _put(blocks: Dictionary, x: int, y: int, z: int, kind: String) -> void:
 	blocks[Vector3i(x, y, z)] = kind
@@ -152,26 +252,48 @@ func _build_house(blocks: Dictionary, x: int, z: int, ground: int, width: int, d
 func _build_village(blocks: Dictionary, site: Vector2i) -> void:
 	var x := site.x
 	var z := site.y
-	for offset in [Vector2i(-5, -4), Vector2i(5, -3), Vector2i(-4, 5), Vector2i(5, 6)]:
+	# Four homes frame a shared civic square instead of clustering around a
+	# narrow single-file path. Foundations remain flush to each terrain column.
+	for offset in [Vector2i(-10, -8), Vector2i(10, -8), Vector2i(-10, 8), Vector2i(10, 8)]:
 		var hx: int = x + offset.x
 		var hz: int = z + offset.y
 		var ground := _surface_y(blocks, hx, hz)
-		if ground < 3:
-			continue
-		_build_house(blocks, hx, hz, ground, 5 if offset.x < 0 else 7, 5)
-	# Flush paving follows the actual ground height of each column. Placing a
-	# full gravel block one level above the terrain created artificial two-step
-	# spikes in both traversal and terrain-height acceptance checks.
-	for step in range(-5, 6):
-		var path_z := z + step
-		var centre_ground := _surface_y(blocks, x, path_z)
-		if centre_ground >= 3:
-			_put(blocks, x, centre_ground, path_z, "gravel")
-		if step % 3 == 0:
-			for path_x in [x - 1, x + 1]:
-				var side_ground := _surface_y(blocks, path_x, path_z)
-				if side_ground >= 3:
-					_put(blocks, path_x, side_ground, path_z, "gravel")
+		if ground >= 3:
+			_build_house(blocks, hx, hz, ground, 5 if offset.x < 0 else 7, 5)
+	# A 13x11 paved market court forms the centre of the settlement.
+	for px in range(x - 6, x + 7):
+		for pz in range(z - 5, z + 6):
+			var ground := _surface_y(blocks, px, pz)
+			if ground >= 3:
+				_put(blocks, px, ground, pz, "gravel")
+	# Timber stalls face the central pedestrian space. Roofs, posts and counters
+	# are ordinary world voxels, so their rendering and collision share the map.
+	_build_market_stall(blocks, x - 4, z - 1, "planks")
+	_build_market_stall(blocks, x + 4, z - 1, "stone_brick")
+	_build_market_stall(blocks, x, z + 3, "planks")
+	# Branch paths connect every doorway to the shared square.
+	for offset in [Vector2i(-10, -8), Vector2i(10, -8), Vector2i(-10, 8), Vector2i(10, 8)]:
+		_build_surface_road(blocks, [site + offset, site + Vector2i(0, 0)])
+	# A broad approach boulevard enters from the bridge-side road network.
+	_build_surface_road(blocks, [Vector2i(x, z + 14), Vector2i(x, z + 8), site])
+
+func _build_market_stall(blocks: Dictionary, x: int, z: int, roof_kind: String) -> void:
+	var ground := _surface_y(blocks, x, z)
+	if ground < 3:
+		return
+	var base := ground + 1
+	# Compact 3x3 timber stall with open frontage, counter, canopy and warm trim.
+	for dx in [-1, 1]:
+		for dz in [-1, 1]:
+			_put(blocks, x + dx, base, z + dz, "wood")
+			_put(blocks, x + dx, base + 1, z + dz, "wood")
+	for dx in range(-1, 2):
+		_put(blocks, x + dx, base + 1, z + 1, "planks")
+		_put(blocks, x + dx, base + 3, z - 1, roof_kind)
+		_put(blocks, x + dx, base + 3, z, roof_kind)
+		_put(blocks, x + dx, base + 3, z + 1, roof_kind)
+	_put(blocks, x, base + 2, z - 1, "gold")
+	_put(blocks, x, base + 1, z + 1, "planks")
 
 func _count_region(blocks: Dictionary, center: Vector2i, radius: int) -> int:
 	var count := 0
