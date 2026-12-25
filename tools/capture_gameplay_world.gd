@@ -317,7 +317,8 @@ func _capture() -> void:
 	market_camera.far = 100.0
 	market_camera.make_current()
 	await process_frame
-	for stall_offset in [Vector2i(-4, 4), Vector2i(4, 4), Vector2i(0, 8)]:
+	for stall_offset_variant in [Vector2i(-4, 4), Vector2i(4, 4), Vector2i(0, 8)]:
+		var stall_offset: Vector2i = stall_offset_variant
 		var stall_point := Vector3(float(village_site.x + stall_offset.x), 11.0, float(village_site.y + stall_offset.y))
 		if market_camera.is_position_behind(stall_point):
 			push_error("Market stall is behind the district review camera at %s" % str(stall_offset))
