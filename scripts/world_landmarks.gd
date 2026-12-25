@@ -43,6 +43,7 @@ func populate(blocks: Dictionary) -> Dictionary:
 func _build_surface_index(blocks: Dictionary) -> Dictionary:
 	var surface: Dictionary = {}
 	var foliage: Dictionary = {}
+	var water: Dictionary = {}
 	for position_variant in blocks:
 		var position: Vector3i = position_variant
 		var kind := str(blocks[position])
@@ -52,7 +53,9 @@ func _build_surface_index(blocks: Dictionary) -> Dictionary:
 				surface[key] = position.y
 		elif kind in ["wood", "leaves"]:
 			foliage[key] = true
-	return {"height": surface, "foliage": foliage}
+		elif kind == "water":
+			water[key] = true
+	return {"height": surface, "foliage": foliage, "water": water}
 
 func _surface_y(blocks: Dictionary, x: int, z: int) -> int:
 	for y in range(24, -6, -1):
@@ -81,6 +84,7 @@ func _site_metrics(index: Dictionary, center: Vector2i, half_extent: int) -> Dic
 func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: int, excluded: Array = [], zone_min: Vector2i = Vector2i(-56, -56), zone_max: Vector2i = Vector2i(56, 56), max_grade: int = 2) -> Vector2i:
 	var surface: Dictionary = index["height"]
 	var foliage: Dictionary = index["foliage"]
+	var water: Dictionary = index["water"]
 	var best := Vector2i(9999, 9999)
 	var best_score := INF
 	for x in range(zone_min.x, zone_max.x + 1):
@@ -108,7 +112,7 @@ func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: 
 				for pz in range(z - half_extent - 1, z + half_extent + 2):
 					var key := Vector2i(px, pz)
 					var ground := int(surface.get(key, -999))
-					if ground < 3:
+					if ground < 2 or water.has(key):
 						valid = false
 						break
 					var inside_footprint := absi(px - x) <= half_extent and absi(pz - z) <= half_extent
@@ -125,7 +129,7 @@ func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: 
 			if not valid or high - low > max_grade:
 				continue
 			var mean_height := float(total) / float(maxi(samples, 1))
-			if mean_height < 4.0 or mean_height > 11.0:
+			if mean_height < 2.0 or mean_height > 11.0:
 				continue
 			# Prefer the target camera-facing zone, a stable low-grade bench,
 			# and a mid-valley elevation that will not hide the buildings.
@@ -152,7 +156,7 @@ func _build_surface_road(blocks: Dictionary, route: Array) -> int:
 				var x := int(round(point.x))
 				var z := int(round(point.y))
 				var ground := _surface_y(blocks, x, z)
-				if ground < 3:
+				if ground < 2 or str(blocks.get(Vector3i(x, 3, z), "")) == "water":
 					continue
 				var top_kind := str(blocks.get(Vector3i(x, ground, z), ""))
 				if top_kind in ["grass", "dirt", "stone", "rock", "sand", "gravel"]:
@@ -266,13 +270,13 @@ func _build_village(blocks: Dictionary, site: Vector2i) -> void:
 		var hx: int = x + offset.x
 		var hz: int = z + offset.y
 		var ground := _surface_y(blocks, hx, hz)
-		if ground >= 3:
+		if ground >= 2:
 			_build_house(blocks, hx, hz, ground, 5 if offset.x < 0 else 7, 5)
 	# A 13x11 paved market court forms the centre of the settlement.
 	for px in range(x - 6, x + 7):
 		for pz in range(z - 5, z + 6):
 			var ground := _surface_y(blocks, px, pz)
-			if ground >= 3:
+			if ground >= 2 and str(blocks.get(Vector3i(px, 3, pz), "")) != "water":
 				_put(blocks, px, ground, pz, "gravel")
 	# Timber stalls face the central pedestrian space. Roofs, posts and counters
 	# are ordinary world voxels, so their rendering and collision share the map.
@@ -287,7 +291,7 @@ func _build_village(blocks: Dictionary, site: Vector2i) -> void:
 
 func _build_market_stall(blocks: Dictionary, x: int, z: int, roof_kind: String) -> void:
 	var ground := _surface_y(blocks, x, z)
-	if ground < 3:
+	if ground < 2:
 		return
 	var base := ground + 1
 	# Compact 3x3 timber stall with open frontage, counter, canopy and warm trim.
