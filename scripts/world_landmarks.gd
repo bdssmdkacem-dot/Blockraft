@@ -280,8 +280,8 @@ func _build_village(blocks: Dictionary, site: Vector2i) -> void:
 	_build_market_stall(blocks, x + 4, z - 1, "stone_brick")
 	_build_market_stall(blocks, x, z + 3, "planks")
 	# Branch paths connect every doorway to the shared square.
-	for offset in [Vector2i(-10, -8), Vector2i(10, -8), Vector2i(-10, 8), Vector2i(10, 8)]:
-		_build_surface_road(blocks, [site + offset, site + Vector2i(0, 0)])
+	for door_offset in [Vector2i(-7, -5), Vector2i(7, -5), Vector2i(-7, 9), Vector2i(7, 9)]:
+		_build_surface_road(blocks, [site + door_offset, site + Vector2i(0, 0)])
 	# A broad approach boulevard enters from the bridge-side road network.
 	_build_surface_road(blocks, [Vector2i(x, z + 14), Vector2i(x, z + 8), site])
 
