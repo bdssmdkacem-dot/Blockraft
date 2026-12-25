@@ -81,6 +81,36 @@ func _capture() -> void:
 		return
 	print("GAMEPLAY_WORLD_REVIEW_STARTER_FOREST_PASS tree_bases=", starter_tree_bases)
 
+	# Verify the two settlement landmarks from the real third-person camera at
+	# spawn—not only from the later remote composition camera.
+	var spawn_player := scene.get_node_or_null("Player") as CharacterBody3D
+	var spawn_camera := spawn_player.get_node_or_null("PlayerCamera") as Camera3D if spawn_player else null
+	var landmark_report: Dictionary = scene.get("landmark_report")
+	if spawn_camera == null:
+		push_error("Gameplay player camera is unavailable for settlement visibility review")
+		quit(22)
+		return
+	for landmark in [
+		{"name": "castle", "site": landmark_report.get("castle", Vector2i(9999, 9999)), "height": 18.0},
+		{"name": "village", "site": landmark_report.get("village", Vector2i(9999, 9999)), "height": 14.0}
+	]:
+		var site: Vector2i = landmark["site"]
+		if site == Vector2i(9999, 9999):
+			push_error("Gameplay camera review has no generated %s site" % str(landmark["name"]))
+			quit(23)
+			return
+		var point := Vector3(float(site.x), float(landmark["height"]), float(site.y))
+		if spawn_camera.is_position_behind(point):
+			push_error("The %s is behind the actual gameplay camera at spawn" % str(landmark["name"]))
+			quit(24)
+			return
+		var projected := spawn_camera.unproject_position(point)
+		if projected.x < 8.0 or projected.x > 1272.0 or projected.y < 8.0 or projected.y > 712.0:
+			push_error("The %s is outside the actual gameplay camera frame at %s" % [str(landmark["name"]), str(projected)])
+			quit(25)
+			return
+		print("GAMEPLAY_PLAYER_CAMERA_LANDMARK_VISIBLE name=", landmark["name"], " world=", point, " screen=", projected)
+
 	# The review camera is remote from the spawn point. Move the streaming origin
 	# to the review corridor and synchronously build its full 7x7 chunk window;
 	# otherwise the screenshot can show sky holes where valid terrain chunks
