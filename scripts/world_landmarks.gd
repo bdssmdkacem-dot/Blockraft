@@ -9,11 +9,11 @@ func populate(blocks: Dictionary) -> Dictionary:
 	# local grade and existing foliage—not a blind coordinate assignment.
 	var surface_index := _build_surface_index(blocks)
 	var castle_site := _find_site(surface_index, Vector2i(30, -36), 8, 8, [], Vector2i(20, -44), Vector2i(40, -28))
-	var village_site := _find_site(surface_index, Vector2i(-30, -36), 8, 12, [castle_site], Vector2i(-40, -44), Vector2i(-20, -28))
+	var village_site := _find_site(surface_index, Vector2i(-30, -36), 8, 10, [castle_site], Vector2i(-40, -44), Vector2i(-20, -28), 3)
 	if castle_site == Vector2i(9999, 9999) or village_site == Vector2i(9999, 9999):
 		return {"ok": false, "castle": castle_site, "village": village_site, "added": 0}
 	var castle_metrics := _site_metrics(surface_index, castle_site, 8)
-	var village_metrics := _site_metrics(surface_index, village_site, 12)
+	var village_metrics := _site_metrics(surface_index, village_site, 10)
 	var before := blocks.size()
 	_build_castle(blocks, castle_site)
 	_build_village(blocks, village_site)
@@ -78,7 +78,7 @@ func _site_metrics(index: Dictionary, center: Vector2i, half_extent: int) -> Dic
 			samples += 1
 	return {"grade": high - low, "mean": int(round(float(total) / float(maxi(samples, 1))))}
 
-func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: int, excluded: Array = [], zone_min: Vector2i = Vector2i(-56, -56), zone_max: Vector2i = Vector2i(56, 56)) -> Vector2i:
+func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: int, excluded: Array = [], zone_min: Vector2i = Vector2i(-56, -56), zone_max: Vector2i = Vector2i(56, 56), max_grade: int = 2) -> Vector2i:
 	var surface: Dictionary = index["height"]
 	var foliage: Dictionary = index["foliage"]
 	var best := Vector2i(9999, 9999)
@@ -99,24 +99,32 @@ func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: 
 			var low := 999
 			var high := -999
 			var total := 0
+			var samples := 0
 			var valid := true
-			for px in range(x - half_extent - 2, x + half_extent + 3):
-				for pz in range(z - half_extent - 2, z + half_extent + 3):
+			# A one-cell dry-ground buffer protects the district edge from water
+			# and voids. Existing trees are excluded only from the actual build
+			# footprint, allowing the surrounding woodland to remain a frame.
+			for px in range(x - half_extent - 1, x + half_extent + 2):
+				for pz in range(z - half_extent - 1, z + half_extent + 2):
 					var key := Vector2i(px, pz)
 					var ground := int(surface.get(key, -999))
-					# Missing ground in the two-cell buffer means water, a void,
-					# or a world edge: never bridge a building foundation over it.
-					if ground < 3 or foliage.has(key):
+					if ground < 3:
 						valid = false
 						break
-					low = mini(low, ground)
-					high = maxi(high, ground)
-					total += ground
+					var inside_footprint := absi(px - x) <= half_extent and absi(pz - z) <= half_extent
+					if inside_footprint:
+						if foliage.has(key):
+							valid = false
+							break
+						low = mini(low, ground)
+						high = maxi(high, ground)
+						total += ground
+						samples += 1
 				if not valid:
 					break
-			if not valid or high - low > 2:
+			if not valid or high - low > max_grade:
 				continue
-			var mean_height := float(total) / float((half_extent * 2 + 5) * (half_extent * 2 + 5))
+			var mean_height := float(total) / float(maxi(samples, 1))
 			if mean_height < 4.0 or mean_height > 11.0:
 				continue
 			# Prefer the target camera-facing zone, a stable low-grade bench,
@@ -254,7 +262,7 @@ func _build_village(blocks: Dictionary, site: Vector2i) -> void:
 	var z := site.y
 	# Four homes frame a shared civic square instead of clustering around a
 	# narrow single-file path. Foundations remain flush to each terrain column.
-	for offset in [Vector2i(-10, -8), Vector2i(10, -8), Vector2i(-10, 8), Vector2i(10, 8)]:
+	for offset in [Vector2i(-7, -7), Vector2i(7, -7), Vector2i(-7, 7), Vector2i(7, 7)]:
 		var hx: int = x + offset.x
 		var hz: int = z + offset.y
 		var ground := _surface_y(blocks, hx, hz)
