@@ -1046,42 +1046,36 @@ func _ensure_spawn_pad() -> void:
 			blocks[Vector3i(x, surface_y, z)] = "grass"
 
 func _clear_spawn_camera_corridor() -> void:
-	# Clear only the protected landing pocket and a narrow player-width sightline.
-	# The previous 57-column forward wedge erased the entire starter forest and
-	# left the gameplay camera looking across an empty green basin.
+	# Keep only a compact spawn safety pocket and a three-column travel sightline.
+	# The surrounding woodland remains intact on both flanks, so the camera
+	# sees a framed valley rather than a cleared lawn or clipped canopy wall.
 	var near_foliage_removed := 0
-	for x in range(-16, 17):
-		for z in range(-16, 17):
-			if Vector2(float(x), float(z)).length() > 16.0:
+	for x in range(-8, 9):
+		for z in range(-8, 9):
+			if Vector2(float(x), float(z)).length() > 7.0:
 				continue
 			for y in range(5, 31):
 				var pos := Vector3i(x, y, z)
 				var kind := str(blocks.get(pos, ""))
-				# Keep the outer bridge posts even where the landing-radius pass
-				# overlaps the southern end of the bridge.
-				var is_bridge_rail_post := pos.y == 5 and absi(pos.x) == 2 and pos.z in [-20, -18, -16, -14]
-				if kind in ["wood", "leaves"] and not is_bridge_rail_post:
+				if kind in ["wood", "leaves"]:
 					blocks.erase(pos)
 					near_foliage_removed += 1
-	# Preserve both forest flanks while keeping a four-column clear corridor
-	# toward the footbridge. This restores visible tree framing without placing
-	# foliage directly in front of the player or obscuring the crossing.
+	# The central 5-cell corridor protects player movement and bridge visibility.
+	# Trees outside it are deliberately retained as near/mid-ground framing.
 	var forward_removed := 0
-	for x in range(-8, 9):
+	for x in range(-2, 3):
 		for z in range(-42, -3):
 			for y in range(5, 31):
 				var pos := Vector3i(x, y, z)
 				var kind := str(blocks.get(pos, ""))
-				# The camera corridor clears foliage, not bridge architecture.
-				# These four raised outer posts sit inside the forward sightline;
-				# preserve them so the bridge rail remains complete after cleanup.
 				var is_bridge_rail_post := pos.y == 5 and absi(pos.x) == 2 and pos.z in [-20, -18, -16, -14]
 				if kind in ["wood", "leaves"] and not is_bridge_rail_post:
 					blocks.erase(pos)
 					forward_removed += 1
 	if near_foliage_removed > 0 or forward_removed > 0:
 		print("BLOCKRAFT_CAMERA_CORRIDOR_CLEAR removed_near_foliage=", near_foliage_removed,
-			" removed_forward_foliage=", forward_removed)
+			" removed_forward_foliage=", forward_removed,
+			" protected_flank_forest=true corridor_width=5")
 
 func _snap_player_to_surface() -> void:
 	if player == null:
