@@ -794,8 +794,8 @@ func _generate_world() -> void:
 			var opening_camera_corridor: bool = z < -3 and z > -40 and abs(x) < 4
 			# Preserve diagonal sightlines from spawn to both settlements. Trees
 			# remain on the outer flanks, but cannot hide the castle or market.
-			var castle_sightline_clearance := _distance_to_segment(Vector2(fx, fz), Vector2.ZERO, Vector2(30.0, -36.0))
-			var village_sightline_clearance := _distance_to_segment(Vector2(fx, fz), Vector2.ZERO, Vector2(-30.0, -36.0))
+			var castle_sightline_clearance := _distance_to_segment(Vector2(float(x), float(z)), Vector2.ZERO, Vector2(30.0, -36.0))
+			var village_sightline_clearance := _distance_to_segment(Vector2(float(x), float(z)), Vector2.ZERO, Vector2(-30.0, -36.0))
 			var outside_settlement_sightlines := minf(castle_sightline_clearance, village_sightline_clearance) >= 5.5
 			if not is_river and not steep and height >= 4 and height <= 14 and abs(x) > 10 and abs(z) > 5 and camera_clearance >= 18.0 and camera_clearance <= 30.0 and tree_edge_clearance > 16.0 and not opening_camera_corridor and outside_settlement_sightlines:
 				# Keep tree crowns grounded within the visible playable basin.
