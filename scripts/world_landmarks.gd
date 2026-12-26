@@ -290,7 +290,7 @@ func _build_village(blocks: Dictionary, site: Vector2i) -> void:
 		for pz in range(z + 1, z + 11):
 			var ground := _surface_y(blocks, px, pz)
 			if ground >= 2 and str(blocks.get(Vector3i(px, 3, pz), "")) != "water":
-				_put(blocks, px, ground, pz, "gravel")
+				_put(blocks, px, ground, pz, "stone_brick")
 	# Timber stalls face the central pedestrian space. Roofs, posts and counters
 	# are ordinary world voxels, so their rendering and collision share the map.
 	_build_market_stall(blocks, x - 4, z + 4, "planks")
