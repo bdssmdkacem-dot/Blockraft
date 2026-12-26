@@ -834,7 +834,7 @@ func _generate_world() -> void:
 			var best_height := 0
 			var best_score := INF
 			var found_candidate := false
-			for candidate_x_offset in range(9, 22):
+			for candidate_x_offset in range(13, 24):
 				var candidate_x: int = side_sign * candidate_x_offset
 				for candidate_z in range(-40, -17):
 					var candidate_key := Vector2i(candidate_x, candidate_z)
@@ -879,7 +879,7 @@ func _generate_world() -> void:
 							break
 					if too_close_to_previous:
 						continue
-					var score := absf(float(candidate_x_offset) - 11.5) + absf(float(candidate_z - target_z)) * 0.8 + absf(river_clearance - 7.4) * 0.3
+					var score := absf(float(candidate_x_offset) - 17.0) + absf(float(candidate_z - target_z)) * 0.8 + absf(river_clearance - 7.4) * 0.3
 					if score < best_score:
 						best_score = score
 						best_position = candidate_key
