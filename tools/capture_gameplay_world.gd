@@ -310,9 +310,9 @@ func _capture() -> void:
 	var market_camera := Camera3D.new()
 	market_camera.name = "MarketDistrictReviewCamera"
 	scene.add_child(market_camera)
-	market_camera.global_position = Vector3(float(village_site.x), 16.0, float(village_site.y) + 24.0)
-	market_camera.look_at(Vector3(float(village_site.x), 8.0, float(village_site.y) + 3.0), Vector3.UP)
-	market_camera.fov = 60.0
+	market_camera.global_position = Vector3(float(village_site.x), 23.0, float(village_site.y) + 32.0)
+	market_camera.look_at(Vector3(float(village_site.x), 7.0, float(village_site.y) + 2.0), Vector3.UP)
+	market_camera.fov = 68.0
 	market_camera.near = 0.1
 	market_camera.far = 100.0
 	market_camera.make_current()
