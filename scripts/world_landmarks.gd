@@ -1,0 +1,350 @@
+extends RefCounted
+## Deterministic voxel landmarks authored into the persistent world block map.
+
+const SOLID_GROUND := ["grass", "dirt", "stone", "rock", "sand", "gravel"]
+
+func populate(blocks: Dictionary) -> Dictionary:
+	# Search two forward-facing settlement zones on opposite valley flanks.
+	# Candidate ranking uses the generated voxel heightfield, water occupancy,
+	# local grade and existing foliage—not a blind coordinate assignment.
+	var surface_index := _build_surface_index(blocks)
+	var castle_site := _find_site(surface_index, Vector2i(30, -36), 8, 8, [], Vector2i(20, -44), Vector2i(40, -28))
+	var village_site := _find_site(surface_index, Vector2i(-30, -36), 8, 10, [castle_site], Vector2i(-40, -44), Vector2i(-20, -28), 3)
+	if castle_site == Vector2i(9999, 9999) or village_site == Vector2i(9999, 9999):
+		return {"ok": false, "castle": castle_site, "village": village_site, "added": 0}
+	var castle_metrics := _site_metrics(surface_index, castle_site, 8)
+	var village_metrics := _site_metrics(surface_index, village_site, 10)
+	var before := blocks.size()
+	_build_castle(blocks, castle_site)
+	_build_village(blocks, village_site)
+	var castle_road := _build_surface_road(blocks, [
+		Vector2i(0, -25), Vector2i(0, -29), Vector2i(12, -30),
+		Vector2i(castle_site.x, castle_site.y - 15)
+	])
+	var village_road := _build_surface_road(blocks, [
+		Vector2i(0, -25), Vector2i(0, -29), Vector2i(-12, -30), village_site
+	])
+	var road_voxels := castle_road + village_road
+	return {
+		"ok": true,
+		"castle": castle_site,
+		"village": village_site,
+		"added": blocks.size() - before,
+		"castle_blocks": _count_region(blocks, castle_site, 9),
+		"village_blocks": _count_region(blocks, village_site, 15),
+		"castle_grade": int(castle_metrics["grade"]),
+		"village_grade": int(village_metrics["grade"]),
+		"castle_elevation": int(castle_metrics["mean"]),
+		"village_elevation": int(village_metrics["mean"]),
+		"market_stalls": 3,
+		"road_voxels": road_voxels
+	}
+
+func _build_surface_index(blocks: Dictionary) -> Dictionary:
+	var surface: Dictionary = {}
+	var foliage: Dictionary = {}
+	var water: Dictionary = {}
+	for position_variant in blocks:
+		var position: Vector3i = position_variant
+		var kind := str(blocks[position])
+		var key := Vector2i(position.x, position.z)
+		if kind in SOLID_GROUND:
+			if not surface.has(key) or position.y > int(surface[key]):
+				surface[key] = position.y
+		elif kind in ["wood", "leaves"]:
+			foliage[key] = true
+		elif kind == "water":
+			water[key] = true
+	return {"height": surface, "foliage": foliage, "water": water}
+
+func _surface_y(blocks: Dictionary, x: int, z: int) -> int:
+	for y in range(24, -6, -1):
+		var kind := str(blocks.get(Vector3i(x, y, z), ""))
+		if kind in SOLID_GROUND:
+			return y
+	return -999
+
+func _site_metrics(index: Dictionary, center: Vector2i, half_extent: int) -> Dictionary:
+	var surface: Dictionary = index["height"]
+	var low := 999
+	var high := -999
+	var total := 0
+	var samples := 0
+	for x in range(center.x - half_extent, center.x + half_extent + 1):
+		for z in range(center.y - half_extent, center.y + half_extent + 1):
+			var height := int(surface.get(Vector2i(x, z), -999))
+			if height < 0:
+				continue
+			low = mini(low, height)
+			high = maxi(high, height)
+			total += height
+			samples += 1
+	return {"grade": high - low, "mean": int(round(float(total) / float(maxi(samples, 1))))}
+
+func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: int, excluded: Array = [], zone_min: Vector2i = Vector2i(-56, -56), zone_max: Vector2i = Vector2i(56, 56), max_grade: int = 2) -> Vector2i:
+	var surface: Dictionary = index["height"]
+	var foliage: Dictionary = index["foliage"]
+	var water: Dictionary = index["water"]
+	var best := Vector2i(9999, 9999)
+	var best_score := INF
+	var scanned := 0
+	var dry_rejected := 0
+	var foliage_rejected := 0
+	var grade_rejected := 0
+	var elevation_rejected := 0
+	for x in range(zone_min.x, zone_max.x + 1):
+		for z in range(zone_min.y, zone_max.y + 1):
+			var candidate := Vector2i(x, z)
+			scanned += 1
+			if candidate.distance_to(desired) > float(radius + 12):
+				continue
+			var too_close := false
+			for other_variant in excluded:
+				var other: Vector2i = other_variant
+				if other != Vector2i(9999, 9999) and candidate.distance_to(other) < 38.0:
+					too_close = true
+					break
+			if too_close:
+				continue
+			var low := 999
+			var high := -999
+			var total := 0
+			var samples := 0
+			var valid := true
+			# A one-cell dry-ground buffer protects the district edge from water
+			# and voids. Existing trees are excluded only from the actual build
+			# footprint, allowing the surrounding woodland to remain a frame.
+			for px in range(x - half_extent - 1, x + half_extent + 2):
+				for pz in range(z - half_extent - 1, z + half_extent + 2):
+					var key := Vector2i(px, pz)
+					var ground := int(surface.get(key, -999))
+					if ground < 2 or water.has(key):
+						dry_rejected += 1
+						valid = false
+						break
+					var inside_footprint := absi(px - x) <= half_extent and absi(pz - z) <= half_extent
+					if inside_footprint:
+						if foliage.has(key):
+							foliage_rejected += 1
+							valid = false
+							break
+						low = mini(low, ground)
+						high = maxi(high, ground)
+						total += ground
+						samples += 1
+				if not valid:
+					break
+			if not valid:
+				continue
+			if high - low > max_grade:
+				grade_rejected += 1
+				continue
+			var mean_height := float(total) / float(maxi(samples, 1))
+			if mean_height < 2.0 or mean_height > 11.0:
+				elevation_rejected += 1
+				continue
+			# Prefer the target camera-facing zone, a stable low-grade bench,
+			# and a mid-valley elevation that will not hide the buildings.
+			var score := candidate.distance_to(desired) * 1.0 + float(high - low) * 5.0 + absf(mean_height - 7.0) * 0.7
+			if score < best_score:
+				best_score = score
+				best = candidate
+	print("WORLD_LANDMARK_SITE_SCAN desired=", desired, " half_extent=", half_extent, " max_grade=", max_grade, " scanned=", scanned, " dry_rejected=", dry_rejected, " foliage_rejected=", foliage_rejected, " grade_rejected=", grade_rejected, " elevation_rejected=", elevation_rejected, " selected=", best)
+	return best
+
+func _build_surface_road(blocks: Dictionary, route: Array) -> int:
+	var placed := 0
+	for segment in range(route.size() - 1):
+		var start: Vector2i = route[segment]
+		var finish: Vector2i = route[segment + 1]
+		var delta := Vector2(float(finish.x - start.x), float(finish.y - start.y))
+		var distance := delta.length()
+		var steps := maxi(1, int(ceil(distance * 2.0)))
+		var side := Vector2(-delta.y, delta.x).normalized()
+		for step in range(steps + 1):
+			var t := float(step) / float(steps)
+			var center := Vector2(float(start.x), float(start.y)).lerp(Vector2(float(finish.x), float(finish.y)), t)
+			for lane in range(-1, 2):
+				var point := center + side * float(lane)
+				var x := int(round(point.x))
+				var z := int(round(point.y))
+				var ground := _surface_y(blocks, x, z)
+				if ground < 2 or str(blocks.get(Vector3i(x, 3, z), "")) == "water":
+					continue
+				var top_kind := str(blocks.get(Vector3i(x, ground, z), ""))
+				if top_kind in ["grass", "dirt", "stone", "rock", "sand", "gravel"]:
+					if top_kind != "gravel":
+						blocks[Vector3i(x, ground, z)] = "gravel"
+						placed += 1
+	return placed
+
+func _put(blocks: Dictionary, x: int, y: int, z: int, kind: String) -> void:
+	blocks[Vector3i(x, y, z)] = kind
+
+func _clear(blocks: Dictionary, x: int, y: int, z: int) -> void:
+	blocks.erase(Vector3i(x, y, z))
+
+func _fill(blocks: Dictionary, x0: int, x1: int, y0: int, y1: int, z0: int, z1: int, kind: String) -> void:
+	for x in range(x0, x1 + 1):
+		for y in range(y0, y1 + 1):
+			for z in range(z0, z1 + 1):
+				_put(blocks, x, y, z, kind)
+
+func _build_castle(blocks: Dictionary, site: Vector2i) -> void:
+	var x := site.x
+	var z := site.y
+	var ground := -999
+	for px in range(x - 8, x + 9):
+		for pz in range(z - 8, z + 9):
+			ground = maxi(ground, _surface_y(blocks, px, pz))
+	var base := ground + 1
+	# A stepped stone plinth follows every terrain column and never floats.
+	for px in range(x - 8, x + 9):
+		for pz in range(z - 8, z + 9):
+			var column_ground := _surface_y(blocks, px, pz)
+			for py in range(column_ground + 1, base + 2):
+				_put(blocks, px, py, pz, "stone_brick")
+	# Outer curtain walls. The south gate is left open for a walkable entrance.
+	for y in range(base + 2, base + 6):
+		for offset in range(-7, 8):
+			if not (y < base + 5 and absi(offset) <= 1):
+				_put(blocks, x + offset, y, z - 7, "stone_brick")
+			_put(blocks, x + offset, y, z + 7, "stone_brick")
+			_put(blocks, x - 7, y, z + offset, "stone_brick")
+			_put(blocks, x + 7, y, z + offset, "stone_brick")
+	# Four crenellated towers with timber roof caps and narrow slit windows.
+	for tx in [-7, 7]:
+		for tz in [-7, 7]:
+			_fill(blocks, x + tx - 1, x + tx + 1, base + 2, base + 9, z + tz - 1, z + tz + 1, "stone_brick")
+			_clear(blocks, x + tx, base + 4, z + tz - 1)
+			_clear(blocks, x + tx, base + 6, z + tz - 1)
+			_fill(blocks, x + tx - 2, x + tx + 2, base + 10, base + 10, z + tz - 2, z + tz + 2, "planks")
+			for edge in range(-2, 3, 2):
+				_put(blocks, x + tx + edge, base + 11, z + tz, "stone_brick")
+				_put(blocks, x + tx, base + 11, z + tz + edge, "stone_brick")
+	# Main keep: solid lower walls, upper hall, recessed windows and layered roof.
+	_fill(blocks, x - 4, x + 4, base + 2, base + 7, z - 4, z + 4, "stone_brick")
+	for ix in range(x - 3, x + 4):
+		for iy in range(base + 3, base + 7):
+			for iz in range(z - 3, z + 4):
+				_clear(blocks, ix, iy, iz)
+	_fill(blocks, x - 3, x + 3, base + 2, base + 2, z - 3, z + 3, "wood")
+	for wx in [-2, 0, 2]:
+		for wy in [base + 4, base + 6]:
+			_put(blocks, x + wx, wy, z - 4, "crystal")
+			_put(blocks, x + wx, wy, z + 4, "crystal")
+	for edge in range(-4, 5):
+		_put(blocks, x + edge, base + 8, z - 4, "planks")
+		_put(blocks, x + edge, base + 8, z + 4, "planks")
+		_put(blocks, x - 4, base + 8, z + edge, "planks")
+		_put(blocks, x + 4, base + 8, z + edge, "planks")
+	for layer in range(4):
+		var half := 4 - layer
+		_fill(blocks, x - half, x + half, base + 9 + layer, base + 9 + layer, z - half, z + half, "planks")
+	# Raised causeway links the gate to the outer approach.
+	for step in range(1, 8):
+		_fill(blocks, x - 1, x + 1, base + 1, base + 1, z - 7 - step, z - 7 - step, "stone_brick")
+		if step % 2 == 0:
+			_put(blocks, x - 2, base + 2, z - 7 - step, "stone_brick")
+			_put(blocks, x + 2, base + 2, z - 7 - step, "stone_brick")
+
+func _build_house(blocks: Dictionary, x: int, z: int, ground: int, width: int, depth: int) -> void:
+	var base := ground + 1
+	var hx := int(floor(float(width) * 0.5))
+	var hz := int(floor(float(depth) * 0.5))
+	_fill(blocks, x - hx, x + hx, base, base, z - hz, z + hz, "stone_brick")
+	for y in range(base + 1, base + 4):
+		for dx in range(-hx, hx + 1):
+			_put(blocks, x + dx, y, z - hz, "planks")
+			_put(blocks, x + dx, y, z + hz, "planks")
+		for dz in range(-hz, hz + 1):
+			_put(blocks, x - hx, y, z + dz, "planks")
+			_put(blocks, x + hx, y, z + dz, "planks")
+	# Warm timber frame, windows and a clear two-block doorway.
+	for wx in [-hx + 1, hx - 1]:
+		_put(blocks, x + wx, base + 1, z - hz, "wood")
+		_put(blocks, x + wx, base + 2, z - hz, "wood")
+		_put(blocks, x + wx, base + 2, z - hz, "crystal")
+	_put(blocks, x, base + 1, z - hz, "wood")
+	_clear(blocks, x, base + 1, z + hz)
+	_clear(blocks, x, base + 2, z + hz)
+	# Stepped pitched roof with overhanging eaves.
+	for layer in range(hz + 1):
+		var roof_z := hz - layer
+		_fill(blocks, x - hx - 1 + layer, x + hx + 1 - layer, base + 4 + layer, base + 4 + layer, z - roof_z, z + roof_z, "planks")
+	_put(blocks, x, base + 5 + hz, z, "wood")
+
+func _build_village(blocks: Dictionary, site: Vector2i) -> void:
+	var x := site.x
+	var z := site.y
+	# Four homes frame a shared civic square instead of clustering around a
+	# narrow single-file path. Foundations remain flush to each terrain column.
+	for offset in [Vector2i(-7, -7), Vector2i(7, -7), Vector2i(-7, -1), Vector2i(7, -1)]:
+		var hx: int = x + offset.x
+		var hz: int = z + offset.y
+		var ground := _surface_y(blocks, hx, hz)
+		if ground >= 2:
+			_build_house(blocks, hx, hz, ground, 5 if offset.x < 0 else 7, 5)
+	# A 13x11 paved market court forms the centre of the settlement.
+	for px in range(x - 6, x + 7):
+		for pz in range(z + 1, z + 11):
+			var ground := _surface_y(blocks, px, pz)
+			if ground >= 2 and str(blocks.get(Vector3i(px, 3, pz), "")) != "water":
+				_put(blocks, px, ground, pz, "gravel")
+	# Timber stalls face the central pedestrian space. Roofs, posts and counters
+	# are ordinary world voxels, so their rendering and collision share the map.
+	_build_market_stall(blocks, x - 4, z + 4, "planks")
+	_build_market_stall(blocks, x + 4, z + 4, "stone_brick")
+	_build_market_stall(blocks, x, z + 8, "planks")
+	# Branch paths connect every doorway to the shared square.
+	for route_variant in [
+		[Vector2i(-7, -5), Vector2i(-8, -5), Vector2i(-8, 1), Vector2i(0, 1), Vector2i(0, 5)],
+		[Vector2i(7, -5), Vector2i(8, -5), Vector2i(8, 1), Vector2i(0, 1), Vector2i(0, 5)],
+		[Vector2i(-7, 1), Vector2i(-8, 1), Vector2i(0, 1), Vector2i(0, 5)],
+		[Vector2i(7, 1), Vector2i(8, 1), Vector2i(0, 1), Vector2i(0, 5)]
+	]:
+		var route: Array = route_variant
+		var world_route: Array[Vector2i] = []
+		for route_point_variant in route:
+			var route_point: Vector2i = route_point_variant
+			world_route.append(site + route_point)
+		_build_surface_road(blocks, world_route)
+	# The side boulevard joins the bridge road at the plaza edge and skirts
+	# the three stalls instead of cutting through their counters or roofs.
+	_build_surface_road(blocks, [
+		site + Vector2i(8, 14),
+		site + Vector2i(8, 1),
+		site + Vector2i(0, 1),
+		site + Vector2i(0, 5)
+	])
+
+func _build_market_stall(blocks: Dictionary, x: int, z: int, roof_kind: String) -> void:
+	var ground := _surface_y(blocks, x, z)
+	if ground < 2:
+		return
+	var base := ground + 1
+	# Five-by-three open-front stall: four full-height timber posts carry a
+	# striped canopy; the counter and sign sit on grounded support blocks.
+	for dx in [-2, 2]:
+		for dz in [-1, 1]:
+			for dy in range(4):
+				_put(blocks, x + dx, base + dy, z + dz, "wood")
+	for dx in range(-2, 3):
+		_put(blocks, x + dx, base + 1, z + 1, "planks")
+		_put(blocks, x + dx, base + 2, z + 1, "wood" if abs(dx) == 2 else "planks")
+		for dz in range(-1, 2):
+			var canopy_kind := roof_kind if (dx + dz) % 2 == 0 else "planks"
+			_put(blocks, x + dx, base + 4, z + dz, canopy_kind)
+	# A visible front sign rests directly on the counter; it is not a floating
+	# accent and remains part of the same voxel collision/render map.
+	_put(blocks, x, base + 2, z + 1, "gold")
+	_put(blocks, x - 1, base + 3, z + 1, "wood")
+	_put(blocks, x + 1, base + 3, z + 1, "wood")
+
+func _count_region(blocks: Dictionary, center: Vector2i, radius: int) -> int:
+	var count := 0
+	for pos in blocks:
+		var cell: Vector3i = pos
+		if Vector2(float(cell.x - center.x), float(cell.z - center.y)).length() <= float(radius):
+			count += 1
+	return count
