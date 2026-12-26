@@ -834,7 +834,7 @@ func _generate_world() -> void:
 			var best_height := 0
 			var best_score := INF
 			var found_candidate := false
-			for candidate_x_offset in range(13, 24):
+			for candidate_x_offset in range(9, 22):
 				var candidate_x: int = side_sign * candidate_x_offset
 				for candidate_z in range(-40, -17):
 					var candidate_key := Vector2i(candidate_x, candidate_z)
@@ -879,7 +879,7 @@ func _generate_world() -> void:
 							break
 					if too_close_to_previous:
 						continue
-					var score := absf(float(candidate_x_offset) - 17.0) + absf(float(candidate_z - target_z)) * 0.8 + absf(river_clearance - 7.4) * 0.3
+					var score := absf(float(candidate_x_offset) - 11.5) + absf(float(candidate_z - target_z)) * 0.8 + absf(river_clearance - 7.4) * 0.3
 					if score < best_score:
 						best_score = score
 						best_position = candidate_key
@@ -951,7 +951,7 @@ func _make_tree(x: int, y: int, z: int, rng: RandomNumberGenerator = null, compa
 	# A weighted mix of narrow and broad crowns creates visible size variation
 	# while preserving a connected foliage core for the gameplay silhouette.
 	var canopy_y := y + trunk - 1
-	var radius := 2 if compact else (1 if r.randf() < 0.56 else 2)
+	var radius := 1 if compact or r.randf() < 0.56 else 2
 	var crown_height := 3 if compact else r.randi_range(3, 5)
 	var crown_shape := r.randf()
 	for dy in range(-1, crown_height + 1):
@@ -975,10 +975,10 @@ func _make_tree(x: int, y: int, z: int, rng: RandomNumberGenerator = null, compa
 	# Compact near-camera crowns retain a connected lateral cap. This adds
 	# foliage mass without increasing tree height or cutting the camera frame.
 	if compact:
-		# A low 5x5 crown cap keeps the near woodland inside the camera frame
+		# A low 3x3 crown cap keeps the near woodland inside the camera frame
 		# while retaining enough connected foliage volume for a readable canopy.
-		for dx in range(-2, 3):
-			for dz in range(-2, 3):
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
 				if dx == 0 and dz == 0:
 					continue
 				var crown_side := Vector3i(x + dx, canopy_y + crown_height, z + dz)
