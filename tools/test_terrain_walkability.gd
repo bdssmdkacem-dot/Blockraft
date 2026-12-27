@@ -245,31 +245,10 @@ func _run() -> void:
 		_fail("Smoothed terrain surface leaves its supporting voxel envelope: below=%d above=%d max_penetration=%.3f max_overhang=%.3f at %s" % [invalid_below_support, invalid_above_support, maximum_support_penetration, maximum_support_overhang, maximum_support_overhang_column])
 		return
 
-	var surface_heights: Dictionary = {}
-	# The replacement bridge and its extended far-bank approach are independent
-	# structures, not procedural terrain. Their deck and bank contacts are
-	# checked by test_bridge_acceptance.gd against the actual physics collider.
-	var bridge_columns: Dictionary = {}
-	# Exclude the cleared bridge opening and its one-cell edge halo from
-	# natural slope continuity. The dedicated bridge test verifies both bank
-	# transitions and the actual deck collision across this engineered cut.
-	for bridge_x in range(-3, 4):
-		for bridge_z in range(-24, -8):
-			bridge_columns[Vector2i(bridge_x, bridge_z)] = true
-	for position in blocks:
-		var kind := str(blocks[position])
-		var p: Vector3i = position
-		var key := Vector2i(p.x, p.z)
-		if bridge_columns.has(key):
-			continue
-		# Bridge timber is a separate elevated structure with its own collision
-		# and traversal acceptance test. Do not mix its deck/approach tops into
-		# the procedural dry-ground slope field: lateral wood-to-bank adjacency
-		# is not a terrain slope. The dedicated bridge test raycasts every lane.
-		if kind not in GROUND_KINDS:
-			continue
-		if not surface_heights.has(key) or p.y > int(surface_heights[key]):
-			surface_heights[key] = p.y
+	# Use the generator's immutable natural heightfield, captured before
+	# landmark architecture and market structures are added to the voxel map.
+	# This keeps roof/platform blocks from being misclassified as terrain cliffs.
+	var surface_heights: Dictionary = game.get("generated_terrain_heights")
 	if surface_heights.size() < 10000:
 		_fail("Too few terrain columns were generated: %d" % surface_heights.size())
 		return
