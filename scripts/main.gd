@@ -65,6 +65,7 @@ var world_generation_voxel_fill_ms := 0.0
 var world_generation_block_count := 0
 # Shared dry-land corner heights let adjacent voxel tops meet as continuous low-poly slopes.
 # Water is excluded so the river stays level instead of inheriting averaged bank heights.
+var generated_terrain_heights: Dictionary = {}
 var terrain_surface_heights: Dictionary = {}
 var terrain_corner_heights: Dictionary = {}
 # Shared support envelope keeps curved render/collision surfaces inside the
@@ -453,6 +454,7 @@ func _scenic_river_centerline(x: float) -> float:
 func _generate_world() -> void:
 	var generation_started_usec := Time.get_ticks_usec()
 	blocks.clear()
+	generated_terrain_heights.clear()
 	starter_forest_tree_bases.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 82417
@@ -742,6 +744,10 @@ func _generate_world() -> void:
 	# The bounded float-slope and simultaneous integer passes above are the
 	# single source of truth for walkable one-block terrain transitions. Avoid
 	# the former 32-pass in-place lowering sweep, which flattened distant ridges.
+	# Preserve this pre-decoration heightfield separately: later buildings and
+	# raised landmark platforms legitimately add stone/grass blocks above it.
+	for terrain_key in heights:
+		generated_terrain_heights[terrain_key] = int(heights[terrain_key]["h"])
 
 	var voxel_fill_started_usec := Time.get_ticks_usec()
 	for x in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
