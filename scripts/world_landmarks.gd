@@ -37,7 +37,8 @@ func populate(blocks: Dictionary) -> Dictionary:
 		"village_grade": int(village_metrics["grade"]),
 		"castle_elevation": int(castle_metrics["mean"]),
 		"village_elevation": int(village_metrics["mean"]),
-		"market_stalls": 3,
+		"market_stalls": 3 if market_stall_blocks >= 100 else 0,
+		"market_stall_blocks": market_stall_blocks,
 		"road_voxels": road_voxels
 	}
 
@@ -254,17 +255,25 @@ func _build_castle(blocks: Dictionary, site: Vector2i) -> void:
 			_put(blocks, x + 2, base + 2, z - 7 - step, "stone_brick")
 
 func _build_house(blocks: Dictionary, x: int, z: int, ground: int, width: int, depth: int) -> void:
-	var base := ground + 1
 	var hx := int(floor(float(width) * 0.5))
 	var hz := int(floor(float(depth) * 0.5))
-	# Build a continuous stepped footing from each natural terrain column to
-	# the common floor datum. This prevents gaps beneath houses on low-grade
-	# but non-level sites while keeping the upper floor and collision aligned.
+	# Establish one floor datum from the highest natural column in the
+	# footprint. Hidden support is stone; only the perimeter gets a visible
+	# stone-brick plinth, while the interior receives a timber floor.
+	var floor_y := ground
+	for fx in range(x - hx, x + hx + 1):
+		for fz in range(z - hz, z + hz + 1):
+			floor_y = maxi(floor_y, _surface_y(blocks, fx, fz))
+	if floor_y < 2:
+		return
 	for fx in range(x - hx, x + hx + 1):
 		for fz in range(z - hz, z + hz + 1):
 			var column_ground := _surface_y(blocks, fx, fz)
-			for fy in range(column_ground + 1, base + 1):
-				_put(blocks, fx, fy, fz, "stone_brick")
+			for fy in range(column_ground + 1, floor_y):
+				_put(blocks, fx, fy, fz, "stone")
+			var is_perimeter := fx == x - hx or fx == x + hx or fz == z - hz or fz == z + hz
+			_put(blocks, fx, floor_y, fz, "stone_brick" if is_perimeter else "planks")
+	var base := floor_y
 	for y in range(base + 1, base + 4):
 		for dx in range(-hx, hx + 1):
 			_put(blocks, x + dx, y, z - hz, "planks")
@@ -297,17 +306,20 @@ func _build_village(blocks: Dictionary, site: Vector2i) -> void:
 		var ground := _surface_y(blocks, hx, hz)
 		if ground >= 2:
 			_build_house(blocks, hx, hz, ground, 5 if offset.x < 0 else 7, 5)
-	# A 13x11 paved market court forms the centre of the settlement.
+	# Build stalls against the natural heightfield before paving the court.
+	# Otherwise the ground query cannot see through the newly placed stone-brick
+	# plaza and silently skips every stall.
+	var market_stall_blocks := 0
+	market_stall_blocks += _build_market_stall(blocks, x - 4, z + 4, "planks")
+	market_stall_blocks += _build_market_stall(blocks, x + 4, z + 4, "stone_brick")
+	market_stall_blocks += _build_market_stall(blocks, x, z + 8, "planks")
+	# A 13x11 paved market court forms the centre of the settlement and meets
+	# the stall posts at natural grade, preserving a walkable shared surface.
 	for px in range(x - 6, x + 7):
 		for pz in range(z + 1, z + 11):
 			var ground := _surface_y(blocks, px, pz)
 			if ground >= 2 and str(blocks.get(Vector3i(px, 3, pz), "")) != "water":
 				_put(blocks, px, ground, pz, "stone_brick")
-	# Timber stalls face the central pedestrian space. Roofs, posts and counters
-	# are ordinary world voxels, so their rendering and collision share the map.
-	_build_market_stall(blocks, x - 4, z + 4, "planks")
-	_build_market_stall(blocks, x + 4, z + 4, "stone_brick")
-	_build_market_stall(blocks, x, z + 8, "planks")
 	# Branch paths connect every doorway to the shared square.
 	for route_variant in [
 		[Vector2i(-7, -5), Vector2i(-8, -5), Vector2i(-8, 1), Vector2i(0, 1), Vector2i(0, 5)],
@@ -330,10 +342,11 @@ func _build_village(blocks: Dictionary, site: Vector2i) -> void:
 		site + Vector2i(0, 5)
 	])
 
-func _build_market_stall(blocks: Dictionary, x: int, z: int, roof_kind: String) -> void:
+func _build_market_stall(blocks: Dictionary, x: int, z: int, roof_kind: String) -> int:
+	var before := blocks.size()
 	var ground := _surface_y(blocks, x, z)
 	if ground < 2:
-		return
+		return 0
 	var base := ground + 1
 	# Five-by-three open-front stall: four full-height timber posts carry a
 	# striped canopy; the counter and sign sit on grounded support blocks.
@@ -352,6 +365,7 @@ func _build_market_stall(blocks: Dictionary, x: int, z: int, roof_kind: String) 
 	_put(blocks, x, base + 2, z + 1, "gold")
 	_put(blocks, x - 1, base + 3, z + 1, "wood")
 	_put(blocks, x + 1, base + 3, z + 1, "wood")
+	return blocks.size() - before
 
 func _count_region(blocks: Dictionary, center: Vector2i, radius: int) -> int:
 	var count := 0
