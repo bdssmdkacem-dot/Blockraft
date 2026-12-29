@@ -270,7 +270,9 @@ func _build_house(blocks: Dictionary, x: int, z: int, ground: int, width: int, d
 		for fz in range(z - hz, z + hz + 1):
 			var column_ground := _surface_y(blocks, fx, fz)
 			for fy in range(column_ground + 1, floor_y):
-				_put(blocks, fx, fy, fz, "stone")
+				# Earth-packed interior support blends into the natural hillside;
+				# reserve stone for the exposed perimeter plinth only.
+				_put(blocks, fx, fy, fz, "dirt")
 			var is_perimeter := fx == x - hx or fx == x + hx or fz == z - hz or fz == z + hz
 			_put(blocks, fx, floor_y, fz, "stone_brick" if is_perimeter else "planks")
 	var base := floor_y
