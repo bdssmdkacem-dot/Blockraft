@@ -19,17 +19,22 @@ func _market_stall_has_geometry(blocks: Dictionary, center: Vector2i) -> bool:
     for base in range(2, 25):
         if str(blocks.get(Vector3i(center.x - 2, base, center.y - 1), "")) != "wood":
             continue
+        var posts_complete := true
         for dx in [-2, 2]:
             for dz in [-1, 1]:
                 for dy in range(4):
                     if str(blocks.get(Vector3i(center.x + dx, base + dy, center.y + dz), "")) != "wood":
-                        return false
+                        posts_complete = false
+        if not posts_complete:
+            continue
+        var roof_complete := true
         for dx in range(-2, 3):
             for dz in range(-1, 2):
                 var roof_kind := str(blocks.get(Vector3i(center.x + dx, base + 4, center.y + dz), ""))
                 if roof_kind not in ["planks", "stone_brick"]:
-                    return false
-        return true
+                    roof_complete = false
+        if roof_complete:
+            return true
     return false
 
 func _surface_path_exists(blocks: Dictionary, start: Vector2i, goal: Vector2i) -> bool:
