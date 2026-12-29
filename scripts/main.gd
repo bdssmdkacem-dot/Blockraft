@@ -509,13 +509,17 @@ func _generate_world() -> void:
 			h -= scenic_valley_profile * scenic_valley_extent * 1.8 * valley_carve_weight
 			# Keep the spawn valley open, then blend into rolling hills instead
 			# of creating a sudden high wall at the edge of the starter plateau.
-			# Keep only the protected spawn pad level. Blend into the nearby
-			# rolling terrain sooner so the starting area does not read as a
-			# broad artificial tabletop.
-			if dist < 3.5:
+			# The spawn contract is a square 7x7 pad: a level 5.0 surface
+			# inside the 5x5 core and a one-block lower perimeter ring. Keep
+			# this footprint explicit so the generator and walkability test
+			# describe the same geometry.
+			var spawn_pad_distance := maxi(absi(x), absi(z))
+			if spawn_pad_distance <= 2:
 				h = 4.0
+			elif spawn_pad_distance == 3:
+				h = 3.0
 			elif dist < 7.5:
-				h = lerpf(4.0, h, smoothstep(3.5, 7.5, dist))
+				h = lerpf(3.0, h, smoothstep(3.0, 7.5, dist))
 			# Apply the finite-world perimeter fade before shaping the water body.
 			# Shoreline shelves are a geometric constraint at the fixed waterline;
 			# applying the perimeter fade afterwards can pull those bank columns
@@ -676,6 +680,13 @@ func _generate_world() -> void:
 				var key := Vector2i(x, z)
 				var info: Dictionary = heights[key]
 				var current_height := float(info["hf"])
+				# The reserved spawn platform is a hard gameplay constraint, not
+				# a smoothing suggestion. Neighbouring terrain is relaxed around
+				# it; the pad itself must never drift during the 32 slope passes.
+				var spawn_pad_distance := maxi(absi(x), absi(z))
+				if spawn_pad_distance <= 3:
+					slope_updates[key] = 4.0 if spawn_pad_distance <= 2 else 3.0
+					continue
 				if bool(info["river"]):
 					slope_updates[key] = current_height
 					continue
@@ -720,6 +731,12 @@ func _generate_world() -> void:
 				if bool(info["river"]):
 					continue
 				var current_height := int(info["h"])
+				# Reapply the same immutable pad constraint during integer
+				# relaxation; otherwise quantization passes can erode its edge.
+				var spawn_pad_distance := maxi(absi(x), absi(z))
+				if spawn_pad_distance <= 3:
+					integer_updates[key] = 4 if spawn_pad_distance <= 2 else 3
+					continue
 				var lower_bound := MIN_Y + 2
 				var upper_bound := 13
 				for ox in [-1, 0, 1]:
