@@ -314,21 +314,21 @@ func _build_village(blocks: Dictionary, site: Vector2i, natural_surface: Diction
 		if ground >= 2:
 			_build_house(blocks, hx, hz, ground, 5 if offset.x < 0 else 7, 5, natural_surface)
 
-	# A broad civic court with three clearly separated vendor bays. The court
-	# stops around each stall footprint; it can no longer pave over roofs,
-	# counters, posts or their supports.
+	# A civic square is not a raised stone platform. Keep its central
+	# gathering area on the natural ground and build only narrow, walkable
+	# gravel routes around the perimeter and through the centre. This preserves
+	# the terrain relief and prevents a single broad paving sheet from visually
+	# flattening the settlement.
 	for px in range(x - 9, x + 10):
 		for pz in range(z + 2, z + 11):
-			var reserved_for_stall := false
-			for stall_x in [x - 6, x, x + 6]:
-				if absi(px - stall_x) <= 2 and absi(pz - (z + 6)) <= 1:
-					reserved_for_stall = true
-					break
-			if reserved_for_stall:
+			var is_perimeter_lane := absi(px - x) == 9 or pz == z + 10
+			var is_central_crossing := pz in [z + 3, z + 4]
+			var is_stall_apron := pz == z + 8 and px in range(x - 8, x + 9)
+			if not (is_perimeter_lane or is_central_crossing or is_stall_apron):
 				continue
 			var ground := _natural_surface_y(natural_surface, px, pz)
 			if ground >= 2:
-				_put(blocks, px, ground, pz, "stone_brick")
+				_put(blocks, px, ground, pz, "gravel")
 
 	# Three individual stalls face the open southern side of the square.
 	# Distinct roof materials, sign panels and display goods create readable
