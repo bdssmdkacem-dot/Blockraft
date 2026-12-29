@@ -17,7 +17,7 @@ func populate(blocks: Dictionary) -> Dictionary:
 	var village_metrics := _site_metrics(surface_index, village_site, 10)
 	var before := blocks.size()
 	_build_castle(blocks, castle_site)
-	_build_village(blocks, village_site)
+	var market_stall_blocks := _build_village(blocks, village_site)
 	var castle_road := _build_surface_road(blocks, [
 		Vector2i(0, -25), Vector2i(0, -29), Vector2i(12, -30),
 		Vector2i(castle_site.x, castle_site.y - 15)
@@ -295,7 +295,7 @@ func _build_house(blocks: Dictionary, x: int, z: int, ground: int, width: int, d
 		_fill(blocks, x - hx - 1 + layer, x + hx + 1 - layer, base + 4 + layer, base + 4 + layer, z - roof_z, z + roof_z, "planks")
 	_put(blocks, x, base + 5 + hz, z, "wood")
 
-func _build_village(blocks: Dictionary, site: Vector2i) -> void:
+func _build_village(blocks: Dictionary, site: Vector2i) -> int:
 	var x := site.x
 	var z := site.y
 	# Four homes frame a shared civic square instead of clustering around a
@@ -341,6 +341,7 @@ func _build_village(blocks: Dictionary, site: Vector2i) -> void:
 		site + Vector2i(0, 1),
 		site + Vector2i(0, 5)
 	])
+	return market_stall_blocks
 
 func _build_market_stall(blocks: Dictionary, x: int, z: int, roof_kind: String) -> int:
 	var before := blocks.size()
