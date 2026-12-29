@@ -368,7 +368,11 @@ func _build_market_stall(blocks: Dictionary, x: int, z: int, roof_kind: String, 
 	var ground := _natural_surface_y(natural_surface, x, z)
 	if ground < 2:
 		return 0
-	var base := ground + 1
+	var stall_ground := ground
+	for dx in range(-2, 3):
+		for dz in range(-1, 2):
+			stall_ground = maxi(stall_ground, _natural_surface_y(natural_surface, x + dx, z + dz))
+	var base := stall_ground + 1
 	# Timber posts are supported independently by the natural terrain at each
 	# corner, so a sloped site cannot leave a floating canopy or counter.
 	for dx in [-2, 2]:
