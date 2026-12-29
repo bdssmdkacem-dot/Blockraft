@@ -15,6 +15,46 @@ func _contains_vertex(vertices: PackedVector3Array, expected: Vector3) -> bool:
             return true
     return false
 
+func _market_stall_has_geometry(blocks: Dictionary, center: Vector2i) -> bool:
+    for base in range(2, 25):
+        if str(blocks.get(Vector3i(center.x - 2, base, center.y - 1), "")) != "wood":
+            continue
+        for dx in [-2, 2]:
+            for dz in [-1, 1]:
+                for dy in range(4):
+                    if str(blocks.get(Vector3i(center.x + dx, base + dy, center.y + dz), "")) != "wood":
+                        return false
+        for dx in range(-2, 3):
+            for dz in range(-1, 2):
+                var roof_kind := str(blocks.get(Vector3i(center.x + dx, base + 4, center.y + dz), ""))
+                if roof_kind not in ["planks", "stone_brick"]:
+                    return false
+        return true
+    return false
+
+func _surface_path_exists(blocks: Dictionary, start: Vector2i, goal: Vector2i) -> bool:
+    var frontier: Array[Vector2i] = [start]
+    var visited: Dictionary = {start: true}
+    var offsets: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+    while not frontier.is_empty() and visited.size() <= 4096:
+        var current: Vector2i = frontier.pop_front()
+        if current == goal:
+            return true
+        for offset in offsets:
+            var next := current + offset
+            if visited.has(next):
+                continue
+            var surface_kind := ""
+            for y in range(28, -6, -1):
+                var candidate := str(blocks.get(Vector3i(next.x, y, next.y), ""))
+                if candidate in ["grass", "dirt", "stone", "rock", "sand", "gravel", "stone_brick", "planks"]:
+                    surface_kind = candidate
+                    break
+            if surface_kind in ["gravel", "stone_brick", "planks"]:
+                visited[next] = true
+                frontier.append(next)
+    return false
+
 func _has_grounded_solid_support(blocks: Dictionary, start: Vector3i, cache: Dictionary) -> bool:
     if cache.has(start):
         return bool(cache[start])
@@ -232,8 +272,16 @@ func _run_checks() -> void:
     if int(landmark_data.get("castle_grade", 99)) > 2 or int(landmark_data.get("village_grade", 99)) > 3:
         _fail("settlement sites exceed the measured grade limits (castle 2 / village 3)", 99)
         return
-    if int(landmark_data.get("market_stalls", 0)) != 3 or int(landmark_data.get("market_stall_blocks", 0)) < 100 or int(landmark_data.get("road_voxels", 0)) < 70:
-        _fail("market stall geometry or its connected surface-road network is incomplete: stalls=%d stall_blocks=%d road_voxels=%d" % [int(landmark_data.get("market_stalls", 0)), int(landmark_data.get("market_stall_blocks", 0)), int(landmark_data.get("road_voxels", 0))], 100)
+    var stall_centers: Array[Vector2i] = [village_center + Vector2i(-4, 4), village_center + Vector2i(4, 4), village_center + Vector2i(0, 8)]
+    var actual_stalls := 0
+    for stall_center in stall_centers:
+        if _market_stall_has_geometry(scene.blocks, stall_center):
+            actual_stalls += 1
+    var bridge_approach := Vector2i(0, -25)
+    var market_court_entry := village_center + Vector2i(0, 5)
+    var road_connected := _surface_path_exists(scene.blocks, bridge_approach, market_court_entry)
+    if actual_stalls != 3 or int(landmark_data.get("market_stall_blocks", 0)) < 100 or int(landmark_data.get("road_voxels", 0)) < 70 or not road_connected:
+        _fail("market/road geometry failed: visible_stalls=%d stall_blocks=%d road_voxels=%d bridge_to_market_connected=%s" % [actual_stalls, int(landmark_data.get("market_stall_blocks", 0)), int(landmark_data.get("road_voxels", 0)), str(road_connected)], 100)
         return
     var castle_materials := 0
     var village_materials := 0
