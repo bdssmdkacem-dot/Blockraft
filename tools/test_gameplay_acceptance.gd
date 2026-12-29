@@ -292,6 +292,36 @@ func _run_checks() -> void:
     if actual_stalls != 3 or int(landmark_data.get("market_stall_blocks", 0)) < 100 or int(landmark_data.get("road_voxels", 0)) < 70 or not road_connected:
         _fail("market/road geometry failed: visible_stalls=%d stall_blocks=%d road_voxels=%d bridge_to_market_connected=%s" % [actual_stalls, int(landmark_data.get("market_stall_blocks", 0)), int(landmark_data.get("road_voxels", 0)), str(road_connected)], 100)
         return
+
+    # The public square must remain terrain-following rather than becoming a
+    # single raised stone platform. Audit only the top exposed solid in each
+    # plaza column, so hidden supports do not affect the visual acceptance.
+    var market_top_gravel := 0
+    var market_top_stone_brick := 0
+    var market_top_natural := 0
+    var market_top_height_min := 999
+    var market_top_height_max := -999
+    for market_x in range(village_center.x - 9, village_center.x + 10):
+        for market_z in range(village_center.y + 2, village_center.y + 11):
+            for market_y in range(28, -6, -1):
+                var market_kind := str(scene.blocks.get(Vector3i(market_x, market_y, market_z), ""))
+                if market_kind not in ["grass", "dirt", "stone", "rock", "sand", "gravel", "stone_brick", "planks", "wood"]:
+                    continue
+                market_top_height_min = mini(market_top_height_min, market_y)
+                market_top_height_max = maxi(market_top_height_max, market_y)
+                if market_kind == "gravel":
+                    market_top_gravel += 1
+                elif market_kind == "stone_brick":
+                    market_top_stone_brick += 1
+                elif market_kind in ["grass", "dirt", "stone", "rock", "sand"]:
+                    market_top_natural += 1
+                break
+    if market_top_gravel < 20 or market_top_natural < 20 or market_top_stone_brick > 12:
+        _fail("market court became a continuous raised slab: gravel=%d natural=%d stone_brick=%d top_height=%d..%d" % [market_top_gravel, market_top_natural, market_top_stone_brick, market_top_height_min, market_top_height_max], 105)
+        return
+    print("MARKET_TERRAIN_FOLLOWING_COURT_PASS: gravel_lanes=", market_top_gravel,
+        " natural_square=", market_top_natural, " stone_brick_top=", market_top_stone_brick,
+        " top_height_range=", market_top_height_min, "..", market_top_height_max)
     var castle_materials := 0
     var village_materials := 0
     for block_position in scene.blocks:
