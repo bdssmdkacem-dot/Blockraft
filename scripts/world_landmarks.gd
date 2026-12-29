@@ -17,14 +17,15 @@ func populate(blocks: Dictionary) -> Dictionary:
 	var village_metrics := _site_metrics(surface_index, village_site, 10)
 	var before := blocks.size()
 	_build_castle(blocks, castle_site)
-	var market_stall_blocks := _build_village(blocks, village_site)
+	var natural_surface: Dictionary = surface_index["height"]
+	var market_stall_blocks := _build_village(blocks, village_site, natural_surface)
 	var castle_road := _build_surface_road(blocks, [
 		Vector2i(0, -25), Vector2i(0, -29), Vector2i(12, -30),
 		Vector2i(castle_site.x, castle_site.y - 15)
-	])
+	], natural_surface)
 	var village_road := _build_surface_road(blocks, [
 		Vector2i(0, -25), Vector2i(0, -29), Vector2i(-12, -30), village_site
-	])
+	], natural_surface)
 	var road_voxels := castle_road + village_road
 	return {
 		"ok": true,
@@ -158,7 +159,10 @@ func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: 
 	print("WORLD_LANDMARK_SITE_SCAN desired=", desired, " half_extent=", half_extent, " max_grade=", max_grade, " scanned=", scanned, " dry_rejected=", dry_rejected, " foliage_rejected=", foliage_rejected, " grade_rejected=", grade_rejected, " elevation_rejected=", elevation_rejected, " selected=", best)
 	return best
 
-func _build_surface_road(blocks: Dictionary, route: Array) -> int:
+func _natural_surface_y(surface: Dictionary, x: int, z: int) -> int:
+	return int(surface.get(Vector2i(x, z), -999))
+
+func _build_surface_road(blocks: Dictionary, route: Array, natural_surface: Dictionary = {}) -> int:
 	var placed := 0
 	for segment in range(route.size() - 1):
 		var start: Vector2i = route[segment]
@@ -174,7 +178,7 @@ func _build_surface_road(blocks: Dictionary, route: Array) -> int:
 				var point := center + side * float(lane)
 				var x := int(round(point.x))
 				var z := int(round(point.y))
-				var ground := _surface_y(blocks, x, z)
+				var ground := _natural_surface_y(natural_surface, x, z) if not natural_surface.is_empty() else _surface_y(blocks, x, z)
 				if ground < 2 or str(blocks.get(Vector3i(x, 3, z), "")) == "water":
 					continue
 				var top_kind := str(blocks.get(Vector3i(x, ground, z), ""))
@@ -254,7 +258,7 @@ func _build_castle(blocks: Dictionary, site: Vector2i) -> void:
 			_put(blocks, x - 2, base + 2, z - 7 - step, "stone_brick")
 			_put(blocks, x + 2, base + 2, z - 7 - step, "stone_brick")
 
-func _build_house(blocks: Dictionary, x: int, z: int, ground: int, width: int, depth: int) -> void:
+func _build_house(blocks: Dictionary, x: int, z: int, ground: int, width: int, depth: int, natural_surface: Dictionary = {}) -> void:
 	var hx := int(floor(float(width) * 0.5))
 	var hz := int(floor(float(depth) * 0.5))
 	# Establish one floor datum from the highest natural column in the
@@ -263,12 +267,12 @@ func _build_house(blocks: Dictionary, x: int, z: int, ground: int, width: int, d
 	var floor_y := ground
 	for fx in range(x - hx, x + hx + 1):
 		for fz in range(z - hz, z + hz + 1):
-			floor_y = maxi(floor_y, _surface_y(blocks, fx, fz))
+			floor_y = maxi(floor_y, _natural_surface_y(natural_surface, fx, fz) if not natural_surface.is_empty() else _surface_y(blocks, fx, fz))
 	if floor_y < 2:
 		return
 	for fx in range(x - hx, x + hx + 1):
 		for fz in range(z - hz, z + hz + 1):
-			var column_ground := _surface_y(blocks, fx, fz)
+			var column_ground := _natural_surface_y(natural_surface, fx, fz) if not natural_surface.is_empty() else _surface_y(blocks, fx, fz)
 			for fy in range(column_ground + 1, floor_y):
 				# Earth-packed interior support blends into the natural hillside;
 				# reserve stone for the exposed perimeter plinth only.
@@ -297,83 +301,105 @@ func _build_house(blocks: Dictionary, x: int, z: int, ground: int, width: int, d
 		_fill(blocks, x - hx - 1 + layer, x + hx + 1 - layer, base + 4 + layer, base + 4 + layer, z - roof_z, z + roof_z, "planks")
 	_put(blocks, x, base + 5 + hz, z, "wood")
 
-func _build_village(blocks: Dictionary, site: Vector2i) -> int:
+func _build_village(blocks: Dictionary, site: Vector2i, natural_surface: Dictionary) -> int:
 	var x := site.x
 	var z := site.y
-	# Four homes frame a shared civic square instead of clustering around a
-	# narrow single-file path. Foundations remain flush to each terrain column.
+	# The market is laid out from the immutable natural heightfield captured
+	# before any building is placed. A structure's roof/counter must never be
+	# mistaken for terrain when calculating plaza or road elevations.
 	for offset in [Vector2i(-7, -7), Vector2i(7, -7), Vector2i(-7, -1), Vector2i(7, -1)]:
 		var hx: int = x + offset.x
 		var hz: int = z + offset.y
-		var ground := _surface_y(blocks, hx, hz)
+		var ground := _natural_surface_y(natural_surface, hx, hz)
 		if ground >= 2:
-			_build_house(blocks, hx, hz, ground, 5 if offset.x < 0 else 7, 5)
-	# Build stalls against the natural heightfield before paving the court.
-	# Otherwise the ground query cannot see through the newly placed stone-brick
-	# plaza and silently skips every stall.
-	var market_stall_blocks := 0
-	market_stall_blocks += _build_market_stall(blocks, x - 4, z + 4, "planks")
-	market_stall_blocks += _build_market_stall(blocks, x + 4, z + 4, "stone_brick")
-	market_stall_blocks += _build_market_stall(blocks, x, z + 8, "planks")
-	# A 13x11 paved market court forms the centre of the settlement and meets
-	# the stall posts at natural grade, preserving a walkable shared surface.
-	for px in range(x - 6, x + 7):
-		for pz in range(z + 1, z + 11):
-			var ground := _surface_y(blocks, px, pz)
-			if ground >= 2 and str(blocks.get(Vector3i(px, 3, pz), "")) != "water":
+			_build_house(blocks, hx, hz, ground, 5 if offset.x < 0 else 7, 5, natural_surface)
+
+	# A broad civic court with three clearly separated vendor bays. The court
+	# stops around each stall footprint; it can no longer pave over roofs,
+	# counters, posts or their supports.
+	for px in range(x - 9, x + 10):
+		for pz in range(z + 2, z + 11):
+			var reserved_for_stall := false
+			for stall_x in [x - 6, x, x + 6]:
+				if absi(px - stall_x) <= 2 and absi(pz - (z + 6)) <= 1:
+					reserved_for_stall = true
+					break
+			if reserved_for_stall:
+				continue
+			var ground := _natural_surface_y(natural_surface, px, pz)
+			if ground >= 2:
 				_put(blocks, px, ground, pz, "stone_brick")
-	# Branch paths connect every doorway to the shared square.
+
+	# Three individual stalls face the open southern side of the square.
+	# Distinct roof materials, sign panels and display goods create readable
+	# silhouettes without relying on colour-only changes.
+	var market_stall_blocks := 0
+	market_stall_blocks += _build_market_stall(blocks, x - 6, z + 6, "planks", "gold", natural_surface)
+	market_stall_blocks += _build_market_stall(blocks, x, z + 6, "stone_brick", "crystal", natural_surface)
+	market_stall_blocks += _build_market_stall(blocks, x + 6, z + 6, "wood", "iron", natural_surface)
+
+	# Branch lanes connect house entrances to the plaza. Every route samples
+	# natural terrain, not the top of nearby buildings or market furniture.
 	for route_variant in [
-		[Vector2i(-7, -5), Vector2i(-8, -5), Vector2i(-8, 1), Vector2i(0, 1), Vector2i(0, 5)],
-		[Vector2i(7, -5), Vector2i(8, -5), Vector2i(8, 1), Vector2i(0, 1), Vector2i(0, 5)],
-		[Vector2i(-7, 1), Vector2i(-8, 1), Vector2i(0, 1), Vector2i(0, 5)],
-		[Vector2i(7, 1), Vector2i(8, 1), Vector2i(0, 1), Vector2i(0, 5)]
+		[Vector2i(-7, -5), Vector2i(-8, -5), Vector2i(-8, 2), Vector2i(0, 2), Vector2i(0, 4)],
+		[Vector2i(7, -5), Vector2i(8, -5), Vector2i(8, 2), Vector2i(0, 2), Vector2i(0, 4)],
+		[Vector2i(-7, 1), Vector2i(-8, 1), Vector2i(0, 1), Vector2i(0, 4)],
+		[Vector2i(7, 1), Vector2i(8, 1), Vector2i(0, 1), Vector2i(0, 4)]
 	]:
 		var route: Array = route_variant
 		var world_route: Array[Vector2i] = []
 		for route_point_variant in route:
 			var route_point: Vector2i = route_point_variant
 			world_route.append(site + route_point)
-		_build_surface_road(blocks, world_route)
-	# The side boulevard joins the bridge road at the plaza edge and skirts
-	# the three stalls instead of cutting through their counters or roofs.
+		_build_surface_road(blocks, world_route, natural_surface)
+
+	# A side boulevard approaches the market from the bridge and terminates
+	# at the public edge of the square, clear of all three vendor footprints.
 	_build_surface_road(blocks, [
-		site + Vector2i(8, 14),
-		site + Vector2i(8, 1),
-		site + Vector2i(0, 1),
-		site + Vector2i(0, 5)
-	])
+		site + Vector2i(9, 14),
+		site + Vector2i(9, 2),
+		site + Vector2i(0, 2),
+		site + Vector2i(0, 4)
+	], natural_surface)
 	return market_stall_blocks
 
-func _build_market_stall(blocks: Dictionary, x: int, z: int, roof_kind: String) -> int:
+func _build_market_stall(blocks: Dictionary, x: int, z: int, roof_kind: String, display_kind: String, natural_surface: Dictionary) -> int:
 	var before := blocks.size()
-	var ground := _surface_y(blocks, x, z)
+	var ground := _natural_surface_y(natural_surface, x, z)
 	if ground < 2:
 		return 0
 	var base := ground + 1
-	# Five-by-three open-front stall: four full-height timber posts carry a
-	# striped canopy; the counter and sign sit on grounded support blocks.
+	# Timber posts are supported independently by the natural terrain at each
+	# corner, so a sloped site cannot leave a floating canopy or counter.
 	for dx in [-2, 2]:
 		for dz in [-1, 1]:
+			var post_ground := _natural_surface_y(natural_surface, x + dx, z + dz)
+			if post_ground < 2:
+				return 0
+			for support_y in range(post_ground + 1, base + 1):
+				_put(blocks, x + dx, support_y, z + dz, "wood")
 			for dy in range(4):
 				_put(blocks, x + dx, base + dy, z + dz, "wood")
-	# Keep the four corner posts uninterrupted. The service counter sits
-	# one cell inside the footprint, rather than replacing the front corner
-	# posts as the earlier layout did.
+
+	# Service counter faces the plaza. Each segment follows its own ground
+	# height and carries a visible product block above the timber counter.
 	for dx in range(-1, 2):
-		# Each counter segment gets a continuous support column down to the
-		# local natural ground. The counter must not float over uneven terrain.
-		var counter_ground := _surface_y(blocks, x + dx, z)
+		var counter_ground := _natural_surface_y(natural_surface, x + dx, z)
 		for support_y in range(counter_ground + 1, base + 2):
 			_put(blocks, x + dx, support_y, z, "wood")
-		_put(blocks, x + dx, base + 2, z, "wood" if abs(dx) == 1 else "gold")
+		_put(blocks, x + dx, base + 2, z, "wood")
+	_put(blocks, x, base + 3, z, display_kind)
+
+	# Canopy uses a deep fascia and a central raised sign, making the three
+	# stalls distinct in silhouette as well as in their merchandise.
 	for dx in range(-2, 3):
 		for dz in range(-1, 2):
-			var canopy_kind := roof_kind if (dx + dz) % 2 == 0 else "planks"
-			_put(blocks, x + dx, base + 4, z + dz, canopy_kind)
-	# Raised side fascia makes each stall readable from the plaza approach.
-	_put(blocks, x - 1, base + 3, z + 1, "wood")
-	_put(blocks, x + 1, base + 3, z + 1, "wood")
+			_put(blocks, x + dx, base + 4, z + dz, roof_kind if (dx + dz) % 2 == 0 else "planks")
+	for dx in range(-2, 3):
+		_put(blocks, x + dx, base + 3, z - 1, "wood")
+	_put(blocks, x, base + 5, z - 1, display_kind)
+	_put(blocks, x - 1, base + 5, z - 1, "wood")
+	_put(blocks, x + 1, base + 5, z - 1, "wood")
 	return blocks.size() - before
 
 func _count_region(blocks: Dictionary, center: Vector2i, radius: int) -> int:
