@@ -2,6 +2,7 @@ extends RefCounted
 ## Deterministic voxel landmarks authored into the persistent world block map.
 
 const SOLID_GROUND := ["grass", "dirt", "stone", "rock", "sand", "gravel"]
+const RiverGeometrySource = preload("res://scripts/river_geometry_source.gd")
 
 func populate(blocks: Dictionary) -> Dictionary:
 	# Search two forward-facing settlement zones on opposite valley flanks.
