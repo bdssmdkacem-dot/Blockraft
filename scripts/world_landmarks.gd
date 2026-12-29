@@ -361,7 +361,11 @@ func _build_market_stall(blocks: Dictionary, x: int, z: int, roof_kind: String) 
 	# one cell inside the footprint, rather than replacing the front corner
 	# posts as the earlier layout did.
 	for dx in range(-1, 2):
-		_put(blocks, x + dx, base + 1, z, "planks")
+		# Each counter segment gets a continuous support column down to the
+		# local natural ground. The counter must not float over uneven terrain.
+		var counter_ground := _surface_y(blocks, x + dx, z)
+		for support_y in range(counter_ground + 1, base + 2):
+			_put(blocks, x + dx, support_y, z, "wood")
 		_put(blocks, x + dx, base + 2, z, "wood" if abs(dx) == 1 else "gold")
 	for dx in range(-2, 3):
 		for dz in range(-1, 2):
