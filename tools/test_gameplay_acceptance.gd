@@ -34,7 +34,11 @@ func _market_stall_has_geometry(blocks: Dictionary, center: Vector2i) -> bool:
                 if roof_kind not in ["planks", "stone_brick", "wood"]:
                     roof_complete = false
         if roof_complete:
-            return true
+            var counter_kind := str(blocks.get(Vector3i(center.x, base + 2, center.y), ""))
+            var display_kind := str(blocks.get(Vector3i(center.x, base + 3, center.y), ""))
+            var sign_kind := str(blocks.get(Vector3i(center.x, base + 5, center.y - 1), ""))
+            if counter_kind == "wood" and display_kind in ["gold", "crystal", "iron"] and sign_kind == display_kind:
+                return true
     return false
 
 func _surface_path_exists(blocks: Dictionary, start: Vector2i, goal: Vector2i) -> bool:
