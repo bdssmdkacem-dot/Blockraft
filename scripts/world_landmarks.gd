@@ -357,15 +357,17 @@ func _build_market_stall(blocks: Dictionary, x: int, z: int, roof_kind: String) 
 		for dz in [-1, 1]:
 			for dy in range(4):
 				_put(blocks, x + dx, base + dy, z + dz, "wood")
+	# Keep the four corner posts uninterrupted. The service counter sits
+	# one cell inside the footprint, rather than replacing the front corner
+	# posts as the earlier layout did.
+	for dx in range(-1, 2):
+		_put(blocks, x + dx, base + 1, z, "planks")
+		_put(blocks, x + dx, base + 2, z, "wood" if abs(dx) == 1 else "gold")
 	for dx in range(-2, 3):
-		_put(blocks, x + dx, base + 1, z + 1, "planks")
-		_put(blocks, x + dx, base + 2, z + 1, "wood" if abs(dx) == 2 else "planks")
 		for dz in range(-1, 2):
 			var canopy_kind := roof_kind if (dx + dz) % 2 == 0 else "planks"
 			_put(blocks, x + dx, base + 4, z + dz, canopy_kind)
-	# A visible front sign rests directly on the counter; it is not a floating
-	# accent and remains part of the same voxel collision/render map.
-	_put(blocks, x, base + 2, z + 1, "gold")
+	# Raised side fascia makes each stall readable from the plaza approach.
 	_put(blocks, x - 1, base + 3, z + 1, "wood")
 	_put(blocks, x + 1, base + 3, z + 1, "wood")
 	return blocks.size() - before
