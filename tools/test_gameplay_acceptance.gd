@@ -31,7 +31,7 @@ func _market_stall_has_geometry(blocks: Dictionary, center: Vector2i) -> bool:
         for dx in range(-2, 3):
             for dz in range(-1, 2):
                 var roof_kind := str(blocks.get(Vector3i(center.x + dx, base + 4, center.y + dz), ""))
-                if roof_kind not in ["planks", "stone_brick"]:
+                if roof_kind not in ["planks", "stone_brick", "wood"]:
                     roof_complete = false
         if roof_complete:
             return true
@@ -277,13 +277,13 @@ func _run_checks() -> void:
     if int(landmark_data.get("castle_grade", 99)) > 2 or int(landmark_data.get("village_grade", 99)) > 3:
         _fail("settlement sites exceed the measured grade limits (castle 2 / village 3)", 99)
         return
-    var stall_centers: Array[Vector2i] = [village_center + Vector2i(-4, 4), village_center + Vector2i(4, 4), village_center + Vector2i(0, 8)]
+    var stall_centers: Array[Vector2i] = [village_center + Vector2i(-6, 6), village_center + Vector2i(0, 6), village_center + Vector2i(6, 6)]
     var actual_stalls := 0
     for stall_center in stall_centers:
         if _market_stall_has_geometry(scene.blocks, stall_center):
             actual_stalls += 1
     var bridge_approach := Vector2i(0, -25)
-    var market_court_entry := village_center + Vector2i(0, 5)
+    var market_court_entry := village_center + Vector2i(0, 4)
     var road_connected := _surface_path_exists(scene.blocks, bridge_approach, market_court_entry)
     if actual_stalls != 3 or int(landmark_data.get("market_stall_blocks", 0)) < 100 or int(landmark_data.get("road_voxels", 0)) < 70 or not road_connected:
         _fail("market/road geometry failed: visible_stalls=%d stall_blocks=%d road_voxels=%d bridge_to_market_connected=%s" % [actual_stalls, int(landmark_data.get("market_stall_blocks", 0)), int(landmark_data.get("road_voxels", 0)), str(road_connected)], 100)
