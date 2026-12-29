@@ -118,11 +118,15 @@ func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: 
 				for pz in range(z - half_extent - 1, z + half_extent + 2):
 					var key := Vector2i(px, pz)
 					var ground := int(surface.get(key, -999))
-					if ground < 2 or water.has(key):
+					var inside_footprint := absi(px - x) <= half_extent and absi(pz - z) <= half_extent
+					# Keep the complete building footprint outside the generated wet-silt
+					# ribbon. A one-cell water check alone allowed shoreline geometry to
+					# pass beneath otherwise dry foundations and appear as white slabs.
+					var river_clearance := RiverGeometrySource.signed_distance_to_water_union(float(px) + 0.5, float(pz) + 0.5, 56.0)
+					if ground < 2 or water.has(key) or (inside_footprint and river_clearance <= RiverGeometrySource.BANK_WIDTH + 1.25):
 						dry_rejected += 1
 						valid = false
 						break
-					var inside_footprint := absi(px - x) <= half_extent and absi(pz - z) <= half_extent
 					if inside_footprint:
 						if foliage.has(key):
 							foliage_rejected += 1
@@ -252,7 +256,14 @@ func _build_house(blocks: Dictionary, x: int, z: int, ground: int, width: int, d
 	var base := ground + 1
 	var hx := int(floor(float(width) * 0.5))
 	var hz := int(floor(float(depth) * 0.5))
-	_fill(blocks, x - hx, x + hx, base, base, z - hz, z + hz, "stone_brick")
+	# Build a continuous stepped footing from each natural terrain column to
+	# the common floor datum. This prevents gaps beneath houses on low-grade
+	# but non-level sites while keeping the upper floor and collision aligned.
+	for fx in range(x - hx, x + hx + 1):
+		for fz in range(z - hz, z + hz + 1):
+			var column_ground := _surface_y(blocks, fx, fz)
+			for fy in range(column_ground + 1, base + 1):
+				_put(blocks, fx, fy, fz, "stone_brick")
 	for y in range(base + 1, base + 4):
 		for dx in range(-hx, hx + 1):
 			_put(blocks, x + dx, y, z - hz, "planks")
