@@ -317,9 +317,9 @@ func _capture() -> void:
 	market_camera.far = 100.0
 	market_camera.make_current()
 	await process_frame
-	for stall_offset_variant in [Vector2i(-4, 4), Vector2i(4, 4), Vector2i(0, 8)]:
+	for stall_offset_variant in [Vector2i(-6, 6), Vector2i(0, 6), Vector2i(6, 6)]:
 		var stall_offset: Vector2i = stall_offset_variant
-		var stall_point := Vector3(float(village_site.x + stall_offset.x), 11.0, float(village_site.y + stall_offset.y))
+		var stall_point := Vector3(float(village_site.x + stall_offset.x), 13.0, float(village_site.y + stall_offset.y))
 		if market_camera.is_position_behind(stall_point):
 			push_error("Market stall is behind the district review camera at %s" % str(stall_offset))
 			quit(26)
@@ -343,5 +343,21 @@ func _capture() -> void:
 		push_error("Could not save market district capture: %s" % market_error)
 		quit(29)
 		return
+	# Record the actual exposed block type in every market-square column.
+	# This diagnostic distinguishes a terrain/foundation slab from the analytic
+	# shoreline mesh and makes visual regressions traceable to their source.
+	var market_top_kinds: Dictionary = {}
+	var market_top_y_min := 999
+	var market_top_y_max := -999
+	for audit_x in range(village_site.x - 9, village_site.x + 10):
+		for audit_z in range(village_site.y + 2, village_site.y + 11):
+			for audit_y in range(28, -6, -1):
+				var audit_kind := str(scene.blocks.get(Vector3i(audit_x, audit_y, audit_z), ""))
+				if audit_kind in ["grass", "dirt", "stone", "rock", "sand", "gravel", "stone_brick", "planks", "wood"]:
+					market_top_kinds[audit_kind] = int(market_top_kinds.get(audit_kind, 0)) + 1
+					market_top_y_min = mini(market_top_y_min, audit_y)
+					market_top_y_max = maxi(market_top_y_max, audit_y)
+					break
+	print("MARKET_TOP_SURFACE_AUDIT site=", village_site, " kinds=", market_top_kinds, " top_y_range=", market_top_y_min, "..", market_top_y_max)
 	print("MARKET_DISTRICT_CAPTURE=", market_output)
 	quit(0)
