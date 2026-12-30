@@ -16,6 +16,8 @@ func populate(blocks: Dictionary) -> Dictionary:
 	var castle_metrics := _site_metrics(surface_index, castle_site, 8)
 	var village_metrics := _site_metrics(surface_index, village_site, 10)
 	var before := blocks.size()
+	_clear_foliage_footprint(blocks, castle_site, 8)
+	_clear_foliage_footprint(blocks, village_site, 10)
 	_build_castle(blocks, castle_site)
 	var natural_surface: Dictionary = surface_index["height"]
 	var market_stall_blocks := _build_village(blocks, village_site, natural_surface)
@@ -95,6 +97,7 @@ func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: 
 	var foliage_rejected := 0
 	var grade_rejected := 0
 	var elevation_rejected := 0
+	var best_foliage_count := 999999
 	for x in range(zone_min.x, zone_max.x + 1):
 		for z in range(zone_min.y, zone_max.y + 1):
 			var candidate := Vector2i(x, z)
@@ -113,6 +116,7 @@ func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: 
 			var high := -999
 			var total := 0
 			var samples := 0
+			var footprint_foliage := 0
 			var valid := true
 			# A one-cell dry-ground buffer protects the district edge from water
 			# and voids. Existing trees are excluded only from the actual build
@@ -132,9 +136,7 @@ func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: 
 						break
 					if inside_footprint:
 						if foliage.has(key):
-							foliage_rejected += 1
-							valid = false
-							break
+							footprint_foliage += 1
 						low = mini(low, ground)
 						high = maxi(high, ground)
 						total += ground
@@ -152,12 +154,24 @@ func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: 
 				continue
 			# Prefer the target camera-facing zone, a stable low-grade bench,
 			# and a mid-valley elevation that will not hide the buildings.
-			var score := candidate.distance_to(desired) * 1.0 + float(high - low) * 5.0 + absf(mean_height - 7.0) * 0.7
+			var score := candidate.distance_to(desired) * 1.0 + float(high - low) * 5.0 + absf(mean_height - 7.0) * 0.7 + float(footprint_foliage) * 0.12
 			if score < best_score:
 				best_score = score
+				best_foliage_count = footprint_foliage
 				best = candidate
 	print("WORLD_LANDMARK_SITE_SCAN desired=", desired, " half_extent=", half_extent, " max_grade=", max_grade, " scanned=", scanned, " dry_rejected=", dry_rejected, " foliage_rejected=", foliage_rejected, " grade_rejected=", grade_rejected, " elevation_rejected=", elevation_rejected, " selected=", best)
 	return best
+
+func _clear_foliage_footprint(blocks: Dictionary, center: Vector2i, half_extent: int) -> void:
+	# Settlement footprints are authored clearings: remove only trunks and
+	# leaves inside the chosen build parcel, never the surrounding woodland.
+	for x in range(center.x - half_extent, center.x + half_extent + 1):
+		for z in range(center.y - half_extent, center.y + half_extent + 1):
+			for y in range(-8, 40):
+				var position := Vector3i(x, y, z)
+				var kind := str(blocks.get(position, ""))
+				if kind in ["wood", "leaves"]:
+					blocks.erase(position)
 
 func _natural_surface_y(surface: Dictionary, x: int, z: int) -> int:
 	return int(surface.get(Vector2i(x, z), -999))
