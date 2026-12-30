@@ -630,10 +630,10 @@ func _generate_world() -> void:
 			var path := false
 			if not bool(info["river"]) and dist2 > 4.0 and dist2 < 28.0 and hi >= 3 and hi <= 6:
 				var along := absf(float(z) - sin(float(x) * 0.09) * 5.0)
-				# Keep the authored footpath to a pedestrian two-cell ribbon.
-				# The previous 1.35 half-width produced a broad, continuous tan
-				# terrace in the river approach instead of a readable narrow trail.
-				if along < 0.82:
+				# Keep the authored footpath to one voxel row. A wider mask can select
+				# two adjacent rows on bends and reads as a broad tan terrace from
+				# the gameplay camera rather than a pedestrian trail.
+				if along < 0.55:
 					path = true
 			info["path"] = path
 			heights[key] = info
