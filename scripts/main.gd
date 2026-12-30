@@ -847,22 +847,22 @@ func _generate_world() -> void:
 	var flank_tree_count := 0
 	for side_value in [-1, 1]:
 		var side_sign: int = int(side_value)
-		# Four staggered, grounded rows per bank form a readable grove frame.
+		# Six staggered, grounded rows per bank form a readable grove frame.
 		# The outer row stays inside the camera-visible basin and outside the
 		# bridge approach corridor; candidate selection still follows final
 		# relaxed terrain and the shared river clearance function.
-		for target_z_value in [-18, -22, -26, -30, -34, -38]:
+		for target_z_value in [-20, -24, -28, -32, -36, -40]:
 			var target_z: int = int(target_z_value)
 			var best_position := Vector2i.ZERO
 			var best_height := 0
 			var best_score := INF
 			var found_candidate := false
-			# Search the same inner-basin band on both river flanks. The
-			# previous asymmetric outer band collided with the settlement
-			# exclusion envelopes and left most rows without legal ground.
-			for candidate_x_offset in range(16, 28):
+			# Search a wider inner-basin band on both river flanks, constrained to the
+			# exact river-review depth interval. The previous narrow band left
+			# several rows without legal ground after river and landmark clearances.
+			for candidate_x_offset in range(12, 35):
 				var candidate_x: int = side_sign * candidate_x_offset
-				for candidate_z in range(-40, -17):
+				for candidate_z in range(-40, -19):
 					var candidate_key := Vector2i(candidate_x, candidate_z)
 					var candidate_point := Vector2(float(candidate_x), float(candidate_z))
 					var candidate_castle_clearance := _distance_to_segment(candidate_point, Vector2.ZERO, Vector2(30.0, -36.0))
@@ -908,12 +908,12 @@ func _generate_world() -> void:
 					var too_close_to_previous := false
 					for previous_base in starter_forest_tree_bases:
 						var separation := Vector2(float(previous_base.x - candidate_x), float(previous_base.z - candidate_z)).length()
-						if separation < 4.8:
+						if separation < 4.2:
 							too_close_to_previous = true
 							break
 					if too_close_to_previous:
 						continue
-					var score := absf(float(candidate_x_offset) - 21.5) + absf(float(candidate_z - target_z)) * 0.8 + absf(river_clearance - 7.4) * 0.3
+					var score := absf(float(candidate_x_offset) - 22.5) + absf(float(candidate_z - target_z)) * 0.8 + absf(river_clearance - 7.4) * 0.3
 					if score < best_score:
 						best_score = score
 						best_position = candidate_key
