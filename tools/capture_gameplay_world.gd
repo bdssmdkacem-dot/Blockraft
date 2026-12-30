@@ -20,9 +20,9 @@ func _framed_tree_sides(camera: Camera3D, gameplay: Node3D) -> Dictionary:
 			var screen_point := camera.unproject_position(crown_point)
 			if screen_point.y < 56.0 or screen_point.y > 664.0 or screen_point.x < 32.0 or screen_point.x > 1248.0:
 				continue
-			if screen_point.x <= 320.0:
+			if screen_point.x <= 460.0:
 				framed_sides["left"] = true
-			elif screen_point.x >= 960.0:
+			elif screen_point.x >= 820.0:
 				framed_sides["right"] = true
 			else:
 				framed_sides["center_occluders"] = int(framed_sides["center_occluders"]) + 1
@@ -191,9 +191,9 @@ func _capture() -> void:
 	scene.add_child(review_camera)
 	# Look down the river axis so bank-side trees frame the left and right
 	# margins instead of projecting across the bridge and water in the foreground.
-	review_camera.global_position = Vector3(0.0, 22.0, -30.0)
+	review_camera.global_position = Vector3(0.0, 22.0, -44.0)
 	review_camera.look_at(Vector3(0.0, 3.0, -16.0), Vector3.UP)
-	review_camera.fov = 65.0
+	review_camera.fov = 55.0
 	review_camera.make_current()
 	await process_frame
 	var framed_flank_sides := _framed_tree_sides(review_camera, scene)
