@@ -864,7 +864,15 @@ func _generate_world() -> void:
 					var candidate_point := Vector2(float(candidate_x), float(candidate_z))
 					var candidate_castle_clearance := _distance_to_segment(candidate_point, Vector2.ZERO, Vector2(30.0, -36.0))
 					var candidate_village_clearance := _distance_to_segment(candidate_point, Vector2.ZERO, Vector2(-30.0, -36.0))
+					# Keep starter trunks and their canopy envelopes outside the
+					# settlement parcels. Landmark construction intentionally clears
+					# each parcel; selecting a tree on its edge would leave a stale
+					# forest-base record after the building pass removes that trunk.
+					var castle_footprint_clearance := candidate_point.distance_to(Vector2(30.0, -36.0))
+					var village_footprint_clearance := candidate_point.distance_to(Vector2(-30.0, -36.0))
 					if minf(candidate_castle_clearance, candidate_village_clearance) < 5.5:
+						continue
+					if minf(castle_footprint_clearance, village_footprint_clearance) < 13.0:
 						continue
 					if not heights.has(candidate_key):
 						continue
