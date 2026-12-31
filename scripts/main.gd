@@ -823,7 +823,8 @@ func _generate_world() -> void:
 			var castle_sightline_clearance := _distance_to_segment(Vector2(float(x), float(z)), Vector2.ZERO, Vector2(30.0, -36.0))
 			var village_sightline_clearance := _distance_to_segment(Vector2(float(x), float(z)), Vector2.ZERO, Vector2(-30.0, -36.0))
 			var outside_settlement_sightlines := minf(castle_sightline_clearance, village_sightline_clearance) >= 5.5
-			if not is_river and not steep and height >= 4 and height <= 14 and abs(x) > 10 and abs(z) > 5 and camera_clearance >= 18.0 and camera_clearance <= 30.0 and tree_edge_clearance > 16.0 and not opening_camera_corridor and outside_settlement_sightlines:
+			var shoreline_clearance := RiverGeometrySource.signed_distance_to_water_union(float(x) + 0.5, float(z) + 0.5, float(WORLD_RADIUS))
+			if not is_river and shoreline_clearance > RiverGeometrySource.BANK_WIDTH + 1.0 and not steep and height >= 4 and height <= 14 and abs(x) > 10 and abs(z) > 5 and camera_clearance >= 18.0 and camera_clearance <= 30.0 and tree_edge_clearance > 16.0 and not opening_camera_corridor and outside_settlement_sightlines:
 				# Keep tree crowns grounded within the visible playable basin.
 				# Trees on the far perimeter or central horizon were technically
 				# supported, but their trunks fell below the camera horizon and
@@ -836,7 +837,7 @@ func _generate_world() -> void:
 					tree_chance *= 0.90
 				elif camera_clearance < 32.0:
 					tree_chance *= 0.95
-				if river_d < 8.0: tree_chance *= 0.75
+				if shoreline_clearance < 8.0: tree_chance *= 0.75
 				if rng.randf() < tree_chance:
 					_make_tree(x, height + 1, z, rng, camera_clearance < 28.0)
 			if not is_river and not steep and height >= 3 and abs(x) > 10 and abs(z) > 10 and rng.randf() < 0.0024:
