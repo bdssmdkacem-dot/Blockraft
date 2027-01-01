@@ -464,7 +464,7 @@ func _generate_world() -> void:
 	var terrain_noise := FastNoiseLite.new()
 	terrain_noise.seed = 82417
 	terrain_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	terrain_noise.frequency = 0.046
+	terrain_noise.frequency = 0.052
 	terrain_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
 	terrain_noise.fractal_octaves = 4
 	terrain_noise.fractal_gain = 0.48
@@ -478,7 +478,7 @@ func _generate_world() -> void:
 			h += sin(fx * 0.060 + 1.7) * 0.52 + cos(fz * 0.058 + 0.6) * 0.48
 			h += sin(fx * 0.12 + fz * 0.06) * 0.20
 			var local_relief := terrain_noise.get_noise_2d(fx, fz)
-			h += local_relief * 4.1
+			h += local_relief * 5.4
 			# Two broad Gaussian ridges frame the forward river valley. Their
 			# gentle profiles restore visible mountain relief without creating
 			# isolated spikes or abrupt voxel walls.
