@@ -374,7 +374,7 @@ func _build_village(blocks: Dictionary, site: Vector2i, natural_surface: Diction
 		site + Vector2i(9, 2),
 		site + Vector2i(0, 2),
 		site + Vector2i(0, 4)
-	], natural_surface)
+	], natural_surface, 0)
 	return market_stall_blocks
 
 func _build_market_stall(blocks: Dictionary, x: int, z: int, roof_kind: String, display_kind: String, natural_surface: Dictionary) -> int:
