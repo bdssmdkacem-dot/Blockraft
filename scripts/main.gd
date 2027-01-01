@@ -830,14 +830,14 @@ func _generate_world() -> void:
 				# supported, but their trunks fell below the camera horizon and
 				# made detached leaf clusters appear to float in the sky.
 				var forest_signal := sin(float(x) * 0.17) * cos(float(z) * 0.19)
-				var tree_chance := 0.24 if forest_signal > 0.35 else 0.13
+				var tree_chance := 0.34 if forest_signal > 0.35 else 0.22
 				# Keep the central spawn-to-bridge axis open, but let the surrounding
 				# basin read as a real starter woodland instead of isolated props.
 				if camera_clearance < 24.0:
 					tree_chance *= 0.90
 				elif camera_clearance < 32.0:
 					tree_chance *= 0.95
-				if shoreline_clearance < 8.0: tree_chance *= 0.75
+				if shoreline_clearance < 8.0: tree_chance *= 0.85
 				if rng.randf() < tree_chance:
 					_make_tree(x, height + 1, z, rng, camera_clearance < 28.0)
 			if not is_river and not steep and height >= 3 and abs(x) > 10 and abs(z) > 10 and rng.randf() < 0.0024:
