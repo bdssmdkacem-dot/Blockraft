@@ -592,7 +592,10 @@ func _generate_world() -> void:
 				"river_d": mini(river_d if in_main else (trib_d if in_trib else 99.0), 99.0),
 				"lake": in_lake,
 			}
-	for _pass in range(10):
+	# Use a restrained relaxation count: the later bounded-slope and integer
+	# passes already guarantee walkability. Excessive pre-smoothing erases the
+	# low-frequency terrain forms and leaves broad, visually uniform lawns.
+	for _pass in range(6):
 		var next_map: Dictionary = {}
 		for x in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
 			for z in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
