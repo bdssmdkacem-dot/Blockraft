@@ -176,7 +176,7 @@ func _clear_foliage_footprint(blocks: Dictionary, center: Vector2i, half_extent:
 func _natural_surface_y(surface: Dictionary, x: int, z: int) -> int:
 	return int(surface.get(Vector2i(x, z), -999))
 
-func _build_surface_road(blocks: Dictionary, route: Array, natural_surface: Dictionary = {}) -> int:
+func _build_surface_road(blocks: Dictionary, route: Array, natural_surface: Dictionary = {}, road_half_width: int = 1) -> int:
 	var placed := 0
 	for segment in range(route.size() - 1):
 		var start: Vector2i = route[segment]
@@ -188,7 +188,7 @@ func _build_surface_road(blocks: Dictionary, route: Array, natural_surface: Dict
 		for step in range(steps + 1):
 			var t := float(step) / float(steps)
 			var center := Vector2(float(start.x), float(start.y)).lerp(Vector2(float(finish.x), float(finish.y)), t)
-			for lane in range(-1, 2):
+			for lane in range(-road_half_width, road_half_width + 1):
 				var point := center + side * float(lane)
 				var x := int(round(point.x))
 				var z := int(round(point.y))
@@ -365,7 +365,7 @@ func _build_village(blocks: Dictionary, site: Vector2i, natural_surface: Diction
 		for route_point_variant in route:
 			var route_point: Vector2i = route_point_variant
 			world_route.append(site + route_point)
-		_build_surface_road(blocks, world_route, natural_surface)
+		_build_surface_road(blocks, world_route, natural_surface, 0)
 
 	# A side boulevard approaches the market from the bridge and terminates
 	# at the public edge of the square, clear of all three vendor footprints.
