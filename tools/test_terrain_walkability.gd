@@ -112,7 +112,7 @@ func _run() -> void:
 		if shoreline_distance > 0.65:
 			dry_sand_outside_band.append(terrain_key)
 	if not dry_sand_outside_band.is_empty():
-		_fail("dry sand exceeds the narrow shoreline material band: cells=%d examples=%s" % [dry_sand_outside_band.size(), str(dry_sand_outside_band.slice(0, 12))], 91)
+		_fail("dry sand exceeds the narrow shoreline material band: cells=%d examples=%s" % [dry_sand_outside_band.size(), str(dry_sand_outside_band.slice(0, 12))])
 		return
 	print("DRY_SHORELINE_SAND_BAND_PASS cells=", dry_sand_cells, " maximum_distance=0.65")
 	# Verify the generator's actual deterministic tree placements, not
