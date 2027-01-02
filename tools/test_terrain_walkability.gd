@@ -377,6 +377,12 @@ func _run() -> void:
 			diagnostic_rows.append("%d: %s" % [debug_z, " ".join(row)])
 		push_error("TERRAIN_WALKABILITY_GRID x=-33..-28 z=24..34: " + " | ".join(diagnostic_rows))
 		push_error("Terrain edge samples: " + str(samples))
+		var generated_river_flags: Dictionary = game.get("generated_terrain_river_columns")
+		for debug_key in [Vector2i(5, 6), Vector2i(5, 7)]:
+			var block_column: Array[String] = []
+			for debug_y in range(0, 4):
+				block_column.append(str(blocks.get(Vector3i(debug_key.x, debug_y, debug_key.y), "empty")))
+			push_error("TERRAIN_EDGE_DIAGNOSTIC column=%s height=%d generated_river=%s water_column=%s blocks_y0_y3=%s" % [debug_key, int(surface_heights.get(debug_key, -999)), str(generated_river_flags.get(debug_key, false)), str(water_columns.has(debug_key)), str(block_column)])
 		_fail("Generated terrain still contains %d abrupt edges; worst adjacent height difference is %d blocks at %s" % [steep_edges, worst_step, worst_edge])
 		return
 	# The global field must replace every cell-derived water/shoreline source
