@@ -66,6 +66,7 @@ var world_generation_block_count := 0
 # Shared dry-land corner heights let adjacent voxel tops meet as continuous low-poly slopes.
 # Water is excluded so the river stays level instead of inheriting averaged bank heights.
 var generated_terrain_heights: Dictionary = {}
+var generated_terrain_river_columns: Dictionary = {}
 var terrain_surface_heights: Dictionary = {}
 var terrain_corner_heights: Dictionary = {}
 # Shared support envelope keeps curved render/collision surfaces inside the
@@ -455,6 +456,7 @@ func _generate_world() -> void:
 	var generation_started_usec := Time.get_ticks_usec()
 	blocks.clear()
 	generated_terrain_heights.clear()
+	generated_terrain_river_columns.clear()
 	starter_forest_tree_bases.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 82417
@@ -844,6 +846,7 @@ func _generate_world() -> void:
 	# raised landmark platforms legitimately add stone/grass blocks above it.
 	for terrain_key in heights:
 		generated_terrain_heights[terrain_key] = int(heights[terrain_key]["h"])
+		generated_terrain_river_columns[terrain_key] = bool(heights[terrain_key]["river"])
 
 	var voxel_fill_started_usec := Time.get_ticks_usec()
 	for x in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
