@@ -91,6 +91,30 @@ func _run() -> void:
 		_fail("voxel shoreline is not shaped from the same global signed-distance union as rendered river banks")
 		return
 	print("RIVER_TERRAIN_FIELD_PARITY_PASS: voxel channel, tributary and lake banks use the global shoreline distance field")
+	# Dry sand must be owned by a narrow shoreline band measured from the
+	# actual water union, never from distance to a centreline. This prevents
+	# wide stepped tan terraces when the river bends or joins the lake.
+	var generated_heights: Dictionary = game.get("generated_terrain_heights")
+	var generated_river_columns: Dictionary = game.get("generated_terrain_river_columns")
+	var dry_sand_outside_band: Array[Vector2i] = []
+	var dry_sand_cells := 0
+	for position_variant in blocks:
+		var position: Vector3i = position_variant
+		if str(blocks[position]) != "sand":
+			continue
+		var terrain_key := Vector2i(position.x, position.z)
+		if bool(generated_river_columns.get(terrain_key, false)):
+			continue
+		if position.y != int(generated_heights.get(terrain_key, -999)):
+			continue
+		dry_sand_cells += 1
+		var shoreline_distance := RiverGeometrySource.signed_distance_to_water_union(float(position.x) + 0.5, float(position.z) + 0.5, 56.0)
+		if shoreline_distance > 0.65:
+			dry_sand_outside_band.append(terrain_key)
+	if not dry_sand_outside_band.is_empty():
+		_fail("dry sand exceeds the narrow shoreline material band: cells=%d examples=%s" % [dry_sand_outside_band.size(), str(dry_sand_outside_band.slice(0, 12))], 91)
+		return
+	print("DRY_SHORELINE_SAND_BAND_PASS cells=", dry_sand_cells, " maximum_distance=0.65")
 	# Verify the generator's actual deterministic tree placements, not
 	# hard-coded coordinates that can drift off the generated terrain.
 	var starter_tree_bases: Array = game.get("starter_forest_tree_bases")
