@@ -24,10 +24,10 @@ func populate(blocks: Dictionary) -> Dictionary:
 	var castle_road := _build_surface_road(blocks, [
 		Vector2i(0, -25), Vector2i(0, -29), Vector2i(12, -30),
 		Vector2i(castle_site.x, castle_site.y - 15)
-	], natural_surface)
+	], natural_surface, 0)
 	var village_road := _build_surface_road(blocks, [
 		Vector2i(0, -25), Vector2i(0, -29), Vector2i(-12, -30), village_site
-	], natural_surface)
+	], natural_surface, 0)
 	var road_voxels := castle_road + village_road
 	return {
 		"ok": true,
