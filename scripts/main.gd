@@ -2010,3 +2010,590 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 		if target_group_name == kind:
 			vertices = target_vertices
 			normals = target_normals
+
+# Restored baseline lifecycle, persistence, UI and interaction methods.
+func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -> int:
+	var x := float(pos.x)
+	var y := float(pos.y)
+	var z := float(pos.z)
+	var count := 0
+	# Build only boundary faces. One concave shape replaces hundreds of per-block
+	# StaticBody3D + BoxShape3D pairs while preserving exact voxel hit locations.
+	if not blocks.has(pos + Vector3i(1, 0, 0)) or str(blocks.get(pos + Vector3i(1, 0, 0), "")) == "water":
+		_append_collision_quad(faces, Vector3(x + 1, y, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y, z + 1))
+		count += 1
+	if not blocks.has(pos + Vector3i(-1, 0, 0)) or str(blocks.get(pos + Vector3i(-1, 0, 0), "")) == "water":
+		_append_collision_quad(faces, Vector3(x, y, z), Vector3(x, y, z + 1), Vector3(x, y + 1, z + 1), Vector3(x, y + 1, z))
+		count += 1
+	if not blocks.has(pos + Vector3i(0, 1, 0)) or str(blocks.get(pos + Vector3i(0, 1, 0), "")) == "water":
+		_append_collision_quad(faces, Vector3(x, y + 1, z), Vector3(x, y + 1, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y + 1, z))
+		count += 1
+	if not blocks.has(pos + Vector3i(0, -1, 0)) or str(blocks.get(pos + Vector3i(0, -1, 0), "")) == "water":
+		_append_collision_quad(faces, Vector3(x, y, z), Vector3(x + 1, y, z), Vector3(x + 1, y, z + 1), Vector3(x, y, z + 1))
+		count += 1
+	if not blocks.has(pos + Vector3i(0, 0, 1)) or str(blocks.get(pos + Vector3i(0, 0, 1), "")) == "water":
+		_append_collision_quad(faces, Vector3(x, y, z + 1), Vector3(x + 1, y, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x, y + 1, z + 1))
+		count += 1
+	if not blocks.has(pos + Vector3i(0, 0, -1)) or str(blocks.get(pos + Vector3i(0, 0, -1), "")) == "water":
+		_append_collision_quad(faces, Vector3(x, y, z), Vector3(x, y + 1, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y, z))
+		count += 1
+	return count
+
+func _append_collision_quad(faces: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	faces.append(a)
+	faces.append(b)
+	faces.append(c)
+	faces.append(a)
+	faces.append(c)
+	faces.append(d)
+
+func _build_chunk_multimeshes(parent: Node3D, render_groups: Dictionary) -> void:
+	for kind_variant in render_groups.keys():
+		var kind := str(kind_variant)
+		var transforms: Array = render_groups[kind_variant]
+		if transforms.is_empty(): continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = block_mesh
+		mm.instance_count = transforms.size()
+		for i in range(transforms.size()):
+			mm.set_instance_transform(i, transforms[i])
+		var mi := MultiMeshInstance3D.new()
+		mi.name = "Batch_" + kind
+		mi.multimesh = mm
+		mi.material_override = block_materials.get(kind, block_materials["stone"])
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mi)
+
+func _rebuild_chunk(ck: Vector2i) -> void:
+	if not loaded_chunks.has(ck): return
+	var old_root: Node = loaded_chunks[ck]
+	loaded_chunks.erase(ck)
+	if is_instance_valid(old_root): old_root.queue_free()
+	_load_chunk(ck)
+
+func _spawn_block_in(parent: Node, pos: Vector3i, kind: String) -> void:
+	var body := StaticBody3D.new()
+	body.position = Vector3(float(pos.x) + 0.5, float(pos.y) + 0.5, float(pos.z) + 0.5)
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.set_meta("block_position", pos)
+	body.set_meta("block_kind", kind)
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.mesh = block_mesh
+	mesh_instance.material_override = block_materials.get(kind, block_materials["stone"])
+	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(mesh_instance)
+	if kind != "water":
+		var collision := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = Vector3.ONE
+		collision.shape = shape
+		body.add_child(collision)
+	parent.add_child(body)
+
+func _find_block_node(pos: Vector3i) -> Node:
+	var ck := _chunk_key_from_world(pos.x, pos.z)
+	if not loaded_chunks.has(ck): return null
+	for node in loaded_chunks[ck].get_children():
+		if node.has_meta("block_position") and node.get_meta("block_position") == pos:
+			return node
+	return null
+
+func _reveal_neighbors(pos: Vector3i) -> void:
+	for d in [Vector3i(1,0,0), Vector3i(-1,0,0), Vector3i(0,1,0), Vector3i(0,-1,0), Vector3i(0,0,1), Vector3i(0,0,-1)]:
+		var n: Vector3i = pos + d
+		if not blocks.has(n) or _find_block_node(n) != null: continue
+		var ck := _chunk_key_from_world(n.x, n.z)
+		if loaded_chunks.has(ck):
+			_spawn_block_in(loaded_chunks[ck], n, str(blocks[n]))
+
+func remove_block(pos: Vector3i) -> void:
+	if not blocks.has(pos): return
+	var kind := str(blocks[pos])
+	if mining_fx and mining_fx.has_method("play_break"):
+		mining_fx.play_break(Vector3(pos), kind)
+	blocks.erase(pos)
+	_rebuild_chunk(_chunk_key_from_world(pos.x, pos.z))
+	# A boundary edit can expose faces in the neighboring chunk.
+	for d in [Vector3i(1,0,0), Vector3i(-1,0,0), Vector3i(0,0,1), Vector3i(0,0,-1)]:
+		var neighbor_ck := _chunk_key_from_world(pos.x + d.x, pos.z + d.z)
+		if neighbor_ck != _chunk_key_from_world(pos.x, pos.z):
+			_rebuild_chunk(neighbor_ck)
+	mark_world_dirty()
+
+func place_block(pos: Vector3i, kind: String = "dirt") -> void:
+	if blocks.has(pos) or pos.y < MIN_Y or pos.y > 80: return
+	if player and player.global_position.distance_to(Vector3(pos) + Vector3(0.5, 0.5, 0.5)) < 1.8: return
+	blocks[pos] = kind
+	var ck := _chunk_key_from_world(pos.x, pos.z)
+	_rebuild_chunk(ck)
+	if mining_fx and mining_fx.has_method("play_place"):
+		mining_fx.play_place(Vector3(pos), kind)
+	mark_world_dirty()
+
+func mark_world_dirty() -> void:
+	_save_dirty = true
+	_autosave_timer = AUTO_SAVE_INTERVAL
+
+func _tick_autosave(delta: float) -> void:
+	if not _save_dirty: return
+	_autosave_timer -= delta
+	if _autosave_timer <= 0.0: save_world()
+
+func _respawn_at_safe_pad() -> void:
+	if player == null:
+		return
+	# Repair terrain and rebuild its collision together, so recovery cannot
+	# teleport the player onto a surface that exists only in the block dictionary.
+	_ensure_spawn_pad()
+	var spawn_chunk := _chunk_key_from_world(0, 0)
+	if loaded_chunks.has(spawn_chunk):
+		_rebuild_chunk(spawn_chunk)
+	else:
+		_load_chunk(spawn_chunk)
+	_snap_player_to_surface()
+	_last_player_chunk = Vector2i(9999, 9999)
+	_update_chunks(false)
+	mark_world_dirty()
+	print("BLOCKRAFT_RESPAWN_SAFE position=", player.global_position)
+
+func _check_fall_respawn() -> void:
+	if player == null:
+		return
+	if player.global_position.y < float(MIN_Y) - 8.0:
+		_respawn_at_safe_pad()
+		_show_toast("You fell — safe spawn restored", 2.0)
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST, NOTIFICATION_EXIT_TREE]:
+		if _save_dirty or what == NOTIFICATION_WM_CLOSE_REQUEST:
+			save_world(what != NOTIFICATION_EXIT_TREE)
+
+func _is_valid_save_candidate(path: String, minimum_blocks: int = 2000) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return false
+	var parsed = JSON.parse_string(file.get_as_text())
+	file.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return false
+	var version := int(parsed.get("version", -1))
+	if version != SAVE_VERSION and version != PREVIOUS_SAVE_VERSION:
+		return false
+	if version >= SAVE_VERSION and (inventory == null or not inventory.has_method("validate_state") or not inventory.validate_state(parsed.get("inventory", {}))):
+		return false
+	var entries = parsed.get("blocks", [])
+	if typeof(entries) != TYPE_ARRAY or entries.size() < minimum_blocks:
+		return false
+	var valid_blocks := 0
+	for entry in entries:
+		if typeof(entry) == TYPE_ARRAY and entry.size() >= 4:
+			valid_blocks += 1
+		elif typeof(entry) == TYPE_DICTIONARY and entry.has("x") and entry.has("y") and entry.has("z") and entry.has("kind"):
+			valid_blocks += 1
+		if valid_blocks >= minimum_blocks:
+			return true
+	return false
+
+func save_world(show_feedback: bool = false) -> void:
+	# Write and validate a complete snapshot before replacing the last known-good save.
+	var serialized: Array = []
+	serialized.resize(blocks.size())
+	var index := 0
+	for p in blocks:
+		serialized[index] = [p.x, p.y, p.z, str(blocks[p])]
+		index += 1
+	var payload := {
+		"version": SAVE_VERSION,
+		"blocks": serialized,
+		"inventory": inventory.export_state() if inventory and inventory.has_method("export_state") else {},
+		"saved_at": Time.get_datetime_string_from_system()
+	}
+	var encoded := JSON.stringify(payload)
+	var temp_path := SAVE_PATH + ".tmp"
+	var backup_path := SAVE_PATH + ".bak"
+	var file := FileAccess.open(temp_path, FileAccess.WRITE)
+	if file == null:
+		push_error("Blockraft: could not open temporary save; error=" + str(FileAccess.get_open_error()))
+		return
+	file.store_string(encoded)
+	file.flush()
+	var write_error := file.get_error()
+	file.close()
+	if write_error != OK:
+		push_error("Blockraft: temporary save write failed; error=" + str(write_error))
+		return
+	var verify_file := FileAccess.open(temp_path, FileAccess.READ)
+	if verify_file == null:
+		push_error("Blockraft: temporary save could not be reopened")
+		return
+	var verified = JSON.parse_string(verify_file.get_as_text())
+	verify_file.close()
+	if typeof(verified) != TYPE_DICTIONARY:
+		push_error("Blockraft: temporary save JSON root is not a Dictionary; previous save preserved")
+		return
+	var verified_blocks: Variant = verified.get("blocks", null)
+	if typeof(verified_blocks) != TYPE_ARRAY or verified_blocks.size() != blocks.size():
+		push_error("Blockraft: temporary save block count mismatch; expected=%d actual=%d; previous save preserved" % [blocks.size(), verified_blocks.size() if typeof(verified_blocks) == TYPE_ARRAY else -1])
+		return
+	if not _is_valid_save_candidate(temp_path, 1):
+		var candidate_inventory: Variant = verified.get("inventory", {})
+		var candidate_inventory_valid: bool = false
+		if inventory != null and inventory.has_method("validate_state"):
+			candidate_inventory_valid = bool(inventory.call("validate_state", candidate_inventory))
+		push_error("Blockraft: temporary save candidate rejected; version=%d blocks=%d inventory_valid=%s inventory=%s; previous save preserved" % [
+			int(verified.get("version", -1)), verified_blocks.size(), str(candidate_inventory_valid), JSON.stringify(candidate_inventory)
+		])
+		return
+	var absolute_save := ProjectSettings.globalize_path(SAVE_PATH)
+	var absolute_temp := ProjectSettings.globalize_path(temp_path)
+	var absolute_backup := ProjectSettings.globalize_path(backup_path)
+	var quarantined_path := SAVE_PATH + ".invalid"
+	var absolute_quarantined := ProjectSettings.globalize_path(quarantined_path)
+	var moved_primary_to_backup := false
+	var moved_invalid_to_quarantine := false
+	if FileAccess.file_exists(SAVE_PATH):
+		if _is_valid_save_candidate(SAVE_PATH):
+			# Rotate only a valid primary snapshot. Once it is in .bak, it is
+			# the last-known-good copy if the new temporary save cannot be committed.
+			if FileAccess.file_exists(backup_path):
+				var remove_backup_error := DirAccess.remove_absolute(absolute_backup)
+				if remove_backup_error != OK:
+					push_error("Blockraft: could not retire old backup; error=" + str(remove_backup_error))
+					return
+			var backup_error := DirAccess.rename_absolute(absolute_save, absolute_backup)
+			if backup_error != OK:
+				push_error("Blockraft: could not preserve previous save; error=" + str(backup_error))
+				return
+			moved_primary_to_backup = true
+		else:
+			# A corrupt primary must never replace a valid backup during recovery.
+			if FileAccess.file_exists(quarantined_path):
+				var remove_quarantine_error := DirAccess.remove_absolute(absolute_quarantined)
+				if remove_quarantine_error != OK:
+					push_error("Blockraft: could not clear stale invalid-save quarantine; error=" + str(remove_quarantine_error))
+					return
+			var quarantine_error := DirAccess.rename_absolute(absolute_save, absolute_quarantined)
+			if quarantine_error != OK:
+				push_error("Blockraft: could not quarantine invalid primary save; error=" + str(quarantine_error))
+				return
+			moved_invalid_to_quarantine = true
+	var replace_error := DirAccess.rename_absolute(absolute_temp, absolute_save)
+	if replace_error != OK:
+		if moved_primary_to_backup and FileAccess.file_exists(backup_path):
+			var restore_error := DirAccess.rename_absolute(absolute_backup, absolute_save)
+			if restore_error != OK:
+				push_error("Blockraft: new save failed and previous primary could not be restored; backup remains available")
+		elif moved_invalid_to_quarantine and FileAccess.file_exists(quarantined_path):
+			var restore_invalid_error := DirAccess.rename_absolute(absolute_quarantined, absolute_save)
+			if restore_invalid_error != OK:
+				push_error("Blockraft: invalid primary could not be restored; last-known-good backup remains untouched")
+		push_error("Blockraft: could not commit new save; error=" + str(replace_error))
+		return
+	if moved_invalid_to_quarantine and FileAccess.file_exists(quarantined_path):
+		DirAccess.remove_absolute(absolute_quarantined)
+	_save_dirty = false
+	_autosave_timer = AUTO_SAVE_INTERVAL
+	if show_feedback:
+		_show_toast("World saved", 1.2)
+
+func _load_world_snapshot() -> bool:
+	var candidates := [SAVE_PATH, SAVE_PATH + ".bak"]
+	for candidate in candidates:
+		if not FileAccess.file_exists(candidate):
+			continue
+		var file := FileAccess.open(candidate, FileAccess.READ)
+		if file == null:
+			push_warning("Blockraft: could not open save candidate " + candidate)
+			continue
+		var parsed = JSON.parse_string(file.get_as_text())
+		file.close()
+		if typeof(parsed) != TYPE_DICTIONARY:
+			push_warning("Blockraft: invalid save JSON in " + candidate)
+			continue
+		var version := int(parsed.get("version", -1))
+		if version != SAVE_VERSION and version != PREVIOUS_SAVE_VERSION:
+			push_warning("Blockraft: unsupported save version in " + candidate)
+			continue
+		if version >= SAVE_VERSION and (inventory == null or not inventory.has_method("validate_state") or not inventory.validate_state(parsed.get("inventory", {}))):
+			push_warning("Blockraft: invalid inventory snapshot in " + candidate)
+			continue
+		var entries = parsed.get("blocks", [])
+		if typeof(entries) != TYPE_ARRAY or entries.size() < 2000:
+			push_warning("Blockraft: incomplete block snapshot in " + candidate)
+			continue
+		var restored: Dictionary = {}
+		for entry in entries:
+			if typeof(entry) == TYPE_ARRAY:
+				if entry.size() < 4:
+					continue
+				restored[Vector3i(int(entry[0]), int(entry[1]), int(entry[2]))] = str(entry[3])
+			elif typeof(entry) == TYPE_DICTIONARY:
+				if not entry.has("x") or not entry.has("y") or not entry.has("z") or not entry.has("kind"):
+					continue
+				restored[Vector3i(int(entry["x"]), int(entry["y"]), int(entry["z"]))] = str(entry["kind"])
+		if restored.size() < 2000:
+			push_warning("Blockraft: too few valid blocks in " + candidate)
+			continue
+		blocks = restored
+		if version >= SAVE_VERSION and inventory and inventory.has_method("import_state"):
+			if not inventory.import_state(parsed.get("inventory", {})):
+				push_warning("Blockraft: inventory snapshot invalid; starting with default inventory")
+		print("Blockraft: restored save candidate=", candidate, " blocks=", blocks.size(), " version=", version)
+		return true
+	return false
+
+func _setup_ui() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "GameUI"
+	add_child(layer)
+	status_label = Label.new()
+	status_label.position = Vector2(12, 250)
+	status_label.size = Vector2(320, 22)
+	status_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	status_label.add_theme_color_override("font_color", Color("#f4f7e8"))
+	status_label.add_theme_font_size_override("font_size", 13)
+	status_label.add_theme_color_override("font_color", Color("#c8e0d0"))
+	layer.add_child(status_label)
+	toast_label = Label.new()
+	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast_label.add_theme_font_size_override("font_size", 16)
+	toast_label.add_theme_color_override("font_color", Color("#ffe9a0"))
+	toast_label.position = Vector2(100, 120)
+	toast_label.size = Vector2(600, 40)
+	layer.add_child(toast_label)
+	_build_hotbar(layer)
+	inventory.selection_changed.connect(_refresh_hotbar)
+	inventory.counts_changed.connect(_refresh_hotbar)
+	inventory.backpack_changed.connect(_on_backpack_changed)
+	_build_backpack_ui(layer)
+	_refresh_hotbar()
+	_refresh_status()
+
+func _show_toast(text: String, duration: float = 2.5) -> void:
+	if toast_label == null: return
+	toast_label.text = text
+	toast_label.modulate.a = 1.0
+	var tw := create_tween()
+	tw.tween_interval(duration)
+	tw.tween_property(toast_label, "modulate:a", 0.0, 0.6)
+
+func _refresh_status() -> void:
+	if status_label == null: return
+	var bits: PackedStringArray = []
+	for k in ["coal", "iron", "gold", "crystal", "chest"]:
+		if discovered.get(k, false): bits.append(k.capitalize())
+	status_label.text = "Discoveries: dig & explore" if bits.is_empty() else "Discovered: " + ", ".join(bits)
+
+func _build_hotbar(layer: CanvasLayer) -> void:
+	var bar := HBoxContainer.new()
+	bar.name = "Hotbar"
+	bar.add_theme_constant_override("separation", 6)
+	layer.add_child(bar)
+	hotbar_ui = bar
+	hotbar_slots.clear()
+	for i in range(inventory.SLOT_COUNT):
+		var slot := Panel.new()
+		slot.mouse_filter = Control.MOUSE_FILTER_STOP
+		slot.custom_minimum_size = Vector2(56, 56)
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.05, 0.08, 0.1, 0.82)
+		style.border_color = Color("#6ab88a")
+		style.set_border_width_all(2)
+		style.set_corner_radius_all(8)
+		style.content_margin_left = 0
+		style.content_margin_right = 0
+		style.content_margin_top = 0
+		style.content_margin_bottom = 0
+		slot.add_theme_stylebox_override("panel", style)
+		var v := VBoxContainer.new()
+		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_theme_constant_override("separation", 0)
+		slot.add_child(v)
+		var icon := ColorRect.new()
+		icon.name = "Icon"
+		icon.custom_minimum_size = Vector2(36, 28)
+		v.add_child(icon)
+		var count := Label.new()
+		count.name = "Count"
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		count.add_theme_font_size_override("font_size", 11)
+		v.add_child(count)
+		var key := Label.new()
+		key.name = "Key"
+		key.text = str(i + 1)
+		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		key.add_theme_font_size_override("font_size", 10)
+		v.add_child(key)
+		var slot_index := i
+		slot.gui_input.connect(func(event: InputEvent):
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				inventory.select(slot_index)
+			elif event is InputEventScreenTouch and event.pressed:
+				inventory.select(slot_index)
+		)
+		bar.add_child(slot)
+		hotbar_slots.append(slot)
+	_layout_hotbar()
+	get_viewport().size_changed.connect(_layout_hotbar)
+
+func _layout_hotbar(viewport_size: Vector2 = Vector2.ZERO) -> void:
+	if hotbar_ui == null: return
+	var vs := viewport_size if viewport_size.x > 0.0 else get_viewport().get_visible_rect().size
+	var compact := vs.x < 700.0
+	var gap := 2 if compact else 6
+	var slot_size := 56.0
+	if compact:
+		slot_size = clampf((vs.x - 24.0 - float(gap * (inventory.SLOT_COUNT - 1))) / float(inventory.SLOT_COUNT), 26.0, 56.0)
+	hotbar_ui.add_theme_constant_override("separation", gap)
+	for slot_variant in hotbar_slots:
+		var slot := slot_variant as Panel
+		slot.custom_minimum_size = Vector2(slot_size, slot_size)
+		var icon := slot.find_child("Icon", true, false) as ColorRect
+		if icon:
+			icon.custom_minimum_size = Vector2(slot_size * 0.64, slot_size * 0.32)
+		var count := slot.find_child("Count", true, false) as Label
+		if count:
+			count.add_theme_font_size_override("font_size", 8 if compact else 10)
+		var key := slot.find_child("Key", true, false) as Label
+		if key:
+			key.add_theme_font_size_override("font_size", 7 if compact else 9)
+	var total_width := slot_size * float(inventory.SLOT_COUNT) + float(gap * (inventory.SLOT_COUNT - 1))
+	hotbar_ui.size = Vector2(total_width, slot_size)
+	hotbar_ui.position = Vector2(maxf(0.0, (vs.x - total_width) * 0.5), vs.y - (250.0 if compact else slot_size + 28.0))
+	if toast_label:
+		toast_label.size = Vector2(maxf(0.0, vs.x - 24.0), 40.0) if compact else Vector2(600.0, 40.0)
+		toast_label.position = Vector2(12.0, 300.0) if compact else Vector2(vs.x * 0.5 - 300.0, 110.0)
+	if status_label:
+		status_label.position = Vector2(12.0, 250.0)
+		status_label.size = Vector2(maxf(0.0, vs.x - 24.0), 22.0)
+	_layout_backpack_ui(vs)
+
+func _layout_backpack_ui(viewport_size: Vector2 = Vector2.ZERO) -> void:
+	if backpack_label == null or upgrade_btn == null:
+		return
+	var vs := viewport_size if viewport_size.x > 0.0 else get_viewport().get_visible_rect().size
+	var compact := vs.x < 700.0
+	# Keep the bag label comfortably inside the safe area; a wide right-aligned
+	# control can appear clipped on narrow devices even when its text is short.
+	var label_width := minf(320.0, maxf(120.0, vs.x * (0.48 if compact else 0.34)))
+	var button_width := minf(156.0, maxf(112.0, vs.x * 0.42))
+	# On narrow touch screens the survival panel occupies the upper-left
+	# quadrant. Keep the backpack readout in a dedicated top-right strip above
+	# that panel instead of letting its 42px Y offset collide at 360px width.
+	backpack_label.size = Vector2(label_width, 28.0 if compact else 20.0)
+	backpack_label.position = Vector2(vs.x - label_width - 20.0, 4.0 if compact else 42.0)
+	backpack_label.clip_text = false
+	backpack_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	backpack_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	backpack_label.add_theme_font_size_override("font_size", 11 if compact else 12)
+	upgrade_btn.size = Vector2(button_width, 28.0)
+	upgrade_btn.position = Vector2(vs.x - button_width - 12.0, 84.0)
+
+func _build_backpack_ui(layer: CanvasLayer) -> void:
+	backpack_label = Label.new()
+	backpack_label.add_theme_font_size_override("font_size", 12)
+	backpack_label.add_theme_color_override("font_color", Color("#d8e8d0"))
+	layer.add_child(backpack_label)
+	upgrade_btn = Button.new()
+	upgrade_btn.text = "Depot / Upgrade"
+	upgrade_btn.custom_minimum_size = Vector2(156, 28)
+	upgrade_btn.pressed.connect(_on_upgrade_pressed)
+	layer.add_child(upgrade_btn)
+	_refresh_backpack_ui()
+
+func _on_backpack_changed(_tier: String = "") -> void:
+	_refresh_backpack_ui()
+	_refresh_hotbar()
+
+func _on_upgrade_pressed() -> void:
+	use_depot()
+
+func _refresh_backpack_ui() -> void:
+	if backpack_label == null: return
+	backpack_label.text = "%s · %d max" % [inventory.get_backpack_label(), inventory.get_max_stack()]
+	if upgrade_btn:
+		upgrade_btn.tooltip_text = inventory.upgrade_cost_text()
+
+func _refresh_hotbar(_arg = null) -> void:
+	_refresh_backpack_ui()
+	if hotbar_slots.is_empty(): return
+	for i in range(inventory.SLOT_COUNT):
+		var slot: Panel = hotbar_slots[i]
+		var data: Dictionary = inventory.slots[i]
+		var style := StyleBoxFlat.new()
+		if i == inventory.selected:
+			style.border_color = Color("#f1c86c")
+			style.set_border_width_all(3)
+			style.bg_color = Color(0.12, 0.16, 0.12, 0.92)
+		else:
+			style.border_color = Color("#6ab88a")
+			style.set_border_width_all(2)
+			style.bg_color = Color(0.05, 0.08, 0.1, 0.82)
+		style.set_corner_radius_all(8)
+		style.content_margin_left = 0
+		style.content_margin_right = 0
+		style.content_margin_top = 0
+		style.content_margin_bottom = 0
+		slot.add_theme_stylebox_override("panel", style)
+		var icon := slot.find_child("Icon", true, false) as ColorRect
+		var count := slot.find_child("Count", true, false) as Label
+		if icon:
+			icon.color = Color(0.15, 0.18, 0.18, 0.4) if str(data.get("id", "")) == "" else data.get("color", Color.GRAY)
+		if count:
+			if data.get("is_tool", false): count.text = "Pick"
+			elif str(data.get("id", "")) == "": count.text = ""
+			else: count.text = str(int(data.get("count", 0)))
+	_layout_hotbar()
+
+func try_place_selected(pos: Vector3i) -> bool:
+	var kind: String = str(inventory.get_place_kind())
+	if kind == "" or kind == "chest": return false
+	if blocks.has(pos) or pos.y < MIN_Y or pos.y > 80: return false
+	if player:
+		var target_center := Vector3(pos) + Vector3(0.5, 0.5, 0.5)
+		var target_distance := player.global_position.distance_to(target_center)
+		if target_distance < 1.8 or target_distance > 7.0:
+			return false
+	if not inventory.consume_place(): return false
+	blocks[pos] = kind
+	var ck := _chunk_key_from_world(pos.x, pos.z)
+	# Rebuild the whole edited chunk so neighboring exposed faces disappear
+	# from both rendering and collision. Boundary edits also affect the adjacent
+	# chunk's shared face and must rebuild it when that chunk is resident.
+	_rebuild_chunk(ck)
+	for direction in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+		var neighbor_ck := _chunk_key_from_world(pos.x + direction.x, pos.z + direction.z)
+		if neighbor_ck != ck:
+			_rebuild_chunk(neighbor_ck)
+	if mining_fx and mining_fx.has_method("play_place"):
+		mining_fx.play_place(Vector3(pos), kind)
+	mark_world_dirty()
+	return true
+
+func on_block_mined(kind: String) -> void:
+	if kind == "chest":
+		_open_chest_loot()
+		return
+	inventory.add_block(kind, 1)
+	if kind in ["coal", "iron", "gold", "crystal"] and not discovered.get(kind, false):
+		discovered[kind] = true
+		_show_toast("Discovered %s ore!" % kind.capitalize(), 2.8)
+		_refresh_status()
+	elif kind in ["coal", "iron", "gold", "crystal"]:
+		_show_toast("+1 %s" % kind.capitalize(), 1.2)
+
+func _open_chest_loot() -> void:
+	var loot := [["gold", 3], ["crystal", 2], ["iron", 6], ["coal", 8], ["wood", 12]]
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var pick: Array = loot[rng.randi_range(0, loot.size() - 1)]
+	inventory.add_block(str(pick[0]), int(pick[1]))
+	if not discovered.get("chest", false):
+		discovered["chest"] = true
+		_refresh_status()
+	_show_toast("Chest! +%d %s" % [int(pick[1]), str(pick[0])], 3.0)
