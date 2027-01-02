@@ -943,9 +943,9 @@ func _generate_world() -> void:
 			# behind the bridge approach. River, landmark, grade and spacing checks
 			# below still decide whether a candidate is safe; this wider scan avoids
 			# silently dropping a flank row when the local river bend shifts.
-			for candidate_x_offset in range(12, 35):
+			for candidate_x_offset in range(7, 41):
 				var candidate_x: int = side_sign * candidate_x_offset
-				for candidate_z in range(-45, -19):
+				for candidate_z in range(-40, -19):
 					var candidate_key := Vector2i(candidate_x, candidate_z)
 					var candidate_point := Vector2(float(candidate_x), float(candidate_z))
 					var candidate_castle_clearance := _distance_to_segment(candidate_point, Vector2.ZERO, Vector2(30.0, -36.0))
