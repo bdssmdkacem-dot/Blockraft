@@ -1461,15 +1461,16 @@ func _refresh_terrain_corner_height(corner: Vector2i) -> void:
 		return
 	var total := 0.0
 	var total_weight := 0.0
-	# A seven-sample Gaussian-like footprint softens the broad voxel heightfield
-	# into continuous valley shoulders. Rendering and collision consume this
-	# exact shared corner cache; shoreline corners remain clamped below water.
-	var kernel := [1.0, 2.0, 3.0, 4.0, 3.0, 2.0, 1.0]
-	for ox in range(-3, 4):
-		for oz in range(-3, 4):
+	# Use a compact 3x3 reconstruction footprint. The former 7x7
+	# convolution erased adjacent ridges and turned the playable valley into a
+	# broad lawn. Catmull-Rom interpolation already supplies sub-cell continuity;
+	# this local filter removes voxel noise without averaging away landforms.
+	var kernel := [1.0, 2.0, 1.0]
+	for ox in range(-1, 2):
+		for oz in range(-1, 2):
 			var column := Vector2i(corner.x + ox, corner.y + oz)
 			if terrain_surface_heights.has(column):
-				var weight: float = kernel[ox + 3] * kernel[oz + 3]
+				var weight: float = kernel[ox + 1] * kernel[oz + 1]
 				total += float(terrain_surface_heights[column]) * weight
 				total_weight += weight
 	if total_weight > 0.0:
