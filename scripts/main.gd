@@ -1209,7 +1209,8 @@ func _ensure_spawn_pad() -> void:
 			var original_y := int(original_heights.get(key, surface_y))
 			for y in range(mini(original_y, surface_y) + 1, SPAWN_CLEAR_MAX_Y + 1):
 				blocks.erase(Vector3i(x, y, z))
-			if surface_y > original_y:				for y in range(original_y + 1, surface_y):
+			if surface_y > original_y:
+				for y in range(original_y + 1, surface_y):
 					blocks[Vector3i(x, y, z)] = "dirt"
 			blocks[Vector3i(x, surface_y - 1, z)] = "dirt"
 			blocks[Vector3i(x, surface_y, z)] = "grass"
