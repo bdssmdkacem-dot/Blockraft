@@ -399,7 +399,7 @@ func _update_day_night(delta: float) -> void:
 		sun_light.light_energy = energy * wmult
 		sun_light.visible = true
 	if world_env:
-		var sky_day := Color(0.48, 0.7, 0.95)
+		var sky_day := Color(0.34, 0.62, 0.98)
 		var sky_dusk := Color(0.9, 0.42, 0.25)
 		var sky_night := Color(0.04, 0.05, 0.12)
 		var sky := sky_day

@@ -24,7 +24,7 @@ const TOUCH_LOOK_SMOOTH := 0.28
 const TOUCH_JOY_RADIUS := 104.0
 const TOUCH_JOY_DEADZONE := 0.08
 const TOUCH_MOVE_SMOOTH := 14.0
-const CAMERA_DISTANCE := 5.8
+const CAMERA_DISTANCE := 11.0
 const CAMERA_MIN_PITCH := deg_to_rad(-55.0)
 const CAMERA_MAX_PITCH := deg_to_rad(25.0)
 const LOOK_SMOOTH := 18.0
@@ -43,12 +43,12 @@ const MAT_HANDLE := Color("#8b5a2b")
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var camera: Camera3D
 var yaw := 0.0
-var pitch := deg_to_rad(-27.0)
+var pitch := deg_to_rad(-15.0)
 var touch_controls_enabled := false
 var touch_move := Vector2.ZERO
 var _touch_move_target := Vector2.ZERO
 var _yaw_target := 0.0
-var _pitch_target := deg_to_rad(-27.0)
+var _pitch_target := deg_to_rad(-15.0)
 var _cam_pos := Vector3.ZERO
 var _cam_ready := false
 var touch_jump_pressed := false
@@ -210,7 +210,7 @@ func _build_character_body() -> void:
 func _build_third_person_camera() -> void:
 	camera = Camera3D.new()
 	camera.name = "PlayerCamera"
-	camera.fov = 70.0
+	camera.fov = 82.0
 	add_child(camera)
 	camera.make_current()
 	_update_camera_transform(0.016)
