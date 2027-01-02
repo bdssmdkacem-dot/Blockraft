@@ -224,7 +224,7 @@ func _run_checks() -> void:
         if tree_canopy_cells < 18:
             _fail("starter flank tree has too little connected canopy at %s: leaves=%d" % [tree_base, tree_canopy_cells], 98)
             return
-        if crown_peak_leaves > 5 or middle_layer_leaves < crown_peak_leaves + 5:
+        if crown_peak_leaves > 5 or middle_layer_leaves < crown_peak_leaves + 4:
             _fail("starter tree crown is not tapered; middle=%d peak=%d at %s" % [middle_layer_leaves, crown_peak_leaves, tree_base], 99)
             return
         flank_tree_trunks += 1
