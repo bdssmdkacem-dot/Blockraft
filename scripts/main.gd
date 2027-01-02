@@ -2012,6 +2012,67 @@ func _append_exposed_render_faces(groups: Dictionary, pos: Vector3i, kind: Strin
 			normals = target_normals
 
 # Restored baseline lifecycle, persistence, UI and interaction methods.
+func _build_chunk_surface_meshes(parent: Node3D, render_groups: Dictionary) -> void:
+	for kind_variant in render_groups.keys():
+		var kind := str(kind_variant)
+		var group: Dictionary = render_groups[kind_variant]
+		var vertices: PackedVector3Array = group["vertices"]
+		var normals: PackedVector3Array = group["normals"]
+		var colors: PackedColorArray = group["colors"]
+		var indices: PackedInt32Array = group["indices"]
+		if vertices.is_empty() or indices.is_empty():
+			continue
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var instance := MeshInstance3D.new()
+		instance.name = "Surface_" + kind
+		instance.mesh = mesh
+		var surface_material := (block_materials.get(kind, block_materials["stone"]) as StandardMaterial3D).duplicate() as StandardMaterial3D
+		# Preserve normal back-face culling after emitting clockwise front faces.
+		surface_material.cull_mode = BaseMaterial3D.CULL_BACK
+		surface_material.vertex_color_use_as_albedo = kind != "sand"
+		# Terrain vertex colours carry the biome hue, while per-material neutral
+		# multipliers keep midday grass natural, foliage readable, and exposed
+		# soil/stone distinct. Water and the unshaded shoreline retain full colour.
+		match kind:
+			"grass":
+				surface_material.albedo_color = Color(0.46, 0.46, 0.46)
+			"leaves":
+				surface_material.albedo_color = Color(0.56, 0.56, 0.56)
+			"dirt", "stone", "rock", "gravel":
+				surface_material.albedo_color = Color(0.58, 0.58, 0.58)
+			"water", "wet_silt":
+				surface_material.albedo_color = Color.WHITE
+		if kind == "sand":
+			surface_material.albedo_color = Color("#c6b997")
+		elif kind == "wet_silt":
+			# The bank ribbon shares the outward-facing winding contract. Keep
+			# back-face culling and unshaded colour so the narrow shoreline stays
+			# crisp without doubling raster work.
+			surface_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			surface_material.cull_mode = BaseMaterial3D.CULL_BACK
+			surface_material.roughness = 1.0
+			print("RIVER_BANK_MESH_PASS chunk=", parent.name, " vertices=", vertices.size(), " triangles=", indices.size() / 3, " back_face_culling=true")
+		instance.material_override = surface_material
+		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(instance)
+
+func _river_face_is_outside_bank(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> bool:
+	# Sample both horizontal endpoints and the midpoint. A voxel wall is removed
+	# as a whole whenever any part enters the global water/bank field; the
+	# continuous wet-silt ribbon owns that shoreline transition.
+	var samples: Array[Vector3] = [a, b, c, d, (a + c) * 0.5]
+	for point in samples:
+		if RiverGeometrySource.signed_distance_to_water_union(point.x, point.z, float(WORLD_RADIUS)) <= RiverGeometrySource.BANK_WIDTH + 0.05:
+			return false
+	return true
+
 func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -> int:
 	var x := float(pos.x)
 	var y := float(pos.y)
