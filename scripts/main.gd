@@ -2570,19 +2570,21 @@ func _layout_backpack_ui(viewport_size: Vector2 = Vector2.ZERO) -> void:
 	var button_x := vs.x - button_width - 12.0
 	var button_y := 84.0
 	if compact:
-		# On narrow touch layouts the workbench action owns the upper-right
-		# corner. Stack bag/depot beneath it in the right-side safe column rather
-		# than placing a long label underneath the CRAFT button or over Survival.
+		# Keep a full touch-safe column to the right of the survival panel.
+		# The label's theme minimum height is larger than its explicit size, so
+		# reserve a separate row before the depot button instead of overlapping
+		# controls whose rendered geometry differs from their requested size.
 		var safe_left := minf(204.0, maxf(150.0, vs.x * 0.56))
-		label_width = minf(320.0, maxf(120.0, vs.x - safe_left - 12.0))
-		label_x = vs.x - label_width - 12.0
+		var safe_right := 18.0
+		label_width = minf(320.0, maxf(120.0, vs.x - safe_left - safe_right))
+		label_x = vs.x - label_width - safe_right
 		label_y = 78.0
-		button_width = minf(button_width, label_width)
-		button_x = vs.x - button_width - 12.0
-		button_y = 104.0
+		button_width = minf(156.0, maxf(112.0, label_width))
+		button_x = vs.x - button_width - safe_right
+		button_y = 122.0
 	else:
 		# Keep the bag readout on the same row as CRAFT but to its left,
-		# with a measured gap. Its right edge must never reach the workbench.
+		# with a measured gap and a clear left safe margin.
 		var craft_left := vs.x - 132.0
 		var safe_left := 204.0
 		var available_width := maxf(120.0, craft_left - safe_left - 12.0)
@@ -2595,7 +2597,8 @@ func _layout_backpack_ui(viewport_size: Vector2 = Vector2.ZERO) -> void:
 	backpack_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	backpack_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	backpack_label.add_theme_font_size_override("font_size", 11 if compact else 12)
-	upgrade_btn.size = Vector2(button_width, 28.0 if compact else 28.0)
+	upgrade_btn.custom_minimum_size = Vector2(button_width, 28.0)
+	upgrade_btn.size = Vector2(button_width, 28.0)
 	upgrade_btn.position = Vector2(button_x, button_y)
 	upgrade_btn.add_theme_font_size_override("font_size", 10 if compact else 12)
 
