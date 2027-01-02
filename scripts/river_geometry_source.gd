@@ -5,7 +5,8 @@ extends RefCounted
 ## each complete lattice triangle belongs to exactly one chunk.
 
 const WATER_LEVEL := 3.0
-const BANK_WIDTH := 1.55
+const BANK_WIDTH := 1.55 # Narrow wet-silt / sand colour band.
+const BANK_SLOPE_WIDTH := 3.25 # Wider geometric rise from water to natural terrain.
 const FIELD_EPSILON := 0.000001
 
 static func primary_centerline(x: float) -> float:
@@ -22,7 +23,7 @@ static func signed_distance_to_water_union(x: float, z: float, world_radius: flo
 	# ownership. Samples owned by cells inside [-8, 8] are excluded from both
 	# water and bank clipping; adjacent x=9/z=9 cells may still carry the river.
 	if floori(x) >= -8 and floori(x) <= 8 and floori(z) >= -8 and floori(z) <= 8:
-		return BANK_WIDTH + 0.25
+		return BANK_SLOPE_WIDTH + 0.25
 	var radial_distance := Vector2(x, z).length()
 	var result := INF
 	if radial_distance > 7.0:
@@ -83,9 +84,9 @@ static func _append_polygon_triangles(surface: Dictionary, polygon: Array[Vector
 			var a_target := float(terrain_height.call(p0.x, p0.y))
 			var b_target := float(terrain_height.call(p1.x, p1.y))
 			var c_target := float(terrain_height.call(p2.x, p2.y))
-			a_y = lerpf(WATER_LEVEL, a_target, smoothstep(0.0, BANK_WIDTH, clampf(p0.z, 0.0, BANK_WIDTH)))
-			b_y = lerpf(WATER_LEVEL, b_target, smoothstep(0.0, BANK_WIDTH, clampf(p1.z, 0.0, BANK_WIDTH)))
-			c_y = lerpf(WATER_LEVEL, c_target, smoothstep(0.0, BANK_WIDTH, clampf(p2.z, 0.0, BANK_WIDTH)))
+			a_y = lerpf(WATER_LEVEL, a_target, smoothstep(0.0, BANK_SLOPE_WIDTH, clampf(p0.z, 0.0, BANK_SLOPE_WIDTH)))
+			b_y = lerpf(WATER_LEVEL, b_target, smoothstep(0.0, BANK_SLOPE_WIDTH, clampf(p1.z, 0.0, BANK_SLOPE_WIDTH)))
+			c_y = lerpf(WATER_LEVEL, c_target, smoothstep(0.0, BANK_SLOPE_WIDTH, clampf(p2.z, 0.0, BANK_SLOPE_WIDTH)))
 		var a := Vector3(p0.x, a_y, p0.y)
 		var b := Vector3(p1.x, b_y, p1.y)
 		var c := Vector3(p2.x, c_y, p2.y)
@@ -192,16 +193,16 @@ static func build_chunk_surface(chunk_key: Vector2i, chunk_size: int, world_radi
 				var p2: Vector3 = triangle[2]
 				var triangle_min := minf(p0.z, minf(p1.z, p2.z))
 				var triangle_max := maxf(p0.z, maxf(p1.z, p2.z))
-				if triangle_min > BANK_WIDTH:
+				if triangle_min > BANK_SLOPE_WIDTH:
 					continue
 				var source: Array[Vector3] = [p0, p1, p2]
 				if triangle_min <= 0.0:
 					var water_polygon := source if triangle_max <= 0.0 else _clip_polygon_by_distance(source, 0.0, true)
 					_append_polygon_triangles(water, water_polygon, "water", terrain_height)
-				if triangle_min <= BANK_WIDTH and triangle_max >= 0.0:
+				if triangle_min <= BANK_SLOPE_WIDTH and triangle_max >= 0.0:
 					var bank_polygon: Array[Vector3] = source
-					if triangle_min < 0.0 or triangle_max > BANK_WIDTH:
-						bank_polygon = _clip_polygon_by_distance(bank_polygon, BANK_WIDTH, true)
+					if triangle_min < 0.0 or triangle_max > BANK_SLOPE_WIDTH:
+						bank_polygon = _clip_polygon_by_distance(bank_polygon, BANK_SLOPE_WIDTH, true)
 						bank_polygon = _clip_polygon_by_distance(bank_polygon, 0.0, false)
 					_append_polygon_triangles(bank, bank_polygon, "wet_silt", terrain_height)
 	return {"water": water, "bank": bank}

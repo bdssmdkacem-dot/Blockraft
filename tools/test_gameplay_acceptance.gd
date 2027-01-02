@@ -92,7 +92,10 @@ func _has_grounded_solid_support(blocks: Dictionary, start: Vector3i, cache: Dic
 
 func _run_checks() -> void:
     if RiverGeometrySource.BANK_WIDTH < 1.45 or RiverGeometrySource.BANK_WIDTH > 1.65:
-        _fail("riverbank transition width must remain a narrow 1.45–1.65 unit shoreline", 89)
+        _fail("wet-silt colour band must remain a narrow 1.45–1.65 unit shoreline", 89)
+        return
+    if RiverGeometrySource.BANK_SLOPE_WIDTH < 3.0 or RiverGeometrySource.BANK_SLOPE_WIDTH > 3.5:
+        _fail("riverbank geometric slope must span 3.0–3.5 units independently of the narrow colour band", 90)
         return
     var minimum_channel_width := INF
     var maximum_channel_width := 0.0
@@ -503,7 +506,7 @@ func _run_checks() -> void:
             if str(scene.blocks.get(Vector3i(pad_x, 2, pad_z), "")) == "water":
                 spawn_pad_water_cells.append(pad_cell)
             var field_distance := RiverGeometrySource.signed_distance_to_water_union(float(pad_x), float(pad_z), 56.0)
-            if field_distance <= RiverGeometrySource.BANK_WIDTH:
+            if field_distance <= RiverGeometrySource.BANK_SLOPE_WIDTH:
                 spawn_pad_analytic_overlap_cells.append(pad_cell)
     if not spawn_pad_water_cells.is_empty() or not spawn_pad_analytic_overlap_cells.is_empty():
         _fail("protected spawn reserve intersects water/bank geometry: voxel=%s analytic=%s" % [str(spawn_pad_water_cells), str(spawn_pad_analytic_overlap_cells)], 87)

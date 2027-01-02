@@ -59,6 +59,13 @@ func _run() -> void:
 	_expect(total_bank_triangles > 0, "no continuous bank geometry reached the four central chunks")
 	_expect(total_water_area > 20.0, "water union area is implausibly small")
 	_expect(total_bank_area > 1.0, "bank transition area is implausibly small")
+	var outermost_bank_distance := 0.0
+	for key in chunk_keys:
+		var bank_surface: Dictionary = RiverGeometrySource.build_chunk_surface(key, CHUNK_SIZE, WORLD_RADIUS, 0.5, height_fn)["bank"]
+		var bank_vertices: PackedVector3Array = bank_surface["vertices"]
+		for vertex in bank_vertices:
+			outermost_bank_distance = maxf(outermost_bank_distance, RiverGeometrySource.signed_distance_to_water_union(vertex.x, vertex.z, float(WORLD_RADIUS)))
+	_expect(outermost_bank_distance >= RiverGeometrySource.BANK_SLOPE_WIDTH - 0.03, "bank mesh does not reach its declared wide geometric slope limit")
 	var has_interpolated_bank_height := false
 	for key in chunk_keys:
 		var bank_surface: Dictionary = RiverGeometrySource.build_chunk_surface(key, CHUNK_SIZE, WORLD_RADIUS, 0.5, height_fn)["bank"]

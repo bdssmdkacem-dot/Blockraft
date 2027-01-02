@@ -606,8 +606,8 @@ func _generate_world() -> void:
 				# approximations previously left the lake and branch junctions with
 				# mismatched voxel shelves.
 				var shoreline_distance := RiverGeometrySource.signed_distance_to_water_union(fx, fz, float(WORLD_RADIUS))
-				if shoreline_distance < RiverGeometrySource.BANK_WIDTH:
-					var shoreline_t := smoothstep(0.0, RiverGeometrySource.BANK_WIDTH, shoreline_distance)
+				if shoreline_distance < RiverGeometrySource.BANK_SLOPE_WIDTH:
+					var shoreline_t := smoothstep(0.0, RiverGeometrySource.BANK_SLOPE_WIDTH, shoreline_distance)
 					# The dry bank must meet the fixed y=3 water plane instead of
 					# ending one voxel below it. Build a continuous raised shelf
 					# from the waterline into the existing terrain profile; this
@@ -905,7 +905,7 @@ func _generate_world() -> void:
 			var village_sightline_clearance := _distance_to_segment(Vector2(float(x), float(z)), Vector2.ZERO, Vector2(-30.0, -36.0))
 			var outside_settlement_sightlines := minf(castle_sightline_clearance, village_sightline_clearance) >= 5.5
 			var shoreline_clearance := RiverGeometrySource.signed_distance_to_water_union(float(x) + 0.5, float(z) + 0.5, float(WORLD_RADIUS))
-			if not is_river and shoreline_clearance > RiverGeometrySource.BANK_WIDTH + 1.0 and not steep and height >= 4 and height <= 14 and abs(x) > 10 and abs(z) > 5 and camera_clearance >= 18.0 and camera_clearance <= 30.0 and tree_edge_clearance > 16.0 and not opening_camera_corridor and outside_settlement_sightlines:
+			if not is_river and shoreline_clearance > RiverGeometrySource.BANK_SLOPE_WIDTH + 1.0 and not steep and height >= 4 and height <= 14 and abs(x) > 10 and abs(z) > 5 and camera_clearance >= 18.0 and camera_clearance <= 30.0 and tree_edge_clearance > 16.0 and not opening_camera_corridor and outside_settlement_sightlines:
 				# Keep tree crowns grounded within the visible playable basin.
 				# Trees on the far perimeter or central horizon were technically
 				# supported, but their trunks fell below the camera horizon and
@@ -2073,7 +2073,7 @@ func _river_face_is_outside_bank(a: Vector3, b: Vector3, c: Vector3, d: Vector3)
 	# continuous wet-silt ribbon owns that shoreline transition.
 	var samples: Array[Vector3] = [a, b, c, d, (a + c) * 0.5]
 	for point in samples:
-		if RiverGeometrySource.signed_distance_to_water_union(point.x, point.z, float(WORLD_RADIUS)) <= RiverGeometrySource.BANK_WIDTH + 0.05:
+		if RiverGeometrySource.signed_distance_to_water_union(point.x, point.z, float(WORLD_RADIUS)) <= RiverGeometrySource.BANK_SLOPE_WIDTH + 0.05:
 			return false
 	return true
 

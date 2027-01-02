@@ -87,7 +87,7 @@ func _run() -> void:
 			var water_key := Vector2i(water_position.x, water_position.z)
 			water_columns[water_key] = int(water_columns.get(water_key, 0)) + 1
 	var generator_source := FileAccess.get_file_as_string("res://scripts/main.gd")
-	if not generator_source.contains("RiverGeometrySource.signed_distance_to_water_union(fx, fz") or not generator_source.contains("smoothstep(0.0, RiverGeometrySource.BANK_WIDTH, shoreline_distance)"):
+	if not generator_source.contains("RiverGeometrySource.signed_distance_to_water_union(fx, fz") or not generator_source.contains("smoothstep(0.0, RiverGeometrySource.BANK_SLOPE_WIDTH, shoreline_distance)"):
 		_fail("voxel shoreline is not shaped from the same global signed-distance union as rendered river banks")
 		return
 	print("RIVER_TERRAIN_FIELD_PARITY_PASS: voxel channel, tributary and lake banks use the global shoreline distance field")
@@ -503,7 +503,7 @@ func _run() -> void:
 		for offset in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
 			var face_center_x := float(position.x) + 0.5 + float(offset.x) * 0.5
 			var face_center_z := float(position.z) + 0.5 + float(offset.z) * 0.5
-			if RiverGeometrySource.signed_distance_to_water_union(face_center_x, face_center_z, 56.0) > RiverGeometrySource.BANK_WIDTH + 0.05:
+			if RiverGeometrySource.signed_distance_to_water_union(face_center_x, face_center_z, 56.0) > RiverGeometrySource.BANK_SLOPE_WIDTH + 0.05:
 				continue
 			if blocks.has(position + offset):
 				continue

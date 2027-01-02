@@ -130,7 +130,7 @@ func _find_site(index: Dictionary, desired: Vector2i, radius: int, half_extent: 
 					# ribbon. A one-cell water check alone allowed shoreline geometry to
 					# pass beneath otherwise dry foundations and appear as white slabs.
 					var river_clearance := RiverGeometrySource.signed_distance_to_water_union(float(px) + 0.5, float(pz) + 0.5, 56.0)
-					if ground < 2 or water.has(key) or (inside_footprint and river_clearance <= RiverGeometrySource.BANK_WIDTH + 1.25):
+					if ground < 2 or water.has(key) or (inside_footprint and river_clearance <= RiverGeometrySource.BANK_SLOPE_WIDTH + 1.25):
 						dry_rejected += 1
 						valid = false
 						break
