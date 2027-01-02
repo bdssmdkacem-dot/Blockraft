@@ -479,6 +479,17 @@ func _generate_world() -> void:
 	macro_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
 	macro_noise.fractal_octaves = 3
 	macro_noise.fractal_gain = 0.52
+	# A third, very low-frequency landform field establishes broad rolling
+	# shoulders across the playable basin. Its wavelength is deliberately long
+	# enough to survive the bounded-slope projection without producing noisy
+	# one-cell bumps or isolated spikes.
+	var landform_noise := FastNoiseLite.new()
+	landform_noise.seed = 90617
+	landform_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	landform_noise.frequency = 0.014
+	landform_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	landform_noise.fractal_octaves = 3
+	landform_noise.fractal_gain = 0.55
 	for x in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
 		for z in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
 			var fx := float(x)
@@ -490,7 +501,8 @@ func _generate_world() -> void:
 			h += sin(fx * 0.12 + fz * 0.06) * 0.20
 			var local_relief := terrain_noise.get_noise_2d(fx, fz)
 			var macro_relief := macro_noise.get_noise_2d(fx + local_relief * 5.0, fz - local_relief * 4.0)
-			h += local_relief * 6.0 + macro_relief * 4.4
+			var landform_relief := landform_noise.get_noise_2d(fx - local_relief * 3.0, fz + local_relief * 2.0)
+			h += local_relief * 6.0 + macro_relief * 4.4 + landform_relief * 5.2
 			# Two broad Gaussian ridges frame the forward river valley. Their
 			# gentle profiles restore visible mountain relief without creating
 			# isolated spikes or abrupt voxel walls.
