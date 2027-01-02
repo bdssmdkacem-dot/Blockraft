@@ -604,10 +604,11 @@ func _generate_world() -> void:
 				"river_d": mini(river_d if in_main else (trib_d if in_trib else 99.0), 99.0),
 				"lake": in_lake,
 			}
-	# Use a restrained relaxation count: the later bounded-slope and integer
-	# passes already guarantee walkability. Excessive pre-smoothing erases the
-	# low-frequency terrain forms and leaves broad, visually uniform lawns.
-	for _pass in range(4):
+	# Preserve the authored low-frequency landforms: apply one light
+	# neighbourhood blend only. The bounded-slope and integer projections below
+	# are responsible for walkability; repeated pre-smoothing was erasing the
+	# hills before those constraints even ran and producing broad flat lawns.
+	for _pass in range(1):
 		var next_map: Dictionary = {}
 		for x in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
 			for z in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
