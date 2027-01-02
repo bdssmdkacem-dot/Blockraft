@@ -8,6 +8,25 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	# The per-chunk precomputed field must be numerically identical to the
+	# canonical signed-distance implementation, including protected spawn cells,
+	# all water bodies, and the world-radius boundary.
+	for sample_x in range(-56, 57, 4):
+		for sample_z in range(-56, 57, 4):
+			var x := float(sample_x) + 0.25
+			var z := float(sample_z) + 0.25
+			var cached_distance := RiverGeometrySource.signed_distance_to_water_union_precomputed(
+				x, z, 56.0,
+				x * x, z * z,
+				RiverGeometrySource.primary_centerline(x),
+				RiverGeometrySource.scenic_centerline(x),
+				sin(x * 0.064), cos(x * 0.064),
+				sin(z * 0.028), cos(z * 0.028), cos(z * 0.046),
+				cos(z * 0.13) * 5.0 - 10.0
+			)
+			var canonical_distance := RiverGeometrySource.signed_distance_to_water_union(x, z, 56.0)
+			_expect(is_equal_approx(cached_distance, canonical_distance), "precomputed river field differs at (%s, %s): %s != %s" % [x, z, cached_distance, canonical_distance])
+	print("RIVER_PRECOMPUTED_FIELD_PARITY_PASS: 841 samples match canonical union")
 	var height_fn := func(_x: float, _z: float) -> float:
 		return 3.2
 	var chunk_keys := [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]

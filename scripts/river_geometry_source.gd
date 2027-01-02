@@ -41,6 +41,45 @@ static func signed_distance_to_water_union(x: float, z: float, world_radius: flo
 		result = maxf(result, maxf(absf(x) - world_radius, absf(z) - world_radius))
 	return result
 
+static func signed_distance_to_water_union_precomputed(
+	x: float,
+	z: float,
+	world_radius: float,
+	x_squared: float,
+	z_squared: float,
+	primary_center: float,
+	scenic_center: float,
+	sin_x_width: float,
+	cos_x_width: float,
+	sin_z_width: float,
+	cos_z_width: float,
+	cos_z_band: float,
+	tributary_center_x: float
+) -> float:
+	# Equivalent to signed_distance_to_water_union(), but accepts the
+	# x-only / z-only trigonometric terms precomputed once for a chunk lattice.
+	# This removes repeated sin/cos and temporary Vector2 allocations from
+	# every one of the thousands of field samples in a streamed chunk.
+	if floori(x) >= -8 and floori(x) <= 8 and floori(z) >= -8 and floori(z) <= 8:
+		return BANK_SLOPE_WIDTH + 0.25
+	var radial_squared := x_squared + z_squared
+	var result := INF
+	if radial_squared > 49.0:
+		var width := 1.58 + (sin_x_width * cos_z_width + cos_x_width * sin_z_width) * 0.22 + cos_z_band * 0.08
+		result = minf(result, absf(z - primary_center) - width)
+	if radial_squared > 144.0 and radial_squared < 2304.0:
+		var scenic_width := 1.58 + (sin_x_width * cos_z_width + cos_x_width * sin_z_width) * 0.22 + cos_z_band * 0.08
+		result = minf(result, absf(z - scenic_center) - scenic_width)
+	if radial_squared > 121.0 and z > 0.0:
+		result = minf(result, absf(x - tributary_center_x) - 1.25)
+	var lake_dx := x + 22.0
+	var lake_dz := z - 18.0
+	var lake_distance := sqrt(lake_dx * lake_dx + lake_dz * lake_dz) - sqrt(55.0)
+	result = minf(result, lake_distance)
+	if absf(x) > world_radius or absf(z) > world_radius:
+		result = maxf(result, maxf(absf(x) - world_radius, absf(z) - world_radius))
+	return result
+
 static func _clip_polygon_by_distance(source: Array[Vector3], threshold: float, keep_less: bool) -> Array[Vector3]:
 	var output: Array[Vector3] = []
 	if source.is_empty():
@@ -171,11 +210,59 @@ static func build_chunk_surface(chunk_key: Vector2i, chunk_size: int, world_radi
 	var grid_height := gz1 - gz0 + 1
 	var field_values := PackedFloat32Array()
 	field_values.resize(grid_width * grid_height)
+	var x_squared := PackedFloat32Array()
+	var x_primary_center := PackedFloat32Array()
+	var x_scenic_center := PackedFloat32Array()
+	var x_sin_width := PackedFloat32Array()
+	var x_cos_width := PackedFloat32Array()
+	x_squared.resize(grid_width)
+	x_primary_center.resize(grid_width)
+	x_scenic_center.resize(grid_width)
+	x_sin_width.resize(grid_width)
+	x_cos_width.resize(grid_width)
+	for grid_x in range(grid_width):
+		var world_x := float(gx0 + grid_x) * sample_step
+		x_squared[grid_x] = world_x * world_x
+		x_primary_center[grid_x] = primary_centerline(world_x)
+		x_scenic_center[grid_x] = scenic_centerline(world_x)
+		x_sin_width[grid_x] = sin(world_x * 0.064)
+		x_cos_width[grid_x] = cos(world_x * 0.064)
+	var z_squared := PackedFloat32Array()
+	var z_sin_width := PackedFloat32Array()
+	var z_cos_width := PackedFloat32Array()
+	var z_cos_band := PackedFloat32Array()
+	var z_tributary_center := PackedFloat32Array()
+	z_squared.resize(grid_height)
+	z_sin_width.resize(grid_height)
+	z_cos_width.resize(grid_height)
+	z_cos_band.resize(grid_height)
+	z_tributary_center.resize(grid_height)
+	for grid_z in range(grid_height):
+		var world_z := float(gz0 + grid_z) * sample_step
+		z_squared[grid_z] = world_z * world_z
+		z_sin_width[grid_z] = sin(world_z * 0.028)
+		z_cos_width[grid_z] = cos(world_z * 0.028)
+		z_cos_band[grid_z] = cos(world_z * 0.046)
+		z_tributary_center[grid_z] = cos(world_z * 0.13) * 5.0 - 10.0
 	for grid_x in range(grid_width):
 		var world_x := float(gx0 + grid_x) * sample_step
 		for grid_z in range(grid_height):
 			var world_z := float(gz0 + grid_z) * sample_step
-			field_values[grid_x * grid_height + grid_z] = signed_distance_to_water_union(world_x, world_z, float(world_radius))
+			field_values[grid_x * grid_height + grid_z] = signed_distance_to_water_union_precomputed(
+				world_x,
+				world_z,
+				float(world_radius),
+				float(x_squared[grid_x]),
+				float(z_squared[grid_z]),
+				float(x_primary_center[grid_x]),
+				float(x_scenic_center[grid_x]),
+				float(x_sin_width[grid_x]),
+				float(x_cos_width[grid_x]),
+				float(z_sin_width[grid_z]),
+				float(z_cos_width[grid_z]),
+				float(z_cos_band[grid_z]),
+				float(z_tributary_center[grid_z])
+			)
 	for grid_x in range(grid_width - 1):
 		var x0 := float(gx0 + grid_x) * sample_step
 		var x1 := x0 + sample_step
