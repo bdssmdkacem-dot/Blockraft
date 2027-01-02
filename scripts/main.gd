@@ -397,7 +397,8 @@ func _spawn_depot() -> void:
 	var mi := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = Vector3(2.2, 2.4, 2.2)
-	mi.mesh = box	var mat := StandardMaterial3D.new()
+	mi.mesh = box
+	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.45, 0.28, 0.12)
 	mi.material_override = mat
 	base.add_child(mi)
