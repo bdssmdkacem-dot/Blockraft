@@ -2077,27 +2077,51 @@ func _append_exposed_collision_faces(faces: PackedVector3Array, pos: Vector3i) -
 	var x := float(pos.x)
 	var y := float(pos.y)
 	var z := float(pos.z)
+	var kind := str(blocks.get(pos, ""))
+	var terrain_surface := kind in TERRAIN_SURFACE_KINDS
 	var count := 0
-	# Build only boundary faces. One concave shape replaces hundreds of per-block
-	# StaticBody3D + BoxShape3D pairs while preserving exact voxel hit locations.
-	if not blocks.has(pos + Vector3i(1, 0, 0)) or str(blocks.get(pos + Vector3i(1, 0, 0), "")) == "water":
-		_append_collision_quad(faces, Vector3(x + 1, y, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y, z + 1))
-		count += 1
-	if not blocks.has(pos + Vector3i(-1, 0, 0)) or str(blocks.get(pos + Vector3i(-1, 0, 0), "")) == "water":
-		_append_collision_quad(faces, Vector3(x, y, z), Vector3(x, y, z + 1), Vector3(x, y + 1, z + 1), Vector3(x, y + 1, z))
-		count += 1
+	# Render and collision must agree on ownership of every river-edge face.
+	# The continuous bank ribbon owns terrain faces that intersect its analytic
+	# distance field; retaining the hidden voxel wall here creates an invisible
+	# collision ledge along an otherwise continuous rendered bank.
+	if (not blocks.has(pos + Vector3i(1, 0, 0)) or str(blocks.get(pos + Vector3i(1, 0, 0), "")) == "water"):
+		var right_a := Vector3(x + 1, y, z)
+		var right_b := Vector3(x + 1, y + 1, z)
+		var right_c := Vector3(x + 1, y + 1, z + 1)
+		var right_d := Vector3(x + 1, y, z + 1)
+		if not terrain_surface or _river_face_is_outside_bank(right_a, right_b, right_c, right_d):
+			_append_collision_quad(faces, right_a, right_b, right_c, right_d)
+			count += 1
+	if (not blocks.has(pos + Vector3i(-1, 0, 0)) or str(blocks.get(pos + Vector3i(-1, 0, 0), "")) == "water"):
+		var left_a := Vector3(x, y, z)
+		var left_b := Vector3(x, y, z + 1)
+		var left_c := Vector3(x, y + 1, z + 1)
+		var left_d := Vector3(x, y + 1, z)
+		if not terrain_surface or _river_face_is_outside_bank(left_a, left_b, left_c, left_d):
+			_append_collision_quad(faces, left_a, left_b, left_c, left_d)
+			count += 1
 	if not blocks.has(pos + Vector3i(0, 1, 0)) or str(blocks.get(pos + Vector3i(0, 1, 0), "")) == "water":
 		_append_collision_quad(faces, Vector3(x, y + 1, z), Vector3(x, y + 1, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x + 1, y + 1, z))
 		count += 1
 	if not blocks.has(pos + Vector3i(0, -1, 0)) or str(blocks.get(pos + Vector3i(0, -1, 0), "")) == "water":
 		_append_collision_quad(faces, Vector3(x, y, z), Vector3(x + 1, y, z), Vector3(x + 1, y, z + 1), Vector3(x, y, z + 1))
 		count += 1
-	if not blocks.has(pos + Vector3i(0, 0, 1)) or str(blocks.get(pos + Vector3i(0, 0, 1), "")) == "water":
-		_append_collision_quad(faces, Vector3(x, y, z + 1), Vector3(x + 1, y, z + 1), Vector3(x + 1, y + 1, z + 1), Vector3(x, y + 1, z + 1))
-		count += 1
-	if not blocks.has(pos + Vector3i(0, 0, -1)) or str(blocks.get(pos + Vector3i(0, 0, -1), "")) == "water":
-		_append_collision_quad(faces, Vector3(x, y, z), Vector3(x, y + 1, z), Vector3(x + 1, y + 1, z), Vector3(x + 1, y, z))
-		count += 1
+	if (not blocks.has(pos + Vector3i(0, 0, 1)) or str(blocks.get(pos + Vector3i(0, 0, 1), "")) == "water"):
+		var back_a := Vector3(x, y, z + 1)
+		var back_b := Vector3(x + 1, y, z + 1)
+		var back_c := Vector3(x + 1, y + 1, z + 1)
+		var back_d := Vector3(x, y + 1, z + 1)
+		if not terrain_surface or _river_face_is_outside_bank(back_a, back_b, back_c, back_d):
+			_append_collision_quad(faces, back_a, back_b, back_c, back_d)
+			count += 1
+	if (not blocks.has(pos + Vector3i(0, 0, -1)) or str(blocks.get(pos + Vector3i(0, 0, -1), "")) == "water"):
+		var front_a := Vector3(x, y, z)
+		var front_b := Vector3(x, y + 1, z)
+		var front_c := Vector3(x + 1, y + 1, z)
+		var front_d := Vector3(x + 1, y, z)
+		if not terrain_surface or _river_face_is_outside_bank(front_a, front_b, front_c, front_d):
+			_append_collision_quad(faces, front_a, front_b, front_c, front_d)
+			count += 1
 	return count
 
 func _append_collision_quad(faces: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
