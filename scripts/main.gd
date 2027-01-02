@@ -794,7 +794,14 @@ func _generate_world() -> void:
 	# neighbouring constraints compete. Correct only violating dry pairs, never
 	# water columns or the immutable spawn pad; unlike a global lowering sweep,
 	# this does not erode distant ridgelines or flatten the playable basin.
-	for _edge_pass in range(8):
+	var edge_projection_converged := false
+	# A local correction can propagate along a long chain of neighbouring
+	# columns. A fixed small sweep count is not a convergence guarantee: later
+	# corrections can expose an earlier edge again. Continue deterministic
+	# Gauss-Seidel sweeps until a complete pass makes no changes, with a hard
+	# bound so malformed constraints fail loudly instead of hanging generation.
+	for _edge_pass in range(256):
+		var edge_pass_changed := false
 		for x in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
 			for z in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
 				var key := Vector2i(x, z)
@@ -827,6 +834,12 @@ func _generate_world() -> void:
 							neighbor["h"] = current_height + 1
 							heights[neighbor_key] = neighbor
 					heights[key] = info
+					edge_pass_changed = true
+		if not edge_pass_changed:
+			edge_projection_converged = true
+			break
+	if not edge_projection_converged:
+		push_error("TERRAIN_EDGE_PROJECTION_FAIL: integer slope projection did not converge within 256 sweeps")
 	# Preserve this pre-decoration heightfield separately: later buildings and
 	# raised landmark platforms legitimately add stone/grass blocks above it.
 	for terrain_key in heights:
