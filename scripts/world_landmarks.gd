@@ -26,7 +26,7 @@ func populate(blocks: Dictionary) -> Dictionary:
 		Vector2i(castle_site.x, castle_site.y - 15)
 	], natural_surface, 0)
 	var village_road := _build_surface_road(blocks, [
-		Vector2i(0, -25), Vector2i(0, -29), Vector2i(-12, -30), village_site
+		Vector2i(0, -25), Vector2i(0, -29), Vector2i(-12, -30), village_site + Vector2i(0, 4)
 	], natural_surface, 0)
 	var road_voxels := castle_road + village_road
 	return {
@@ -178,6 +178,49 @@ func _natural_surface_y(surface: Dictionary, x: int, z: int) -> int:
 
 func _build_surface_road(blocks: Dictionary, route: Array, natural_surface: Dictionary = {}, road_half_width: int = 1) -> int:
 	var placed := 0
+	if road_half_width == 0:
+		# A one-cell trail must be four-connected in the same grid that the
+		# gameplay traversal and pathfinding use. Rounded floating samples can
+		# otherwise jump diagonally between cells, creating a visually continuous
+		# but physically disconnected gravel ribbon.
+		var centreline: Array[Vector2i] = []
+		var included: Dictionary = {}
+		var previous_cell := Vector2i.ZERO
+		var has_previous := false
+		for segment in range(route.size() - 1):
+			var start_point: Vector2i = route[segment]
+			var finish_point: Vector2i = route[segment + 1]
+			var delta := Vector2(float(finish_point.x - start_point.x), float(finish_point.y - start_point.y))
+			var distance := delta.length()
+			var steps := maxi(1, int(ceil(distance * 2.0)))
+			for step in range(steps + 1):
+				var t := float(step) / float(steps)
+				var sample := Vector2(float(start_point.x), float(start_point.y)).lerp(Vector2(float(finish_point.x), float(finish_point.y)), t)
+				var cell := Vector2i(roundi(sample.x), roundi(sample.y))
+				if has_previous and cell != previous_cell:
+					var move_x := cell.x - previous_cell.x
+					var move_z := cell.y - previous_cell.y
+					if absi(move_x) == 1 and absi(move_z) == 1:
+						# Step along the dominant route axis first. The inserted cell
+						# stays adjacent to both endpoints and minimizes lateral drift.
+						var connector := Vector2i(cell.x, previous_cell.y) if absf(delta.x) >= absf(delta.y) else Vector2i(previous_cell.x, cell.y)
+						if not included.has(connector):
+							included[connector] = true
+							centreline.append(connector)
+				if not included.has(cell):
+					included[cell] = true
+					centreline.append(cell)
+				previous_cell = cell
+				has_previous = true
+		for cell in centreline:
+			var ground := _natural_surface_y(natural_surface, cell.x, cell.y) if not natural_surface.is_empty() else _surface_y(blocks, cell.x, cell.y)
+			if ground < 2 or str(blocks.get(Vector3i(cell.x, 3, cell.y), "")) == "water":
+				continue
+			var top_kind := str(blocks.get(Vector3i(cell.x, ground, cell.y), ""))
+			if top_kind in ["grass", "dirt", "stone", "rock", "sand", "gravel"] and top_kind != "gravel":
+				blocks[Vector3i(cell.x, ground, cell.y)] = "gravel"
+				placed += 1
+		return placed
 	for segment in range(route.size() - 1):
 		var start: Vector2i = route[segment]
 		var finish: Vector2i = route[segment + 1]
