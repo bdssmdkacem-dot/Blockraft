@@ -857,6 +857,10 @@ func _generate_world() -> void:
 			var height: int = int(info["h"])
 			var is_river: bool = bool(info["river"])
 			var river_d: float = float(info["river_d"])
+			# Material ownership follows the same global shoreline field as the
+			# analytic bank mesh. River-centreline distance is not a shoreline
+			# measure and previously painted broad dry tan shelves across bends.
+			var shoreline_clearance := RiverGeometrySource.signed_distance_to_water_union(float(x) + 0.5, float(z) + 0.5, float(WORLD_RADIUS))
 			var max_dh := 0
 			for ox in [-1, 0, 1]:
 				for oz in [-1, 0, 1]:
@@ -872,11 +876,11 @@ func _generate_world() -> void:
 				elif y == height:
 					if is_river: kind = "sand" if river_d < 1.85 or bool(info["lake"]) else "dirt"
 					elif steep: kind = "rock" if height >= 7 else "stone"
-					elif height <= 3 and river_d < 1.55: kind = "sand"
+					elif height <= 3 and shoreline_clearance >= 0.0 and shoreline_clearance < 0.55: kind = "sand"
 					elif bool(info.get("path", false)): kind = "dirt"
 					else: kind = "grass"
 				elif y >= height - 1:
-					if is_river or (height <= 3 and river_d < 1.55): kind = "sand"
+					if is_river or (height <= 3 and shoreline_clearance >= 0.0 and shoreline_clearance < 0.55): kind = "sand"
 					elif steep: kind = "stone"
 					else: kind = "dirt"
 				elif y >= height - 3: kind = "dirt" if not steep else "stone"
@@ -894,7 +898,7 @@ func _generate_world() -> void:
 					blocks[Vector3i(x, wy, z)] = "water"
 				if height < water_level:
 					blocks[Vector3i(x, water_level, z)] = "water"
-			if not is_river and river_d < 1.72 and height <= water_level + 1 and rng.randf() < 0.35:
+			if not is_river and shoreline_clearance >= 0.55 and shoreline_clearance < 1.25 and height <= water_level + 1 and rng.randf() < 0.24:
 				blocks[Vector3i(x, height, z)] = "gravel"
 			var camera_clearance := Vector2(float(x), float(z)).length()
 			var tree_edge_clearance := float(WORLD_RADIUS - maxi(absi(x), absi(z)))
@@ -904,7 +908,6 @@ func _generate_world() -> void:
 			var castle_sightline_clearance := _distance_to_segment(Vector2(float(x), float(z)), Vector2.ZERO, Vector2(30.0, -36.0))
 			var village_sightline_clearance := _distance_to_segment(Vector2(float(x), float(z)), Vector2.ZERO, Vector2(-30.0, -36.0))
 			var outside_settlement_sightlines := minf(castle_sightline_clearance, village_sightline_clearance) >= 5.5
-			var shoreline_clearance := RiverGeometrySource.signed_distance_to_water_union(float(x) + 0.5, float(z) + 0.5, float(WORLD_RADIUS))
 			if not is_river and shoreline_clearance > RiverGeometrySource.BANK_SLOPE_WIDTH + 1.0 and not steep and height >= 4 and height <= 14 and abs(x) > 10 and abs(z) > 5 and camera_clearance >= 18.0 and camera_clearance <= 30.0 and tree_edge_clearance > 16.0 and not opening_camera_corridor and outside_settlement_sightlines:
 				# Keep tree crowns grounded within the visible playable basin.
 				# Trees on the far perimeter or central horizon were technically
