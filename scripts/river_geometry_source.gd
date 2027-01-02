@@ -18,6 +18,11 @@ static func channel_half_width(x: float, z: float) -> float:
 	return 1.58 + sin(x * 0.064 + z * 0.028) * 0.22 + cos(z * 0.046) * 0.08
 
 static func signed_distance_to_water_union(x: float, z: float, world_radius: float = 56.0) -> float:
+	# Match voxel generation's protected spawn reserve using floor-based cell
+	# ownership. Samples owned by cells inside [-8, 8] are excluded from both
+	# water and bank clipping; adjacent x=9/z=9 cells may still carry the river.
+	if floori(x) >= -8 and floori(x) <= 8 and floori(z) >= -8 and floori(z) <= 8:
+		return BANK_WIDTH + 0.25
 	var radial_distance := Vector2(x, z).length()
 	var result := INF
 	if radial_distance > 7.0:

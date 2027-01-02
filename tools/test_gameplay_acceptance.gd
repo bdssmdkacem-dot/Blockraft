@@ -496,12 +496,17 @@ func _run_checks() -> void:
     # surface. Assert that contract explicitly instead of demanding river water
     # underneath the protected pad.
     var spawn_pad_water_cells: Array[Vector2i] = []
+    var spawn_pad_analytic_overlap_cells: Array[Vector2i] = []
     for pad_x in range(-8, 9):
         for pad_z in range(-8, 9):
+            var pad_cell := Vector2i(pad_x, pad_z)
             if str(scene.blocks.get(Vector3i(pad_x, 2, pad_z), "")) == "water":
-                spawn_pad_water_cells.append(Vector2i(pad_x, pad_z))
-    if not spawn_pad_water_cells.is_empty():
-        _fail("protected spawn pad overlaps river water: %s" % str(spawn_pad_water_cells), 87)
+                spawn_pad_water_cells.append(pad_cell)
+            var field_distance := RiverGeometrySource.signed_distance_to_water_union(float(pad_x), float(pad_z), 56.0)
+            if field_distance <= RiverGeometrySource.BANK_WIDTH:
+                spawn_pad_analytic_overlap_cells.append(pad_cell)
+    if not spawn_pad_water_cells.is_empty() or not spawn_pad_analytic_overlap_cells.is_empty():
+        _fail("protected spawn reserve intersects water/bank geometry: voxel=%s analytic=%s" % [str(spawn_pad_water_cells), str(spawn_pad_analytic_overlap_cells)], 87)
         return
 
     # Guard the primary river centreline cell-by-cell outside the protected

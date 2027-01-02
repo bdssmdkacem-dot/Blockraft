@@ -579,8 +579,12 @@ func _generate_world() -> void:
 			# A gently varying channel width avoids the ruler-straight, uniformly
 			# narrow trench. Width modulation is low-frequency and deterministic.
 			var main_river_width := RiverGeometrySource.channel_half_width(fx, fz)
-			var in_main := river_d < main_river_width and dist > 7.0
-			var in_trib := trib_d < 1.25 and dist > 11.0 and fz > 0.0
+			# The complete [-8, 8] spawn reserve is dry by contract. Apply the
+			# keep-out before lowering the heightfield so no primary or tributary
+			# voxel water can be generated under the pad or its approach ramp.
+			var inside_spawn_reserve := absi(x) <= 8 and absi(z) <= 8
+			var in_main := not inside_spawn_reserve and river_d < main_river_width and dist > 7.0
+			var in_trib := not inside_spawn_reserve and trib_d < 1.25 and dist > 11.0 and fz > 0.0
 			var in_river := in_main or in_trib
 			if in_river:
 				# Deepen the channel centre and leave a shallow shelf near the bank.
