@@ -806,13 +806,13 @@ func _generate_world() -> void:
 							neighbor["h"] = current_height - 1
 							heights[neighbor_key] = neighbor
 						else:
-						info["h"] = neighbor_height + 1
-				else:
-						if neighbor_is_spawn_pad:
-						info["h"] = neighbor_height - 1
+							info["h"] = neighbor_height + 1
 					else:
-						neighbor["h"] = current_height + 1
-						heights[neighbor_key] = neighbor
+						if neighbor_is_spawn_pad:
+							info["h"] = neighbor_height - 1
+						else:
+							neighbor["h"] = current_height + 1
+							heights[neighbor_key] = neighbor
 					heights[key] = info
 	# Preserve this pre-decoration heightfield separately: later buildings and
 	# raised landmark platforms legitimately add stone/grass blocks above it.
