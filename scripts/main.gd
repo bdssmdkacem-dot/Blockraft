@@ -794,7 +794,7 @@ func _generate_world() -> void:
 	# neighbouring constraints compete. Correct only violating dry pairs, never
 	# water columns or the immutable spawn pad; unlike a global lowering sweep,
 	# this does not erode distant ridgelines or flatten the playable basin.
-	for _edge_pass in range(2):
+	for _edge_pass in range(8):
 		for x in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
 			for z in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
 				var key := Vector2i(x, z)
