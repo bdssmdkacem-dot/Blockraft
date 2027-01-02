@@ -67,6 +67,7 @@ var world_generation_block_count := 0
 # Water is excluded so the river stays level instead of inheriting averaged bank heights.
 var generated_terrain_heights: Dictionary = {}
 var generated_terrain_river_columns: Dictionary = {}
+var generated_terrain_paths: Array[Vector2i] = []
 var terrain_surface_heights: Dictionary = {}
 var terrain_corner_heights: Dictionary = {}
 # Shared support envelope keeps curved render/collision surfaces inside the
@@ -457,6 +458,7 @@ func _generate_world() -> void:
 	blocks.clear()
 	generated_terrain_heights.clear()
 	generated_terrain_river_columns.clear()
+	generated_terrain_paths.clear()
 	starter_forest_tree_bases.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 82417
@@ -660,15 +662,12 @@ func _generate_world() -> void:
 			var info: Dictionary = heights[key]
 			var hi := clampi(int(round(float(info["hf"]))), MIN_Y + 2, 17)
 			info["h"] = hi
-			var dist2 := sqrt(float(x * x + z * z))
-			var path := false
-			if not bool(info["river"]) and dist2 > 4.0 and dist2 < 28.0 and hi >= 3 and hi <= 6:
-				var along := absf(float(z) - sin(float(x) * 0.09) * 5.0)
-				# Keep the authored footpath to one voxel row. A wider mask can select
-				# two adjacent rows on bends and reads as a broad tan terrace from
-				# the gameplay camera rather than a pedestrian trail.
-				if along < 0.55:
-					path = true
+			# The spawn-to-bridge approach is a short, one-cell trail along the
+			# forward axis. The previous sinusoidal ring crossed the entire camera
+			# foreground and read as a detached tan terrace rather than a path.
+			var path := not bool(info["river"]) and x == 0 and z >= -9 and z <= -4 and hi >= 3 and hi <= 6
+			if path:
+				generated_terrain_paths.append(key)
 			info["path"] = path
 			heights[key] = info
 

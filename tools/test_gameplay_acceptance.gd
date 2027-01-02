@@ -526,6 +526,20 @@ func _run_checks() -> void:
         return
     print("WATER_LOCAL_CONTINUITY_PASS: primary river centreline is continuous outside the protected dry spawn pad")
 
+    # The starter trail must remain a short approach to the bridge, not a
+    # sinusoidal ribbon crossing the camera foreground. Audit the exact
+    # generation cells so visual changes cannot silently recreate that strip.
+    var generated_path_cells: Array = scene.get("generated_terrain_paths")
+    var path_envelope_violations: Array[Vector2i] = []
+    for path_cell_variant in generated_path_cells:
+        var path_cell: Vector2i = path_cell_variant
+        if absi(path_cell.x) > 1 or path_cell.y < -10 or path_cell.y > -3:
+            path_envelope_violations.append(path_cell)
+    if generated_path_cells.size() < 4 or generated_path_cells.size() > 8 or not path_envelope_violations.is_empty():
+        _fail("starter bridge approach is not a compact one-cell trail: count=%d invalid=%s" % [generated_path_cells.size(), str(path_envelope_violations)], 89)
+        return
+    print("STARTER_BRIDGE_APPROACH_PATH_PASS: narrow trail cells=", generated_path_cells.size())
+
     # Replace the retired cell-edge fixture with live global-source acceptance.
     # The generator is independent of blocks, and the exact bank triangle stream
     # used by render is the one appended to the chunk's concave collision shape.
