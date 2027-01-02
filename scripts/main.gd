@@ -776,9 +776,44 @@ func _generate_world() -> void:
 			info["h"] = int(integer_updates[key])
 			heights[key] = info
 
-	# The bounded float-slope and simultaneous integer passes above are the
-	# single source of truth for walkable one-block terrain transitions. Avoid
-	# the former 32-pass in-place lowering sweep, which flattened distant ridges.
+	# Resolve any residual quantization edge with a local pairwise projection.
+	# Simultaneous Jacobi updates can leave a single two-block dry edge when
+	# neighbouring constraints compete. Correct only violating dry pairs, never
+	# water columns or the immutable spawn pad; unlike a global lowering sweep,
+	# this does not erode distant ridgelines or flatten the playable basin.
+	for _edge_pass in range(2):
+		for x in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
+			for z in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
+				var key := Vector2i(x, z)
+				var info: Dictionary = heights[key]
+				if bool(info["river"]):
+					continue
+				for offset in [Vector2i.RIGHT, Vector2i.DOWN]:
+					var neighbor_key: Vector2i = key + offset
+					if not heights.has(neighbor_key):
+						continue
+					var neighbor: Dictionary = heights[neighbor_key]
+					if bool(neighbor["river"]):
+						continue
+					var current_height := int(info["h"])
+					var neighbor_height := int(neighbor["h"])
+					if absi(current_height - neighbor_height) <= 1:
+						continue
+					var current_is_spawn_pad := maxi(absi(x), absi(z)) <= 3
+					var neighbor_is_spawn_pad := maxi(absi(neighbor_key.x), absi(neighbor_key.y)) <= 3
+					if current_height > neighbor_height:
+						if current_is_spawn_pad:
+							neighbor["h"] = current_height - 1
+							heights[neighbor_key] = neighbor
+						else:
+						info["h"] = neighbor_height + 1
+				else:
+						if neighbor_is_spawn_pad:
+						info["h"] = neighbor_height - 1
+					else:
+						neighbor["h"] = current_height + 1
+						heights[neighbor_key] = neighbor
+					heights[key] = info
 	# Preserve this pre-decoration heightfield separately: later buildings and
 	# raised landmark platforms legitimately add stone/grass blocks above it.
 	for terrain_key in heights:
