@@ -210,7 +210,7 @@ func _run_checks() -> void:
             return
         var tree_canopy_cells := 0
         var middle_layer_leaves := 0
-        var crown_peak_leaves := 0
+        var crown_peak_cross_leaves := 0
         for dx in range(-2, 3):
             for dz in range(-2, 3):
                 for dy in range(0, 9):
@@ -219,13 +219,17 @@ func _run_checks() -> void:
                         tree_canopy_cells += 1
                         if canopy_position.y == tree_base.y + 3:
                             middle_layer_leaves += 1
-                        elif canopy_position.y == tree_base.y + 5:
-                            crown_peak_leaves += 1
+                        elif canopy_position.y == tree_base.y + 5 and absi(dx) + absi(dz) <= 1:
+                            # Compact starter crowns intentionally terminate in
+                            # a five-cell cross. Ignore adjacent tree crowns
+                            # outside this trunk-centred cross; their leaves can
+                            # overlap the surrounding audit window in a grove.
+                            crown_peak_cross_leaves += 1
         if tree_canopy_cells < 18:
             _fail("starter flank tree has too little connected canopy at %s: leaves=%d" % [tree_base, tree_canopy_cells], 98)
             return
-        if crown_peak_leaves > 5 or middle_layer_leaves < crown_peak_leaves + 4:
-            _fail("starter tree crown is not tapered; middle=%d peak=%d at %s" % [middle_layer_leaves, crown_peak_leaves, tree_base], 99)
+        if crown_peak_cross_leaves != 5 or middle_layer_leaves < crown_peak_cross_leaves + 4:
+            _fail("starter tree crown is not tapered; middle=%d peak_cross=%d at %s" % [middle_layer_leaves, crown_peak_cross_leaves, tree_base], 99)
             return
         flank_tree_trunks += 1
         flank_canopy_cells += tree_canopy_cells
