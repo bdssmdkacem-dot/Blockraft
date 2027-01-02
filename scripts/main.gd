@@ -2563,21 +2563,41 @@ func _layout_backpack_ui(viewport_size: Vector2 = Vector2.ZERO) -> void:
 		return
 	var vs := viewport_size if viewport_size.x > 0.0 else get_viewport().get_visible_rect().size
 	var compact := vs.x < 700.0
-	# Keep the bag label comfortably inside the safe area; a wide right-aligned
-	# control can appear clipped on narrow devices even when its text is short.
-	var label_width := minf(320.0, maxf(120.0, vs.x * (0.48 if compact else 0.34)))
 	var button_width := minf(156.0, maxf(112.0, vs.x * 0.42))
-	# On narrow touch screens the survival panel occupies the upper-left
-	# quadrant. Keep the backpack readout in a dedicated top-right strip above
-	# that panel instead of letting its 42px Y offset collide at 360px width.
-	backpack_label.size = Vector2(label_width, 28.0 if compact else 20.0)
-	backpack_label.position = Vector2(vs.x - label_width - 20.0, 4.0 if compact else 42.0)
+	var label_width := 0.0
+	var label_x := 0.0
+	var label_y := 42.0
+	var button_x := vs.x - button_width - 12.0
+	var button_y := 84.0
+	if compact:
+		# On narrow touch layouts the workbench action owns the upper-right
+		# corner. Stack bag/depot beneath it in the right-side safe column rather
+		# than placing a long label underneath the CRAFT button or over Survival.
+		var safe_left := minf(204.0, maxf(150.0, vs.x * 0.56))
+		label_width = minf(320.0, maxf(120.0, vs.x - safe_left - 12.0))
+		label_x = vs.x - label_width - 12.0
+		label_y = 78.0
+		button_width = minf(button_width, label_width)
+		button_x = vs.x - button_width - 12.0
+		button_y = 104.0
+	else:
+		# Keep the bag readout on the same row as CRAFT but to its left,
+		# with a measured gap. Its right edge must never reach the workbench.
+		var craft_left := vs.x - 132.0
+		var safe_left := 204.0
+		var available_width := maxf(120.0, craft_left - safe_left - 12.0)
+		label_width = minf(320.0, minf(vs.x * 0.34, available_width))
+		label_x = craft_left - label_width - 12.0
+		label_y = 42.0
+	backpack_label.position = Vector2(label_x, label_y)
+	backpack_label.size = Vector2(label_width, 20.0)
 	backpack_label.clip_text = false
 	backpack_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	backpack_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	backpack_label.add_theme_font_size_override("font_size", 11 if compact else 12)
-	upgrade_btn.size = Vector2(button_width, 28.0)
-	upgrade_btn.position = Vector2(vs.x - button_width - 12.0, 84.0)
+	upgrade_btn.size = Vector2(button_width, 28.0 if compact else 28.0)
+	upgrade_btn.position = Vector2(button_x, button_y)
+	upgrade_btn.add_theme_font_size_override("font_size", 10 if compact else 12)
 
 func _build_backpack_ui(layer: CanvasLayer) -> void:
 	backpack_label = Label.new()
