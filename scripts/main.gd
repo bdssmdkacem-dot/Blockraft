@@ -468,6 +468,17 @@ func _generate_world() -> void:
 	terrain_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
 	terrain_noise.fractal_octaves = 4
 	terrain_noise.fractal_gain = 0.48
+	# A separate, longer-wavelength field supplies coherent hills beneath the
+	# voxel-scale detail. The former single FBM band was repeatedly relaxed into
+	# broad lawns; this second scale preserves landform silhouettes after the
+	# walkability projection without adding geometry or runtime scene nodes.
+	var macro_noise := FastNoiseLite.new()
+	macro_noise.seed = 27183
+	macro_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	macro_noise.frequency = 0.021
+	macro_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	macro_noise.fractal_octaves = 3
+	macro_noise.fractal_gain = 0.52
 	for x in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
 		for z in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
 			var fx := float(x)
@@ -478,7 +489,8 @@ func _generate_world() -> void:
 			h += sin(fx * 0.060 + 1.7) * 0.52 + cos(fz * 0.058 + 0.6) * 0.48
 			h += sin(fx * 0.12 + fz * 0.06) * 0.20
 			var local_relief := terrain_noise.get_noise_2d(fx, fz)
-			h += local_relief * 5.4
+			var macro_relief := macro_noise.get_noise_2d(fx + local_relief * 5.0, fz - local_relief * 4.0)
+			h += local_relief * 6.0 + macro_relief * 4.4
 			# Two broad Gaussian ridges frame the forward river valley. Their
 			# gentle profiles restore visible mountain relief without creating
 			# isolated spikes or abrupt voxel walls.
@@ -595,7 +607,7 @@ func _generate_world() -> void:
 	# Use a restrained relaxation count: the later bounded-slope and integer
 	# passes already guarantee walkability. Excessive pre-smoothing erases the
 	# low-frequency terrain forms and leaves broad, visually uniform lawns.
-	for _pass in range(6):
+	for _pass in range(4):
 		var next_map: Dictionary = {}
 		for x in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
 			for z in range(-WORLD_RADIUS, WORLD_RADIUS + 1):
@@ -618,7 +630,7 @@ func _generate_world() -> void:
 						var nw := 1.0 if (ox == 0 or oz == 0) else 0.55
 						sum += float(neighbor["hf"]) * nw
 						wsum += nw
-				next_map[key] = lerpf(hf, sum / wsum, 0.55)
+				next_map[key] = lerpf(hf, sum / wsum, 0.42)
 		for key in next_map.keys():
 			var info2: Dictionary = heights[key]
 			info2["hf"] = next_map[key]
